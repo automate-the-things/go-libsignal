@@ -1,102 +1,146 @@
 # Bumping the Pinned Rust libsignal Commit
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
-> As-built description of go-libsignal code owned by this repository.
+> **Status: REFERENCE** · Last verified: 2026-12-23
+> Maintainer runbook for go-libsignal, owned by this repository.
 
-Bumping `RUST_REV` is the most security-sensitive maintainer operation in the repo — every
-byte-level test depends on `RUST_REV`. Follow this checklist exactly. Do not skip or reorder
-steps; each gate protects the one after it.
+`/RUST_REV` pins the upstream Rust libsignal commit that every byte-level test in this repository
+depends on. A bump is security-sensitive. Follow the steps in order; each gate protects the one
+after it.
 
-The value currently pinned is recorded in `/RUST_REV` (first line: SHA, second line: tag,
-followed by an explanatory comment). The canonical Rust upstream is a local checkout of
-`github.com/signalapp/libsignal`.
+The first line of `RUST_REV` is the commit SHA, the second is the tag, and a comment follows. The
+upstream is `github.com/signalapp/libsignal`.
 
 ---
 
 ## Prerequisites
 
-Before starting, confirm all of the following are true:
+- **A feature branch with a clean working tree.** Changes reach `main` by pull request only.
+- **An upstream checkout at `../libsignal`,** beside this repository. `tests/interop/rust/Cargo.toml`
+  has path dependencies on that directory, so the Rust binaries build only from there.
+  `LIBSIGNAL_UPSTREAM` tells the fixture scripts where upstream is; it does not change what cargo
+  builds.
+- **Tools on `PATH`:** `go`, `cargo`, `rustc`, `protoc` (the Rust build needs it), `python3` and
+  `sha256sum`. `protoc-gen-go` is needed only if a `.proto` file changes.
+- **A locked-memory limit (`ulimit -l`) of at least 2 GiB** for the Go tests. See
+  [CONTRIBUTING.md](../../CONTRIBUTING.md#locked-memory-requirement-rlimit_memlock).
+- **`GOWORK=off`** for any `go` command you run directly, because a parent `go.work` can select
+  other modules or another toolchain. The Makefile sets it for its own targets.
+- **The target commit:** its full 40-character SHA and its tag, or `unreleased` if it has none.
 
-- **Clean working tree.** No uncommitted changes outside this bump. Stash or commit everything
-  else first.
-- **Local Rust libsignal checkout** at `../libsignal/` (or adjust
-  `LIBSIGNAL_UPSTREAM` to wherever yours lives).
-- **Toolchain present:** `cargo`, `rustc`, `protoc`, and `protoc-gen-go` are on `PATH`.
-- **Target commit known.** You have a specific upstream SHA you want to pin to. Write it down
-  before you begin:
-
-  ```
-  NEW_SHA=<paste 40-char SHA here>
-  NEW_TAG=<paste tag, e.g. v0.93.0, or "unreleased" if none>
-  ```
-
-- **`GOWORK=off` set** for every `go` command in this repo (a parent `go.work` workspace
-  may pin a different toolchain).
+Run every command from the repository root.
 
 ---
 
-## Step 1 — Validate the New Commit Against Current Fixtures
-
-Check out the target commit in the Rust upstream and run the drift check against the
-currently-committed fixtures. This tells you what actually changed before you touch anything.
+## Step 1: Check the New Commit Against the Current Fixtures
 
 ```sh
-cd ../libsignal
-git checkout <new-sha>
+git -C ../libsignal fetch --tags origin
+git -C ../libsignal checkout <new-sha>
+git -C ../libsignal rev-parse HEAD
 
-cd ../go-libsignal
-LIBSIGNAL_UPSTREAM=../libsignal \
-  tests/interop/scripts/check_fixtures.sh
+LIBSIGNAL_UPSTREAM=../libsignal tests/interop/scripts/check_fixtures.sh
 ```
 
-Expected output: a drift report listing every fixture whose upstream source byte-hash no longer
-matches the value in `tests/interop/fixtures/MANIFEST.toml`.
+Confirm that `rev-parse` prints the new SHA. The script compares against whatever is checked out,
+and the revision in its messages is read from `RUST_REV`, so it still names the old pin here.
 
-**Record the complete drift list.** This is your change surface — every item on it requires
-review in Step 5.
+The script exits 3 and lists each fixture that drifted from upstream, or exits 0 with an `OK` line.
+Exit 1 or 2 means that the committed fixtures do not match the manifest; fix that first.
 
-If the drift list is empty the new commit is wire-identical to the current pin for all tracked
-fixtures. You still must complete Steps 3–8 (version metadata, CI gates, changelog).
+**Record the drift list.** It is the start of the review in Step 5, not all of it. What the script
+compares depends on the fixture's `upstream_kind` in `tests/interop/fixtures/MANIFEST.toml`:
+
+| `upstream_kind` | Comparison with upstream |
+|---|---|
+| none (verbatim copy) | Byte for byte |
+| `extracted` | Each `upstream_must_contain` string must still occur in the upstream source file |
+| `emitted`, `computed`, `synthetic` | None |
+
+An `OK` here therefore does not show that the new commit is wire-identical. Complete every step
+even when the list is empty.
 
 ---
 
-## Step 2 — Regenerate Fixtures
+## Step 2: Regenerate the Fixtures
 
-Rebuild the `wire_emitter` binary against the new upstream and write fresh JSON fixtures.
+### Align the Rust harness
 
-```sh
-# From go-libsignal root
-GOWORK=off make interop-wire-emit
-```
+1. In `tests/interop/rust/Cargo.toml`, compare the `spqr` tag and the `curve25519-dalek` patch with
+   the versions that the new upstream commit uses. Update them if they differ.
+2. In `tests/interop/rust/src/bin/wire_emitter.rs`, update the `RUST_REV` constant and the version
+   and line numbers in the `source` strings. The emitter writes them into every fixture, and does
+   not read `/RUST_REV`.
+3. Update the upstream pin comments in `wire_emitter.rs` and `interop_runner.rs` in the same
+   directory.
 
-This target:
-1. Compiles `tests/interop/rust/src/bin/wire_emitter.rs` against the checked-out upstream.
-2. Executes the binary and writes output files under `tests/interop/fixtures/`.
-
-After it completes, update `tests/interop/fixtures/MANIFEST.toml` for every file that was
-regenerated:
-
-- `sha256` — recompute with `sha256sum tests/interop/fixtures/<path>`.
-- `size` — update to the new byte count.
-- `purpose` — **human-edited**; update only if the semantic purpose of the fixture changed
-  (e.g., a new field was added to the proto, or the fixture now covers an additional code path).
-  Do not touch `purpose` for a pure byte-level refresh with identical semantics.
-
-Re-run the drift check to confirm it is now clean:
+### Emitted fixtures
 
 ```sh
-LIBSIGNAL_UPSTREAM=../libsignal \
-  tests/interop/scripts/check_fixtures.sh
+make interop-wire-emit
+git diff -- tests/interop/fixtures
 ```
 
-The output must be empty (no drift). Do not proceed to Step 3 until it is.
+The target builds `wire_emitter` against `../libsignal`, then writes
+`tests/interop/fixtures/wire/` and `tests/interop/fixtures/messagebackup/frame_aes.json`. Its random
+inputs are seeded, so the output is reproducible. Commit `tests/interop/rust/Cargo.lock` if the
+build changes it.
+
+Read the diff. A change outside the `rust_rev`, `source` and `purpose` fields is a change in
+upstream output: add that fixture to the drift list.
+
+### Verbatim fixtures
+
+For each drifted verbatim fixture, copy the file by its manifest `path` and `upstream` values:
+
+```sh
+cp ../libsignal/rust/<upstream> tests/interop/fixtures/<path>
+```
+
+If a file under `protocol/kem/` changes, copy it to `tests/interop/fixtures/kem/` as well. That
+directory holds a second copy which the manifest does not list.
+
+Do not use `make interop-fixtures-refresh`. It ignores `upstream_kind`, so it overwrites extracted
+and computed fixtures with the upstream files they were derived from.
+
+### Extracted, computed and synthetic fixtures
+
+No script regenerates these. For each one, read the upstream file named in the manifest and compare
+it with the old pin. Update the fixture by hand if its values changed, and update
+`upstream_must_contain` if the upstream text moved or was reworded.
+
+### Manifest
+
+For every fixture whose bytes changed, update its entry in `MANIFEST.toml`:
+
+- `sha256`: from `sha256sum tests/interop/fixtures/<path>`.
+- `size`: the new byte count, from `wc -c`.
+- `purpose`: only if what the fixture proves has changed.
+
+`wire/identity_key_pair.json` and `wire/kem/kyber1024_kat.json` are emitted but have no manifest
+entry, so only the diff above and the Go tests cover them.
+
+These fixtures have no manifest entry either, and the emitter does not write them. The check script
+never reads them, so review each one by hand against upstream:
+
+- `attest/sgx_x509_extension.der`
+- `keytrans/vrf_negative_proofs.json`
+- `usernames/proof_known_answers.json`
+- `zkgroup/presentations_test.go`
+- `zkgroup/profile_key_commitment_known_answers.json`
+
+Run the check again:
+
+```sh
+LIBSIGNAL_UPSTREAM=../libsignal tests/interop/scripts/check_fixtures.sh
+```
+
+It must exit 0 and print `OK <n> fixture(s) match manifest AND upstream rev <sha>`.
 
 ---
 
-## Step 3 — Update RUST_REV
+## Step 3: Update RUST_REV
 
-Overwrite `RUST_REV` with the new commit hash and tag, preserving
-the existing comment block format:
+Replace the first two lines and keep the comment block:
 
 ```
 <new-sha>
@@ -108,168 +152,191 @@ the existing comment block format:
 # the full Go test suite passes against the new fixtures.
 ```
 
-If the version number (second line) changed, also update the `# Pinned upstream` line in
-`CLAUDE.md` to reflect the new tag.
+The SHA must be the first line that is neither blank nor a comment: the scripts and workflows read
+that line.
 
 ---
 
-## Step 4 — Run All Gates
-
-All four targets must pass before you continue.
+## Step 4: Run the Gates
 
 ```sh
-# Full CI suite (unit tests, linters, vet, race detector)
-GOWORK=off make ci
+# Format, vet, lint, security scans, tests with the race detector,
+# property tests, total coverage, and the examples build
+make ci
 
-# Build and run the live interop binary
-GOWORK=off make interop-live-build && GOWORK=off make interop-live
+# Build and tests in FIPS 140-3 mode
+make fips
 
-# Sanity-check fixtures without a live upstream checkout
-GOWORK=off make interop-fixtures-check
+# Fixtures against the manifest; needs no upstream checkout
+make interop-fixtures-check
 
-# Coverage — must remain >= 90% total; per-package minimums must be met
-GOWORK=off make coverage
+# Build the Rust binaries and run the live Rust and Go tests
+make interop-live
 ```
 
-If any target fails, do not proceed. Diagnose and fix; do not skip.
+`make ci` runs none of the other three. Its coverage gate requires 90% in total and does not check
+packages one by one. For each package you change, also run its own gate, for example
+`make coverage-pkg/kdf`. That gate requires 90% too, unless the Makefile sets a different minimum for
+the package (`COVERAGE_MIN_<package>`).
+
+A failure can be the port work that this bump needs. Use Step 5 to find the cause, fix it, and run
+the gates again. Do not skip a gate.
 
 ---
 
-## Step 5 — Wire-Format Regression Triage
+## Step 5: Triage Wire-Format Changes
 
-For every fixture that appeared in the Step 1 drift list, read the upstream Rust diff to
-understand why it drifted. Common causes:
+For every fixture on the drift list, read the upstream diff and find out why it changed:
 
-| Cause | What to look for in the Go port |
+```sh
+git -C ../libsignal diff <old-sha> <new-sha> -- rust/<path>
+```
+
+| Cause | What to check in the Go port |
 |---|---|
-| Constant rename (KDF info string, DST, version byte) | Grep `pkg/` for the old literal; update to new value |
-| Field added to a proto | Check `pkg/proto/wirepb/wire.pb.go`; regenerate if needed |
-| Wire layout reshuffled | Compare serialization order in `pkg/serialize/` and relevant `pkg/` packages |
-| Crypto primitive parameter changed | Review the relevant `pkg/cipher`, `pkg/kdf`, `pkg/ecc`, or `pkg/kem` implementation |
+| Constant renamed or changed (KDF info string, DST, version byte) | Search `pkg/` for the old literal and update it |
+| Field added to a proto | Update the matching `.proto` file in `pkg/proto/` or `pkg/svr/svrpb/`, then regenerate its Go code |
+| Wire layout changed | Compare the serialization order in `pkg/serialize/` and the package that owns the message |
+| Crypto primitive parameter changed | Review `pkg/cipher`, `pkg/kdf`, `pkg/ecc` or `pkg/kem` |
 
-For each drifted fixture, confirm the corresponding Go implementation in `pkg/` matches the new
-Rust behavior. If it does not, that discrepancy is the port work for this bump — fix it before
-moving to Step 6.
-
----
-
-## Step 6 — Forensic Re-Audit (Security-Critical)
-
-For every package whose Go-side implementation changed in Step 5, run the forensic-audit
-checklist. If the project maintains a live copy at `docs/maintainer/forensic-audit-checklist.md`
-or `/tmp/go-libsignal-audit/FORENSIC_AUDIT.md`, use that. At minimum verify:
-
-- **KDF input order** — key material, salt, and info arguments are concatenated in the same order
-  as the Rust implementation.
-- **Concatenation byte order** — no endianness inversion relative to upstream.
-- **Domain-separation strings** — every DST and KDF info string matches the Rust constant
-  byte-for-byte, including length prefix conventions.
-- **MAC inputs** — the data committed to HMAC or Poly1305 is identical in scope and order.
-- **Constant-time comparisons preserved** — any comparison introduced or modified uses
-  `subtle.ConstantTimeCompare`; no early-exit path was added.
-
-Document your findings per package as inline comments referencing the Rust source path, following
-the existing convention in the codebase.
-
----
-
-## Step 7 — Live Interop Confirmation
+No make target generates the protobuf code. For `wire.proto`, for example:
 
 ```sh
-GOWORK=off make interop-live
+protoc -I pkg/proto --go_out=. \
+  --go_opt=module=github.com/jeremyhahn/go-libsignal wire.proto
 ```
 
-All 10 tests must pass. A failure here means the corresponding Go-side code did not fully
-converge with the new upstream behavior. Fix the divergence and re-run Steps 4–7 before
-continuing.
+Not every behavior has a fixture. Read the rest of the upstream diff for the crates this library
+ports as well.
+
+Confirm that the Go code matches the new Rust behavior in each case, and fix it where it does not.
 
 ---
 
-## Step 8 — Documentation
+## Step 6: Audit the Changed Packages
 
-Update `CHANGELOG.md`. Add an entry under `## [Unreleased]` (or open a new version block if this
-bump accompanies a release):
+For every package whose Go code changed in Step 5, verify:
+
+- **KDF input order:** key material, salt and info are combined in the same order as in Rust.
+- **Byte order:** no integer or concatenated field is reversed relative to upstream.
+- **Domain separation:** every DST and KDF info string matches the Rust constant byte for byte,
+  including any length prefix.
+- **MAC and AEAD inputs:** the authenticated data has the same scope and order.
+- **Constant-time comparison:** secret-dependent comparisons use `subtle.ConstantTimeCompare` or
+  `hmac.Equal`, with no early exit added.
+
+Name the Rust source path in the doc comment of the code you change. In the pull request,
+follow the
+[security-sensitive pull request](../../CONTRIBUTING.md#security-sensitive-pull-requests) rules.
+
+---
+
+## Step 7: Confirm Live Interop
+
+If Step 5 or 6 changed any code, run all of Step 4 again. Then check the output of:
+
+```sh
+make interop-live
+```
+
+All 10 tests in `tests/interop/live/` must pass, with none skipped.
+
+This target does not run the live SPQR tests in `tests/interop/live_spqr_test.go`. If the `spqr` tag,
+`pkg/spqr`, `pkg/mlkembraid` or `pkg/tripleratchet` changed, run them after the build above:
+
+```sh
+LIBSIGNAL_INTEROP_BIN="$PWD/tests/interop/rust/target/release/libsignal-interop" \
+  GOWORK=off go test -tags=interop_live -race -v -run TestInteropSPQR ./tests/interop/
+```
+
+Use an absolute path, and check that no test was skipped: a missing binary skips them.
+
+---
+
+## Step 8: Update the Documentation
+
+Find what still names the old pin:
+
+```sh
+git grep -n -e '<first 7 characters of old-sha>' -e '<old-tag>'
+```
+
+- `README.md`: the Rust badge and its commit link, the introduction, and the pinned upstream row.
+- `SECURITY.md`: the version and commit in the Reference section.
+- Go comments that cite the old commit: update each one after checking its claim against the new
+  commit.
+- Released `CHANGELOG.md` sections and release notes: leave them as they are.
+
+Add an entry to `CHANGELOG.md` under `## [Unreleased]`:
 
 ```markdown
 ### Changed
 
-- **RUST_REV bump**: `98915c442d814cd420f4e1a15630ade0d48e66ae` (v0.92.2) →
-  `<new-sha>` (<new-tag>).
-  - Fixtures regenerated: <list each fixture path from the Step 1 drift list>
-  - Go-side changes: <one line per package changed in Step 5, describing what changed and why>
-  - New typed errors added: <list or "none">
+- **RUST_REV bump**: `<old-sha>` (<old-tag>) -> `<new-sha>` (<new-tag>).
+  - Fixtures regenerated: <paths>
+  - Go-side changes: <one line per package: what changed and why>
+  - New typed errors: <list or "none">
   - New public symbols: <list or "none">
   - Removed or renamed public symbols: <list or "none">
 ```
 
-If the version number in `RUST_REV` changed and the README carries a version badge, update the
-badge link to point at the new tag.
+Open a pull request to `main`. A change to `RUST_REV` or `tests/interop/` starts
+`.github/workflows/interop.yml`, which clones upstream at the pinned commit, compares the fixtures
+and runs `make interop-live`. Both its `Interop Gate` and the `CI Gate` from
+`.github/workflows/ci.yml` must pass before you merge.
 
 ---
 
-## Step 9 — Tag and Release
+## Step 9: Release
 
-If this bump accompanies a Go module release (new semver tag):
+Skip this step if the bump does not need its own module version.
 
-1. Finalize the `## [Unreleased]` section in `CHANGELOG.md` by replacing it with the new version
-   header, e.g. `## [0.2.0] - YYYY-MM-DD`.
-2. Create an annotated tag:
+The Makefile has a target for alpha releases only. Do not create or push the tag by hand.
+
+1. In a pull request, rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z-alpha] - YYYY-MM-DD`
+   and add a new empty `## [Unreleased]` above it. The target requires that version heading.
+2. In the same pull request, set `VERSION` to `X.Y.Z-alpha`, without a `v`, and add
+   `RELEASE_NOTES_vX.Y.Z-alpha.md` at the repository root. Without that file the release workflow
+   publishes `RELEASE_NOTES_v0.1.0.md` as the release body.
+3. After the merge, from a clean and current `main` whose CI passed:
 
    ```sh
-   # Example only — adjust version and message
-   git tag -a v0.2.0 -m "go-libsignal v0.2.0 — RUST_REV bumped to <new-tag>"
+   make release-alpha VERSION=vX.Y.Z-alpha
    ```
 
-3. Push the tag and draft a GitHub release. Use the `CHANGELOG.md` entry as the release body.
-   See the format established in the initial release for style guidance.
+The target refuses a version that is not above every existing release tag. It creates an annotated
+tag and pushes `main` and that tag together. If `VERSION` does not yet hold the version, it writes
+and commits it first. It needs:
 
-For a non-release bump (fixtures updated, no Go semver change), skip tagging. Merge to `main`
-via the normal PR process.
+- `AGENT_GIT`: an executable wrapper that runs git with the release signing identity
+  (default `agent-git.sh`, found on `PATH`).
+- `RELEASE_REMOTE`: the git remote to push to (default `dev`). The target refuses a GitHub remote,
+  so publishing to GitHub is a separate step that it does not perform.
+
+On the host that receives the tag, `.github/workflows/release.yml` checks that the tag matches
+`VERSION`, builds and vets the module, generates an SBOM, and creates the release.
 
 ---
 
-## Rollback Procedure
+## Rollback
 
-If any step fails irrecoverably and you need to return to the previous pin:
-
-```sh
-git checkout HEAD -- RUST_REV \
-  tests/interop/fixtures/MANIFEST.toml \
-  tests/interop/fixtures/
-```
-
-Then confirm the rollback is clean:
+To drop an uncommitted bump and return to the previous pin:
 
 ```sh
-GOWORK=off make interop-fixtures-check
+git restore --source=HEAD --staged --worktree -- RUST_REV tests/interop/fixtures tests/interop/rust
+git status --short
+git -C ../libsignal checkout <old-sha>
+LIBSIGNAL_UPSTREAM=../libsignal tests/interop/scripts/check_fixtures.sh
 ```
 
-The target must exit 0. If it does not, the fixtures directory has additional untracked files
-from the aborted regeneration — remove them and re-run.
-
-Also re-checkout the Rust upstream to the previous SHA recorded in `RUST_REV` before
-re-running any interop builds.
+The check must exit 0. It reads only the files that the manifest lists, so remove any new untracked
+fixture that `git status` shows. Restore any changes you made in `pkg/` and the documentation too.
 
 ---
 
 ## Cadence
 
-- **Quarterly** is a reasonable cadence for non-security-driven bumps.
-- **Immediately** for any upstream commit that addresses a CVE or security advisory in a
-  primitive used by this repo. Coordinate with the Signal security team before publishing.
-- Security-driven bumps follow the same checklist; do not abbreviate Steps 5 and 6 under time
-  pressure — those are the steps most likely to introduce a silent regression.
-
----
-
-## Cross-References
-
-| Document | Purpose |
-|---|---|
-| `/RUST_REV` | Single source of truth for the pinned commit and tag |
-| `tests/interop/fixtures/MANIFEST.toml` | Fixture registry; updated in Step 2 |
-| `CHANGELOG.md` | Release history; updated in Step 8 |
-| `CLAUDE.md` | Project-level AI context; `# Pinned upstream` line updated in Step 3 |
-| `memory/env_gowork_mismatch.md` | Explains why `GOWORK=off` is required |
-| `memory/wire_emitter_workflow.md` | Details on `make interop-wire-emit` internals |
-| `tests/interop/scripts/check_fixtures.sh` | Drift detection script used in Steps 1 and 2 |
+- **Quarterly** is reasonable for routine bumps.
+- **Immediately** for an upstream fix to a vulnerability in code that this library ports. Follow the
+  disclosure rules in [SECURITY.md](../../SECURITY.md) before you publish details.
+- A security bump follows the same steps. Do not shorten Steps 5 and 6 under time pressure.

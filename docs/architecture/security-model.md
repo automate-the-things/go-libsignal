@@ -1,6 +1,6 @@
 # Security Model
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: REFERENCE** · Last verified: 2026-12-23
 > As-built description of go-libsignal code owned by this repository.
 
 This document describes the security properties, threat model, key management, and side-channel protections in go-libsignal.
@@ -13,13 +13,13 @@ Each message is encrypted with a unique message key derived from a chain key. Af
 
 The Double Ratchet provides per-message forward secrecy through the symmetric ratchet, and periodic forward secrecy through the DH ratchet (new ephemeral EC key pairs on each send turn).
 
-SPQR adds post-quantum forward secrecy. When a Braid round completes, the SPQR advances to a new epoch with fresh chain keys derived from the ML-KEM output. Old epoch keys are destroyed.
+SPQR adds post-quantum forward secrecy. When a Braid round completes, the SPQR advances to a new epoch with fresh chain keys derived from the ML-KEM output. The old root key is destroyed at that point. The chain keys of earlier epochs are destroyed once the ratchet no longer needs them for late messages.
 
 ### Post-Compromise Security
 
 If an attacker compromises a session's current keys, the DH ratchet restores security after the next interactive message exchange. Each ratchet step generates a fresh ephemeral key pair, making the attacker's knowledge of old keys useless.
 
-SPQR provides post-compromise security against quantum adversaries. When the Braid completes a round, both parties contribute fresh Kyber key material. The derived epoch key is independent of any previously compromised state.
+SPQR provides post-compromise security against quantum adversaries. In each Braid round, one party generates a fresh ML-KEM-768 key pair and the other encapsulates to it. The new epoch's keys are derived from the previous root key and that fresh KEM output, so knowledge of the old state alone is not enough to compute them.
 
 ### Sender Authentication
 
@@ -35,11 +35,11 @@ Signal Protocol messages are deniable. The symmetric keys used for encryption ar
 
 ### What the library protects against
 
-- **Passive network observers**: All messages use authenticated encryption (AES-CBC + HMAC-SHA256 for Signal messages, AES-256-GCM-SIV for sealed sender/SVR).
-- **Server compromise**: The server never holds plaintext or long-term session keys. Sealed Sender hides the sender identity from the server.
-- **Key compromise (limited)**: Forward secrecy limits the damage to messages encrypted after the last ratchet step. Post-compromise security restores confidentiality after the next interactive exchange.
-- **Quantum adversaries (future)**: PQXDH key exchange and SPQR ratcheting use Kyber-768/1024 for quantum resistance in session establishment and ongoing messaging.
-- **Memory forensics**: Private keys are stored in mlock'd memory with guard pages. Destruction zeroizes the memory. Stack-local copies use defer-based zeroization.
+- **Passive network observers**: All messages use authenticated encryption: AES-CBC + HMAC-SHA256 for Signal messages, AES-CTR + HMAC-SHA256 for sealed sender v1, and AES-256-GCM-SIV for sealed sender v2 and SVR.
+- **Server compromise**: The server does not receive message plaintext or session keys. Sealed Sender hides the sender identity from the server.
+- **Key compromise (limited)**: Forward secrecy protects past messages whose keys were used and deleted. Keys that are kept for messages not yet received stay in the state. Post-compromise security restores confidentiality after the next interactive exchange.
+- **Quantum adversaries (future)**: PQXDH uses Kyber-1024 for quantum resistance in session establishment, and SPQR uses ML-KEM-768 in ongoing messaging.
+- **Memory forensics**: Private keys are stored in mlock'd memory with guard pages. Destruction zeroizes the memory. Copies in ordinary memory are kept short-lived and are wiped on a best-effort basis; see [Known Limitations](#known-limitations).
 
 ### What the library does not protect against
 
@@ -57,18 +57,18 @@ Key material passes through three zones during its lifecycle, each with a differ
 Long-lived private keys and shared secrets are stored in `secret.Secret` or `secret.Secret32`, backed by the locked-memory buffer from `github.com/jeremyhahn/go-enclave`. Protections:
 
 - **mlock**: Memory is locked into RAM and cannot be paged to swap.
-- **Guard pages**: Read/write-protected pages surround the buffer. Overflows or underflows trigger a segfault.
-- **Canary values**: go-enclave places a canary ahead of the buffer and verifies it when the region is released; detected corruption panics after wiping and unmapping.
+- **Guard pages**: Pages that cannot be accessed surround the buffer. Overflows or underflows trigger a segfault.
+- **Canary values**: go-enclave places a canary ahead of the buffer and verifies it when the region is released; detected corruption causes a panic.
 - **Secure zeroization**: `Destroy()` overwrites the memory with zeros on destruction (not optimizable away by the compiler).
 - **Read-only**: secrets created via `New` and `NewRandom` are frozen read-only, so any write attempt segfaults; `NewEmpty` returns a writable buffer to be filled in place.
 
 There is no at-rest encryption in this layer: go-enclave holds material as plaintext in locked memory, protected by the guard pages and canary above.
 
-Packages that store keys in guarded memory: `keys/chain`, `keys/root`, `keys/message`, `keys/session`, `ratchet`, `session`, `state/record`, `spqr`, `tripleratchet`, `mlkembraid`, `sealed`, `groups/ratchet`, `accountkeys`, `backup`, `svr`, `cipher`, `ecc`, `kem`, `zkcredential`, `zkgroup`.
+Packages under `pkg/` that use these types directly: `accountkeys`, `backup`, `cipher`, `crypto/keyops`, `ecc`, `groups/ratchet`, `groups/state/record`, `kem`, `keys/chain`, `keys/message`, `keys/root`, `keys/session`, `mlkembraid`, `net`, `protocol`, `sealed`, `serialize`, `spqr`, `state/record`, `svr`, `tripleratchet`. The `ratchet` and `session` packages work with guarded keys from these packages. The `zkcredential` and `zkgroup` packages do not use guarded memory.
 
 ### Zone 2: Stack-Local Copies
 
-Cryptographic operations sometimes need stack-local copies of key material (for passing to functions that expect arrays or slices). These are zeroized via `defer`:
+Cryptographic operations sometimes need stack-local copies of key material (for passing to functions that expect arrays or slices). The usual pattern wipes them with `defer`:
 
 ```go
 var dhSecret [32]byte
@@ -76,7 +76,7 @@ defer crypto.ZeroizeArray32(&dhSecret)
 // ... use dhSecret ...
 ```
 
-`crypto.Zeroize` calls `runtime.KeepAlive` on the buffer after zeroing to prevent the compiler from eliminating the stores as dead writes. Three size-specific variants exist:
+The compiler keeps the writes of `crypto.Zeroize` because the memory is reachable from outside the function. `runtime.KeepAlive` keeps the buffer reachable until the writes are complete. There are three variants:
 
 - `Zeroize([]byte)` -- variable-length slices
 - `ZeroizeArray32(*[32]byte)` -- 32-byte arrays (EC keys, chain keys, shared secrets)
@@ -84,10 +84,11 @@ defer crypto.ZeroizeArray32(&dhSecret)
 
 ### Zone 3: Intermediate Buffers
 
-When key material passes through non-guarded buffers (e.g., HKDF output, KEM decapsulation result), the library zeroizes the intermediate buffer immediately after moving the data into guarded memory:
+When key material passes through non-guarded buffers (e.g., HKDF output, KEM decapsulation result), the usual pattern is to move the data into guarded memory with a constructor that wipes its source:
 
 ```go
-result, _ := curve25519.X25519(privateBytes, peerPublic[:])
+result, err := curve25519.X25519(privateBytes, peerPublic[:])
+// ... handle err and reject an all-zero result ...
 shared, allocErr := secret.NewSecret32FromSlice(result) // zeroizes result
 if allocErr != nil {
     crypto.Zeroize(result) // manual zeroize on allocation failure
@@ -96,35 +97,40 @@ if allocErr != nil {
 
 ### Known Limitations
 
-- **circl HPKE**: The `cloudflare/circl` HPKE implementation holds private key material internally. There is no API to zeroize it without modifying the library.
-- **Go runtime copies**: The Go garbage collector may copy memory during compaction. mlock'd buffers (go-enclave) are excluded from GC management, but stack-local arrays may be copied by the runtime before defer-zeroization runs.
+- **Keys inside other libraries**: The Go standard library's `crypto/hpke` and the `cloudflare/circl` Kyber implementation hold their own copy of a parsed private key and have no API to wipe it. `HPKEReceiver.Zeroize` wipes the library's own copy of the key bytes and drops the reference to the parsed key.
+- **Copies in ordinary memory**: Key material that passes through Go arrays, slices or big integers is wiped on a best-effort basis. Passing an array by value makes a copy, and the Go runtime copies a goroutine's stack when it grows, so a wipe does not always reach every copy. mlock'd buffers (go-enclave) are outside the Go heap and are not affected.
 - **Serialized state**: When session state is serialized for storage (via `State.Serialize()`), the serialized bytes contain key material. The caller's store implementation is responsible for encrypting this data at rest.
 
 ## Side-Channel Protections
 
 ### Constant-Time Comparisons
 
-The library uses `crypto/subtle.ConstantTimeCompare` for all security-sensitive comparisons:
+The library compares MACs, authentication tags, fingerprints and keys with `subtle.ConstantTimeCompare` or `hmac.Equal`. The main places, with paths under `pkg/`, are:
 
 | Location | What is compared |
-|----------|-----------------|
-| `state/record.Session.HasSessionState` | Sender base keys |
-| `sealed/sealed_sender.go` | HMAC tags |
-| `ecc.GuardedECPrivateKey.Agreement` | All-zero shared secret rejection |
+|---|---|
+| `state/record`, `Session.HasSessionState` | Sender base keys |
+| `protocol/SignalMessage.go` | Message MAC and address binding |
+| `sealed/sealed_sender.go` | HMAC tags and the sender's static key |
+| `ecc`, `GuardedECPrivateKey.Agreement` | All-zero shared secret rejection |
+| `ecc/DjbECPublicKey.go` | Public keys |
 | `cipher/aesgcmsiv.go` | Authentication tags |
-| `cipher/aesctr.go` | Padding validation |
-| `incrementalmac` | Finalize MAC comparison |
+| `cipher/Cipher.go` | CBC padding validation |
+| `incrementalmac` | Chunk MACs |
+| `tripleratchet`, `mlkembraid` | Message and header MACs |
 | `fingerprint/scannable.go` | Fingerprint comparison |
-| `zkcredential` | Credential validation |
-| `zkgroup` | Group credential checks |
-| `keytrans/vrf.go` | VRF output verification |
-| `backup/frame.go` | Frame HMAC verification |
-| `accountkeys` | PIN hash comparison |
-| `secret.Secret.EqualTo` | Guarded secret comparison (delegates to go-enclave) |
+| `zkcredential` | Public keys, ciphertexts and endorsement tokens |
+| `poksho/proof.go` | Proof challenge |
+| `keytrans/vrf.go` | VRF proof challenge |
+| `backup/frame.go` | Backup HMAC and padding validation |
+| `usernames/username_links.go` | Username link HMAC and padding validation |
+| `util/crypto/secret`, `Secret.EqualTo` | Guarded secret comparison (delegates to go-enclave) |
+
+Verification of XEdDSA and VXEdDSA signatures and of VRF proofs uses variable-time curve arithmetic. Its inputs are public.
 
 ### Constant-Time Elligator
 
-The Elligator inverse map (`crypto/elligator`) uses `field.Element.Select` (constant-time conditional select) instead of branching on secret-dependent values. No early returns occur on paths where the selected branch could leak information.
+The Elligator inverse map (`pkg/crypto/elligator`) uses `field.Element.Select` (constant-time conditional select) instead of branching on secret-dependent values. The map itself has no early return. The step before it, point decoding, returns early for an invalid encoding.
 
 ### All-Zero Shared Secret Rejection
 
@@ -132,53 +138,66 @@ The Elligator inverse map (`crypto/elligator`) uses `field.Element.Select` (cons
 
 ### HMAC Verification
 
-MAC verification throughout the library (Sealed Sender, backup frames, incremental MAC) follows the pattern:
+MAC verification throughout the library (Signal messages, Sealed Sender, backup frames, incremental MAC) follows the pattern:
 
 1. Compute the expected MAC
-2. Compare with received MAC using `hmac.Equal` (constant-time)
+2. Compare with the received MAC in constant time, using `hmac.Equal` or `subtle.ConstantTimeCompare`
 3. Zeroize intermediate key material
 
-The incremental MAC (`incrementalmac`) defers mismatch detection to `Finalize()` rather than returning per-chunk. This is timing-safe but delays error detection.
+The incremental MAC validator (`pkg/incrementalmac`) checks each complete chunk during the update call, and reports a mismatch after it has processed all data of that call. The last chunk is checked when the validator is finalized.
 
 ## Authentication Tag Truncation
 
-Sealed Sender v1 truncates HMAC-SHA256 tags to 10 bytes (`macTruncateLen`), matching the Rust reference. This is sufficient given the online-only attack model (no offline brute force against the MAC). Full 32-byte tags are used elsewhere (backup frames, incremental MAC).
+Sealed Sender v1 truncates HMAC-SHA256 tags to 10 bytes (`macTruncateLen`), matching the Rust reference. Signal messages truncate their HMAC-SHA256 tag to 8 bytes (`macLength`), as the protocol defines. A forger cannot test guesses offline: only the recipient can check a tag. Backups and the incremental MAC use the full 32-byte tag.
 
 ## Bounded Resource Consumption
 
 Hard limits prevent denial-of-service through resource exhaustion:
 
 | Component | Limit | Value |
-|-----------|-------|-------|
-| Session message keys | Per-session | 2000 |
+|---|---|---|
+| Session message keys | Per receiver chain | 2000 |
 | Session receiver chains | Per-session | 5 |
 | Archived session states | Per-record | 40 |
-| Forward message jumps | Per-decrypt | 25000 |
+| Forward message jumps | Per-decrypt | 25000 (not applied to a session with yourself) |
 | SenderKey states | Per-record | 5 |
+| SenderKey message keys | Per-state | 2000 |
+| SenderKey forward jumps | Per-decrypt | 25000 |
 | SPQR skipped keys | Per-ratchet | 2000 |
-| SPQR max jump | Per-decrypt | 25000 |
-| SPQR epoch chains (deserialization) | Per-state | 100 |
-| SPQR skipped keys (deserialization) | Per-state | 5000 |
-| Backup frame size | Per-frame | 10 MiB |
+| SPQR max jump | Per-decrypt | 25000 (not applied to a session with yourself) |
+| SPQR epoch links (deserialization) | Per-state | 2000 |
+| SPQR skipped keys (deserialization) | Per-state | Trimmed to 2000 |
+| Backup frame size | Per-frame | 2^32 - 1 bytes |
+| Backup size | Per-backup | 100 GiB |
+
+Memory for a backup frame grows with the data that arrives, not with the declared size.
 
 ## Attestation and Enclave Verification
 
-The `attest` package verifies SGX/DCAP attestation evidence before establishing encrypted channels to server-side enclaves (CDSi, SVR). Verification steps:
+The `pkg/attest` package verifies SGX/DCAP attestation evidence before the library sets up an encrypted channel to a server-side enclave (CDSI, SVR2, SVR-B). Verification steps:
 
-1. Parse DCAP evidence (SGX quote + QE report)
-2. Verify the certificate chain against Intel's root CA
-3. Check CRL validity periods
-4. Verify the enclave measurement (MRENCLAVE) against expected values
-5. Establish a Noise NK handshake using the attested enclave public key
+1. Parse the DCAP evidence (SGX quote and QE report) and the endorsements
+2. Check the validity periods of the evidence, TCB info, QE identity and certificate revocation lists (CRLs)
+3. Verify the certificate chains against Intel's pinned root key
+4. Verify the CRL signatures and check for revoked certificates; both CRLs are required
+5. Verify the quoting enclave's identity, the quote signatures and the platform's TCB status
+6. Verify that the custom claims match the hash in the quote, and that the enclave is not in debug mode
+7. Compare the enclave measurement (MRENCLAVE) with the expected value
+8. Run a Noise handshake (NK, or NKhfs with a post-quantum KEM) with the attested enclave public key
 
-Only enclave identity v2 format is accepted. Successful attestation confirms the server-side code inside the enclave matches the expected binary, so the server cannot access plaintext data.
+For SVR2, the raft configuration is checked as well. Only enclave identity version 2 is accepted.
+
+Successful attestation shows that the enclave runs the expected binary. The privacy of the data sent to it then rests on that code and on the security of SGX itself.
+
+The package also has a verification path for HSM enclaves (`hsm_enclave.go`).
 
 ## Key Transparency
 
-The `keytrans` package verifies that identity keys published to the key directory are consistent and append-only:
+The `pkg/keytrans` package verifies that the entries published to the key directory are consistent and append-only:
 
-- **VRF (Verifiable Random Function)**: Maps usernames to deterministic, verifiable directory positions using VXEdDSA
+- **VRF (Verifiable Random Function)**: Maps search keys (ACI, E.164 number, username hash) to deterministic, verifiable directory positions with ECVRF-EDWARDS25519-SHA512-TAI (RFC 9381)
 - **Merkle tree verification**: Proves inclusion of identity keys in the global tree
-- **Monitoring**: Detects unauthorized key changes by verifying tree consistency across epochs
+- **Tree heads**: Checks the signatures, timestamps and auditor heads of the tree, and the consistency proofs between tree sizes
+- **Monitoring**: Detects unauthorized key changes by verifying later states of the tree against the stored monitoring data
 
-VRF verification includes cofactor multiplication (`MultByCofactor`) to ensure the VRF output point is in the prime-order subgroup.
+VRF verification rejects a public key of small order. The VRF output hashes the proof point after cofactor multiplication (`MultByCofactor`), so a small-order component does not change the output.

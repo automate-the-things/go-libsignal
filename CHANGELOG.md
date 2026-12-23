@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rises from 88% to 95%, since a tiny budget now drives the
   allocation-failure branches deterministically.
 - **`make release-alpha VERSION=vX.Y.Z-alpha`** cuts a signed alpha tag from
-  `main` and pushes it to `dev` only (#39). It is the release-alpha template
+  `main` and pushes it to the development remote only (#39). It is the release-alpha template
   v2.4.0, vendored unchanged under `make/` (`release-alpha.mk`,
   `release-common.mk`, `release.mk`, `release-candidate.mk`), with
   `make test-release-alpha` running the template's regression test
@@ -67,49 +67,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Go is now 1.27.2** (#59, #60, #64) in `go.mod`, every CI workflow and the
-  interop test image. The #53 entry below records 1.27.1, which was current
-  when it landed; `go.mod` carried 1.27.1 until #59 moved it to 1.27.2, the
-  portfolio toolchain wave. #60 is the portfolio-wide tracking commit for the
-  same adoption and carries no file changes of its own.
+  interop test image.
 - `make build` reads the tree's version into `BUILD_VERSION` instead of
   `VERSION`. A Makefile definition of `VERSION` shadows the
   `VERSION=vX.Y.Z-alpha` that `make release-alpha` takes on the command line.
 - `golang.org/x/crypto` v0.52.0 → v0.55.0 (CVE-2026-56854, #47);
   `golang.org/x/text` v0.39.0 → v0.41.0 and `golang.org/x/sys` v0.45.0 →
   v0.47.0 ride along.
-- CI workflow churn since 0.2.0-alpha (ci-template v1.15 parallel jobs, the
-  review and automerge workflows and their later removal, the decommissioned
-  task-worker workflow) is configuration only and changes nothing in the
-  module.
+- CI workflow churn since 0.2.0-alpha (ci-template v1.15 parallel jobs, and
+  review, automerge and task workflows added and later removed) is
+  configuration only and changes nothing in the module.
 - **`make lint` runs actionlint, and the trivy targets fail closed** (#58).
   `make lint` (and the CI Lint job, through `make actionlint`) validates the
   workflows with actionlint v1.7.12, pinned like golangci-lint. `make trivy`
   and `make trivy-image` now exit non-zero with an install hint when trivy is
   missing, instead of printing a skip and passing, so `make security` can no
   longer pass vacuously.
-- **CI tool pins moved to the upstream latest** (#53, owner ruling 2026-10-07:
-  never pin below latest): golangci-lint v2.12.2 → v2.14.0 (Makefile and the
+- **CI tool pins moved to the upstream latest** (#53):
+  golangci-lint v2.12.2 → v2.14.0 (Makefile and the
   CI Lint job), Go 1.26.x → 1.27.1 (`go.mod`, workflows, devcontainer, interop
   Dockerfile; superseded by 1.27.2, see the first Changed entry above). staticcheck stays at v0.8.1 (2026.2.1), already the latest.
 
 ### Security
 
-- **The locked-memory backend is now `github.com/jeremyhahn/go-enclave`**, the
-  portfolio locked-memory primitive, replacing `github.com/awnumar/memguard`.
+- **The locked-memory backend is now `github.com/jeremyhahn/go-enclave`**,
+  replacing `github.com/awnumar/memguard`.
   Reaching `RLIMIT_MEMLOCK` now returns a typed `ErrSecretAlloc` from the
   failing allocation instead of memguard's process-wide `Purge`, which
-  destroyed every live locked buffer in the process on its way out — the core
-  harm behind the pre-auth memlock-exhaustion finding. go-enclave also has no
-  at-rest cipher, so memguard's non-approved NaCl secretbox / BLAKE2b enclave
-  encryption leaves the FIPS dependency graph entirely, and the static audit
-  reclassifies accordingly. `secret.Secret`'s public API is otherwise
-  unchanged, and `secret.New` / `NewRandom` produce frozen read-only secrets as
-  before.
+  destroyed every live locked buffer in the process on its way out. The
+  `secret` package no longer encrypts anything at rest, so memguard's
+  non-approved NaCl secretbox / BLAKE2b enclave encryption leaves the FIPS
+  dependency graph entirely, and the static audit reclassifies accordingly.
+  `secret.Secret`'s public API is otherwise unchanged, and `secret.New` /
+  `NewRandom` produce frozen read-only secrets as before.
 - The ML-KEM-768 decapsulation-key seed copy in `mlkembraid`'s `Decaps` is now
   bounded by `defer sk.Zeroize()` rather than resident until the GC reclaims
   the page. Whole-lifetime locked storage is unreachable there because
-  `crypto/mlkem.NewDecapsulationKey768` expands the seed on its own heap — the
-  FIPS-validated primitive the protected-memory mandate yields to — so bounding
+  `crypto/mlkem.NewDecapsulationKey768`, the FIPS module's implementation,
+  expands the seed on its own heap, so bounding
   the copy is the mitigation the boundary leaves. A mutation-verified source
   assertion pins the defer.
 - The group-messaging (sender key) persisted structures now cross the storage
@@ -126,8 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   locked memory. `chain.KeyStructure.Key` and the four secret
   fields of `message.KeysStructure` (`CipherKey`, `MacKey`, `IV`,
   `SeedMaterial`) were the last families on the persisted-state path still
-  held as plain `[]byte`; the 0.2.0-alpha conversion covered the fields the
-  protected-memory audit enumerated and these were not in that list. The live
+  held as plain `[]byte`; the 0.2.0-alpha conversion did not cover them. The live
   objects behind them were already guarded and the structures were zeroized
   after serialization, so the exposure was the serialization window rather
   than a key resident for a session's lifetime — but a plain heap page can be
@@ -152,8 +146,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   were memguard-specific: `Seal` / `OpenEnclave` / `Enclave` provided at-rest
   encryption go-enclave does not, and had no production callers; and secrets
   from `New` / `NewRandom` are frozen read-only by construction, so a separate
-  `Freeze` / `Melt` toggle no longer applies. At-rest sealing is being
-  redesigned separately.
+  `Freeze` / `Melt` toggle no longer applies.
 - **Breaking:** `ratchet.NewSenderChainKeyFromStruct`,
   `ratchet.NewStructFromSenderChainKey`, `ratchet.NewSenderMessageKeyFromStruct`
   and `ratchet.NewStructFromSenderMessageKey` return `(T, error)` instead of
@@ -182,25 +175,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rather than materialising a string first, which the compiler lowers to an
   allocation-free map lookup (`pkg/media`).
 - The declared Go toolchain is 1.26.7, the latest 1.26.x, in `go.mod`, every CI
-  workflow and the interop test image. Routine currency rather than a fix:
-  `govulncheck` is clean against the go1.26.6 standard library, so unlike the
-  go1.26.5 bump on 2026-08-14 nothing was failing. Unrelated to the Go 1.27
-  wave, which is blocked on `cockroachdb/swiss`.
+  workflow and the interop test image. This is routine currency rather than a
+  fix: `govulncheck` is clean against the go1.26.6 standard library.
 
 ### Fixed
 
 - The pinned `golangci-lint` is installed to and executed from the repo-local
   `.tools/bin` instead of the shared `$(GOBIN)`. `make lint` verified the
-  version of whatever `PATH` resolved and installed into a directory every
-  other agent lane on this host also writes to, so the pin held only until the
-  next neighbour installed there — and this repo's install changed what those
-  neighbours ran. Not a hypothetical race: that shared binary drifted to
-  v2.13.1 for part of 2026-08-21, which is precisely the release whose nilness
-  pass panics on this tree and turns the gate red with zero findings. Same
-  defect, and now the same remedy, as the `staticcheck` pin. Measured after the
-  change: the repo-local linter is built with go1.26.7 while the shared one
-  keeps its earlier go1.26.6 build and its original mtime — separate binaries,
-  neither writing over the other.
+  version of whatever `PATH` resolved and installed into a directory other
+  projects on the same machine also write to, so the pin held only until the
+  next install there, and this repo's install changed what those projects ran.
+  An overwritten pin can pick up v2.13.1, whose nilness pass panics on this
+  tree and turns the gate red with zero findings. Same defect, and now the same
+  remedy, as the `staticcheck` pin.
 - `make lint-pin-selftest` asserts the three properties that make the race
   impossible — the recipe executes the pinned path, that path lies outside
   `$(GOBIN)`, and the install writes there rather than to `$(GOBIN)` — plus
@@ -212,9 +199,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pkg/session`'s four `TestProptest_*` cases move behind a `proptest` build
   tag with their own `make test-proptest` target and their own CI job. They
   were 167s of that package's 213s — 79% of it — which left the 900s
-  per-binary cap only 4.4x above a host measured varying 2.9x–8.7x between
-  runs. On 2026-08-21 the margin ran out and the timeout took the whole `Test`
-  job down, on a failure none of the other 225 tests in the package caused.
+  per-binary cap only 4.4x above a run time measured varying 2.9x–8.7x, so
+  their timeout could fail the whole `Test` job with no other test in the
+  package at fault.
   `make test` drops to 46s for that package, taking the margin to roughly 19x.
   The target carries its own `PROPTEST_TIMEOUT` (2400s) rather than inheriting
   the shared 900s — a separate job that still times out would only be a
@@ -230,24 +217,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `make staticcheck` compares the installed analyser's **version** instead of
   testing that some staticcheck exists, pinned via `STATICCHECK_VERSION`
   (v0.8.1). It is the same defect fixed for golangci-lint, on the tool that
-  actually reports the SA findings — `SA1019` and `SA6001` are what took `main`
-  red on 2026-08-20, and `$(GOBIN)` is shared across agent lanes, so a presence
-  test ran whatever a neighbour last installed. Pinned for reproducibility
+  actually reports the SA findings (`SA1019`, `SA6001`): `$(GOBIN)` is shared
+  between projects on a machine, so a presence test ran whatever was installed
+  there last. Pinned for reproducibility
   rather than to dodge a bad release: CI's Security Scan job deliberately keeps
   `@latest` on a clean runner, because discovering new SA findings is its job.
   When CI reports one a local run missed, bump the pin. The pinned analyser is
   installed to a repo-local `.tools/bin` rather than the shared `$(GOBIN)`, and
   verified and executed in one shell against that path — a check in one recipe
   line and a bare `staticcheck` in the next is a time-of-check/time-of-use race
-  on a directory other lanes write to. CI's Security Scan calls a separate
+  on a directory other projects write to. CI's Security Scan calls a separate
   `make staticcheck-latest`, because a workflow that installs `@latest` and then
   calls the *pinned* target silently gets the pin, reporting success on the very
   version the discovery gate exists to improve on.
 - `make lint` retries the `parallel golangci-lint is running` lock error rather
-  than reporting it as a finding. golangci-lint takes a global lock and the host
-  is shared, so a concurrent run exits 3 with a message that reads exactly like
-  a lint failure — observed three times consecutively on 2026-08-21, and
-  `make ci` includes the target. Only that signature is retried; a real finding
+  than reporting it as a finding. golangci-lint takes a machine-wide lock, so a
+  concurrent run exits 3 with a message that reads exactly like a lint failure,
+  and `make ci` includes the target. Only that signature is retried; a real finding
   still fails on the first attempt. The loop lives in its own `_lint-retry`
   target invoking `$(LINT_CMD)`, so `make lint-retry-selftest` can drive it with
   a stub linter and assert the whole contract: a lock error is retried and
@@ -309,7 +295,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.0-alpha] - 2026-08-19
 
 MINOR rather than PATCH: this release changes five exported signatures. Pre-1.0,
-breakage lives in MINOR (`conventions/release-versioning.md` §1). See
+breakage lives in MINOR. See
 **Changed** for the `Breaking` entries before upgrading.
 
 ### Security
@@ -380,8 +366,7 @@ breakage lives in MINOR (`conventions/release-versioning.md` §1). See
   moves the caller's secret into guarded memory and `Destroy` releases it.
 - CI's FIPS job runs `GODEBUG=fips140=only` instead of `fips140=on`, so a
   non-approved cryptographic operation now fails the gate instead of quietly
-  succeeding (`automatethethings` `software/conventions/configuration.md` §5).
-  The new `make fips` target reproduces the job locally.
+  succeeding. The new `make fips` target reproduces the job locally.
 - Test fixtures in `pkg/svr`, `pkg/net`, `pkg/kdf` and `pkg/keys/chain` now use
   key material of the length production actually passes (32-byte SVR passwords,
   master secrets, IKMs and chain keys) rather than short strings.

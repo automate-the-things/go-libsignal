@@ -1,40 +1,40 @@
 # go-libsignal
 
+> **Status: REFERENCE**
+> Introduction to the go-libsignal module: installation, a first session, features and build targets.
+
 [![Go Reference](https://pkg.go.dev/badge/github.com/jeremyhahn/go-libsignal.svg)](https://pkg.go.dev/github.com/jeremyhahn/go-libsignal)
-[![Go Version](https://img.shields.io/badge/go-1.27.1-blue.svg)](https://go.dev/dl/)
+[![Go Version](https://img.shields.io/badge/go-1.27.5-blue.svg)](https://go.dev/dl/)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.html)
 [![CI](https://github.com/jeremyhahn/go-libsignal/actions/workflows/ci.yml/badge.svg)](https://github.com/jeremyhahn/go-libsignal/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-92.1%25-brightgreen.svg)](https://github.com/jeremyhahn/go-libsignal)
 [![Rust Rev](https://img.shields.io/badge/rust--libsignal-v0.92.2%4098915c44-orange.svg)](https://github.com/signalapp/libsignal/commit/98915c44)
 
-A pure-Go implementation of the Signal Protocol, byte-for-byte compatible with Rust libsignal v0.92.2 at commit `98915c44`. Supports X3DH/PQXDH session establishment, Double Ratchet, SenderKey groups, Sealed Sender v1/v2, post-quantum SPQR + ML-KEM Braid + Triple Ratchet, message backups, secure value recovery, zero-knowledge credentials, and key transparency.
+A pure-Go implementation of the Signal Protocol, wire-compatible with Rust libsignal v0.92.2 at commit `98915c44`. Supports PQXDH session establishment, Double Ratchet, SenderKey groups, Sealed Sender v1/v2, post-quantum SPQR + ML-KEM Braid + Triple Ratchet, message backups, secure value recovery, zero-knowledge credentials, and key transparency.
 
 ## Status
 
 | Dimension | Detail |
 |---|---|
-| Test status | 51 packages pass with `-race` |
-| Coverage | 92.1% total; every package meets per-package minimum |
-| Static analysis | gosec / govulncheck / staticcheck all clean |
-| Cross-impl interop | 10/10 live Rust↔Go round-trip tests passing |
+| Unit tests | `make test` (race detector on) |
+| Coverage | `make coverage`; fails below 90% total, with per-package minimums set in the `Makefile` |
+| Static analysis | `make lint` and `make security` (gosec, govulncheck, staticcheck, `go mod verify`, trivy) |
+| Cross-implementation interop | 10 live Rust↔Go tests in `tests/interop/live`; run with `make interop-live` |
 | Pinned upstream | Rust libsignal v0.92.2 (commit `98915c44`) |
 | API stability | 0.x — breaking changes possible; see CHANGELOG |
 
 ## Installation
 
 ```bash
-go get github.com/jeremyhahn/go-libsignal@v0.1.0
+go get github.com/jeremyhahn/go-libsignal@v0.3.2-alpha
 ```
 
-**Go 1.27.1 is required.** The module pins `go 1.27.1` in `go.mod`; the standard-library `crypto/mlkem` package used for ML-KEM-1024 first appeared in that toolchain.
-
-> **In-tree development only:** If your workspace has a parent `go.work`, set `GOWORK=off` before running `go` commands — the parent workspace requires Go 1.26.3 and will conflict with this module's pin. Downstream consumers importing `go-libsignal` as a dependency do not need `GOWORK=off`.
+**Go 1.27.5 or later is required**, as set by the `go` directive in `go.mod`.
 
 ## Quickstart
 
 The following example establishes a PQXDH session between Alice and Bob and
-exchanges a single encrypted message. It mirrors the pattern used in
-`pkg/session/Session_test.go`.
+exchanges a single encrypted message. `examples/simple-session` is a similar
+program you can run from a checkout.
 
 ```go
 package main
@@ -60,6 +60,7 @@ import (
 // jsonKyberSerializer is a minimal JSON serializer for KyberPreKey records.
 // The serialize.Serializer struct does not include a KyberPreKey field, so
 // callers provide their own implementation of record.KyberPreKeySerializer.
+// The output contains the private key: encrypt it before writing it to storage.
 type jsonKyberSerializer struct{}
 
 func (j *jsonKyberSerializer) Serialize(s *record.KyberPreKeyStructure) ([]byte, error) {
@@ -72,7 +73,7 @@ func (j *jsonKyberSerializer) Deserialize(b []byte) (*record.KyberPreKeyStructur
 }
 
 func main() {
-	sr := serialize.NewJSONSerializer()
+	sr := serialize.NewProtobufSerializer()
 
 	// --- Bob publishes a prekey bundle (normally fetched from a key server) ---
 
@@ -86,7 +87,9 @@ func main() {
 	bobKyberPreKey, err := keyhelper.GenerateKyberPreKey(bobIdentity.PrivateKey(), 42, &jsonKyberSerializer{})
 	must(err)
 
-	bobAddress := protocol.NewSignalAddress("bob", 1)
+	// Address names are ServiceId strings. Any other name (a phone number, "bob")
+	// leaves messages without address binding.
+	bobAddress := protocol.NewSignalAddress("00000000-0000-4000-8000-00000000000b", 1)
 	bobBundle := prekey.NewBundleWithKyber(
 		bobRegID,
 		bobAddress.DeviceID(),
@@ -97,7 +100,7 @@ func main() {
 		bobSignedPreKey.Signature(),
 		bobIdentity.PublicKey(),
 		&optional.Uint32{Value: 42},
-		bobKyberPreKey.KeyPair().Public,
+		bobKyberPreKey.PublicKey(),
 		bobKyberPreKey.Signature(),
 	)
 
@@ -105,7 +108,7 @@ func main() {
 
 	aliceIdentity, err := keyhelper.GenerateIdentityKeyPair()
 	must(err)
-	aliceAddress := protocol.NewSignalAddress("alice", 1)
+	aliceAddress := protocol.NewSignalAddress("00000000-0000-4000-8000-00000000000a", 1)
 
 	aliceSessionStore := newInMemSessionStore(sr)
 	alicePreKeyStore := newInMemPreKeyStore()
@@ -125,7 +128,7 @@ func main() {
 
 	// --- Alice encrypts ---
 
-	aliceCipher := session.NewCipher(aliceBuilder, bobAddress)
+	aliceCipher := session.NewCipherWithLocalAddress(aliceBuilder, aliceAddress, bobAddress)
 	ciphertext, err := aliceCipher.Encrypt([]byte("Hello, Bob!"))
 	must(err)
 
@@ -160,12 +163,11 @@ func main() {
 
 	received, err := protocol.NewPreKeySignalMessageFromBytes(wire, sr.PreKeySignalMessage, sr.SignalMessage)
 	must(err)
-	deferred, err := bobBuilder.Process(received)
-	must(err)
-	must(deferred.Complete())
 
-	bobCipher := session.NewCipher(bobBuilder, aliceAddress)
-	plaintext, err := bobCipher.Decrypt(received.WhisperMessage())
+	// DecryptPreKeyMessage stores the session and consumes the pre-keys only
+	// after the message decrypts.
+	bobCipher := session.NewCipherWithLocalAddress(bobBuilder, bobAddress, aliceAddress)
+	plaintext, _, err := bobCipher.DecryptPreKeyMessage(bobBuilder, received)
 	must(err)
 
 	if !bytes.Equal(plaintext, []byte("Hello, Bob!")) {
@@ -304,13 +306,10 @@ func (i *inMemIdentityKeyStore) GetIdentity(addr *protocol.SignalAddress) (*iden
 
 var _ store.IdentityKey = (*inMemIdentityKeyStore)(nil)
 
-type inMemKyberPreKeyStore struct {
-	m      map[uint32]*record.KyberPreKey
-	marked map[uint32]bool
-}
+type inMemKyberPreKeyStore struct{ m map[uint32]*record.KyberPreKey }
 
 func newInMemKyberPreKeyStore() *inMemKyberPreKeyStore {
-	return &inMemKyberPreKeyStore{m: make(map[uint32]*record.KyberPreKey), marked: make(map[uint32]bool)}
+	return &inMemKyberPreKeyStore{m: make(map[uint32]*record.KyberPreKey)}
 }
 
 func (k *inMemKyberPreKeyStore) LoadKyberPreKey(id uint32) (*record.KyberPreKey, error) {
@@ -320,8 +319,10 @@ func (k *inMemKyberPreKeyStore) StoreKyberPreKey(id uint32, r *record.KyberPreKe
 	k.m[id] = r
 	return nil
 }
+
+// MarkKyberPreKeyUsed treats every key as one-time and deletes it.
 func (k *inMemKyberPreKeyStore) MarkKyberPreKeyUsed(id uint32, _ uint32, _ ecc.ECPublicKeyable) error {
-	k.marked[id] = true
+	delete(k.m, id)
 	return nil
 }
 func (k *inMemKyberPreKeyStore) ContainsKyberPreKey(id uint32) (bool, error) {
@@ -330,7 +331,7 @@ func (k *inMemKyberPreKeyStore) ContainsKyberPreKey(id uint32) (bool, error) {
 }
 ```
 
-> **Note on the store interfaces.** The in-memory implementations above satisfy `store.Session`, `store.PreKey`, `store.SignedPreKey`, `store.IdentityKey`, and `store.KyberPreKey`. In production, replace them with implementations backed by SQLite, a key-value store, or any persistent layer your application uses. The `KyberPreKeyStore.MarkKyberPreKeyUsed` method should record one-time use to prevent key reuse.
+> **Note on the store interfaces.** The in-memory implementations above satisfy `store.Session`, `store.PreKey`, `store.SignedPreKey`, `store.IdentityKey`, and `store.KyberPreKey`. In production, replace them with implementations backed by SQLite, a key-value store, or any persistent layer your application uses. `store.KyberPreKey.MarkKyberPreKeyUsed` must delete a one-time pre-key. For a last-resort pre-key it must keep the record, remember each (Kyber pre-key ID, signed pre-key ID, base key) triple, and return an error such as `store.ErrLastResortReplay` when a triple repeats.
 
 ## Feature Matrix
 
@@ -343,11 +344,11 @@ func (k *inMemKyberPreKeyStore) ContainsKyberPreKey(id uint32) (bool, error) {
 | XEdDSA / VXEdDSA signatures | `pkg/ecc` | Implemented |
 | Incremental HMAC-SHA256 | `pkg/incrementalmac` | Implemented |
 | Kyber-1024 KEM | `pkg/kem` | Implemented |
-| ML-KEM-1024 (NIST FIPS 203) | `pkg/kem` | Implemented |
+| ML-KEM-768 and ML-KEM-1024 (NIST FIPS 203) | `pkg/kem` | Implemented |
 | Argon2id PIN hashing | `pkg/accountkeys` | Implemented |
 | **Protocol layers** | | |
-| X3DH key agreement | `pkg/session` | Implemented |
-| PQXDH (post-quantum X3DH) | `pkg/session` | Implemented |
+| PQXDH key agreement | `pkg/session` | Implemented |
+| X3DH key agreement | `pkg/session` | Not supported: X3DH messages and bundles without a Kyber pre-key are rejected, as in Rust |
 | Double Ratchet | `pkg/ratchet` | Implemented |
 | SPQR (Sparse Post-Quantum Ratchet) | `pkg/spqr` | Implemented |
 | ML-KEM Braid SCKA (11-state machine) | `pkg/mlkembraid` | Implemented |
@@ -361,54 +362,57 @@ func (k *inMemKyberPreKeyStore) ContainsKyberPreKey(id uint32) (bool, error) {
 | Sesame multi-device sessions | `pkg/sesame` | Implemented |
 | Safety number fingerprints | `pkg/fingerprint` | Implemented |
 | Device transfer (RSA + X.509) | `pkg/devicetransfer` | Implemented |
-| Media sanitization (JPEG/PNG/WebP/MP4) | `pkg/media` | Implemented |
+| Media sanitization (MP4/WebP) | `pkg/media` | Implemented |
+| JPEG/PNG sanitization, GIF validation | `pkg/media/goextensions` | Implemented (Go only) |
 | Username generation + ZK proofs | `pkg/usernames` | Implemented |
 | **Attestation and networking** | | |
 | SGX/DCAP attestation | `pkg/attest` | Implemented |
 | Noise NK / NKhfs handshake | `pkg/attest` | Implemented |
-| Network layer interfaces | `pkg/net` | Implemented |
+| Network layer types and interfaces | `pkg/net` | Implemented |
 | **Zero-knowledge** | | |
 | Chase-Perrin-Zaverucha credentials | `pkg/zkcredential` | Implemented |
 | ZK groups (auth, profiles, receipts) | `pkg/zkgroup` | Implemented |
 | Group send endorsements | `pkg/zkgroup` | Implemented |
-| Poksho stateful hash object | `pkg/poksho` | Implemented |
+| Poksho proofs and stateful hash object | `pkg/poksho` | Implemented |
 | Key transparency (VRF + Merkle) | `pkg/keytrans` | Implemented |
 
 ## Examples
 
-The `examples/` directory (populated after v0.1.0) will contain three
-ready-to-run programs:
+The `examples/` directory contains three programs. Run one from a checkout with
+`go run ./examples/<name>/`:
 
-- **`examples/simple-session`** — minimal Alice↔Bob X3DH/PQXDH session with encrypt and decrypt
-- **`examples/sealed-sender`** — anonymous message delivery with Sealed Sender v2
-- **`examples/group-messaging`** — SenderKey group session with multiple participants
+- **`simple-session`**: Alice sends Bob one encrypted message over a PQXDH session
+- **`sealed-sender`**: message delivery with Sealed Sender v1, which hides the sender from the server
+- **`group-messaging`**: Alice sends a SenderKey group message to Bob and Charlie
 
 ## Documentation
 
-The `docs/` directory is organized by topic area:
+[docs/README.md](docs/README.md) indexes every document. Each feature has its own folder under `docs/`:
 
-| Directory | Contents |
+| Topic | Folders under `docs/` |
 |---|---|
-| `docs/architecture` | Package layout, layering rules, upstream tracing |
-| `docs/backup` | Message backup key derivation and frame encryption |
-| `docs/credentials` | Zero-knowledge credential issuance and presentation |
-| `docs/crypto` | Primitive implementations and wire-format notes |
-| `docs/groups` | SenderKey protocol and group session management |
-| `docs/identity` | Identity key lifecycle and account key derivation |
-| `docs/network` | Attestation, Noise handshakes, and network interfaces |
-| `docs/post-quantum` | SPQR, ML-KEM Braid, Triple Ratchet, PQXDH |
-| `docs/protocol` | Core message types, ServiceId, and address encoding |
-| `docs/sessions` | X3DH session establishment and Double Ratchet |
+| Protocol | `message-types`, `serialization`, `sealed-sender` |
+| Sessions | `session-setup`, `session-cipher`, `session-facade`, `state-and-stores`, `sesame` |
+| Groups | `sender-key-groups` |
+| Post-quantum | `triple-ratchet`, `spqr`, `mlkem-braid` |
+| Crypto | `crypto-primitives`, `kem`, `elliptic-curves`, `protected-memory` |
+| Identity | `key-transparency`, `fingerprints`, `usernames` |
+| Credentials | `poksho`, `zk-credentials`, `zkgroup` |
+| Backup and recovery | `message-backup`, `account-keys`, `svr`, `device-transfer`, `media-sanitization` |
+| Network | `attestation`, `network-client` |
 
-Single documents:
+These cover the whole library:
 
-| File | Contents |
+| Path | Contents |
 |---|---|
+| `docs/architecture` | Overview, security model, design patterns |
 | `docs/FIPS.md` | FIPS 140-3 posture, the `make fips` gate, and its exemption register |
+| `docs/maintainer` | Bumping the pinned Rust libsignal commit |
+| `docs/references` | Signal specification papers (PDF) |
 
 ## Architecture
 
-go-libsignal mirrors the package layout of Rust libsignal. Each Go package documents the Rust source it ports in its package-level doc comment. The pinned commit in `/RUST_REV` is the byte-format oracle for every wire-level test; `tests/interop/fixtures/wire/*.json` are Rust-emitted vectors that the Go test suite consumes verbatim. Rust libsignal's tests are the primary correctness oracle; Java libsignal-protocol-java is a secondary oracle for flows not covered by Rust vectors. The library has no CGo dependency — all cryptographic primitives are pure Go, using the standard library (`crypto/mlkem`, `crypto/ecdh`) and the audited third-party libraries listed in the Dependencies section below.
+go-libsignal follows the module layout of Rust libsignal. The commit pinned in `RUST_REV` is the source of truth for every wire format. `tests/interop/fixtures/wire/*.json` are vectors emitted by Rust and consumed by the Go tests. The library does not use cgo: its cryptography comes from the Go standard library, the third-party modules listed under [Dependencies](#dependencies), and Go code in this repository.
 
 ## Building and Testing
 
@@ -422,73 +426,79 @@ make test
 # Integration tests
 make integration-test
 
-# Verify static interop fixtures against Rust-emitted vectors (no Rust toolchain required)
+# Check the static interop fixtures against their recorded hashes (no Rust toolchain
+# required); set LIBSIGNAL_UPSTREAM to a Rust libsignal checkout to compare with it too
 make interop-fixtures-check
 
-# Live Rust↔Go round-trip tests (requires Rust toolchain or Docker)
-make interop-live-build   # compile Rust CLI binary
-make interop-live         # run live tests
+# Live Rust↔Go tests
+make interop-live         # builds the Rust binaries first; requires cargo
 
-# Code coverage report
+# Coverage report and minimums
 make coverage
 
 # Linting and static analysis
 make lint
 make security
 
-# Full CI pipeline
+# FIPS 140-3 gate
+make fips
+
+# Format check, vet, lint, security, unit and property tests, coverage, examples build
+# (does not include the integration, interop or FIPS targets)
 make ci
 ```
 
-> All Makefile targets set `GOWORK=off` automatically to guard against a misconfigured parent workspace.
+> The Makefile sets `GOWORK=off`, so a `go.work` file in a parent directory has no effect on these targets.
 
 ## Performance
 
-Benchmark baselines for crypto-heavy packages are captured in [bench/baseline.txt](bench/baseline.txt). Run `make bench` to compare against your machine.
+```bash
+make bench              # all packages
+make bench-pkg/cipher   # one package
+```
 
-Representative results on Intel Core Ultra 9 285K (Go 1.26.3, linux/amd64):
-
-| Benchmark | ns/op | Notes |
-|---|---|---|
-| `BenchmarkAESGCMSIVEncrypt` | 22 330 ns/op (45.9 MB/s) | 1 KiB plaintext, RFC 8452 |
-| `BenchmarkDeriveSecrets` | 961 ns/op | HKDF-SHA256 extract+expand, 64-byte output |
-| `BenchmarkGenerateKeyPair` | 53 581 ns/op | X25519 key pair + XEdDSA setup |
-| `BenchmarkMLKEM768KeyGen` | 42 890 ns/op | ML-KEM-768 key generation (stdlib crypto/mlkem) |
-| `BenchmarkDeserializeAnyPresentationV1` | 48 348 ns/op | ZkGroup AuthCredential deserialization |
+[bench/baseline.txt](bench/baseline.txt) holds a recorded baseline for the crypto-heavy packages; its header names the toolchain and CPU it was measured on. Compare against it only on the same toolchain and hardware.
 
 ## Dependencies
 
-- **filippo.io/edwards25519** — Edwards25519 elliptic curve operations
-- **github.com/jeremyhahn/go-enclave** — Locked-memory key storage with mlock, guard pages, and a canary
-- **github.com/cloudflare/circl** — Kyber-1024 KEM (post-quantum, pre-FIPS-203 wire format)
-- **github.com/flynn/noise** — Noise protocol framework (NK / NKhfs attestation handshakes)
-- **github.com/gtank/ristretto255** — Ristretto255 group operations for ZK credentials
-- **golang.org/x/crypto** — Argon2id, HKDF, Curve25519, ChaCha20-Poly1305
-- **google.golang.org/protobuf** — Protocol Buffers serialization
+- **filippo.io/edwards25519**: Edwards25519 group operations
+- **github.com/cloudflare/circl**: Kyber-1024 KEM (round 3, before FIPS 203)
+- **github.com/Eyevinn/mp4ff**: MP4 parsing
+- **github.com/flynn/noise**: Noise NK handshakes for attestation (NKhfs is implemented in `pkg/attest`)
+- **github.com/gtank/ristretto255**: Ristretto255 group operations for credentials, Poksho, SVR and usernames
+- **github.com/jeremyhahn/go-enclave**: locked memory with guard pages and a canary
+- **golang.org/x/crypto**: Argon2id, HKDF, Curve25519, ChaCha20-Poly1305
+- **golang.org/x/text**: Unicode normalization of PINs
+- **google.golang.org/protobuf**: Protocol Buffers serialization
+- **pgregory.net/rapid**: property tests only
+
+ML-KEM and HPKE use the standard library (`crypto/mlkem`, `crypto/hpke`).
 
 ## Relation to Rust libsignal
 
 This port targets wire-format compatibility with the Rust reference at [signalapp/libsignal](https://github.com/signalapp/libsignal). A few deliberate differences are worth calling out.
 
-### Features present in Go, not in Rust
+### Differences in Go
 
-- **ML-KEM Braid SCKA state machine** (`pkg/mlkembraid`). The Rust protocol crate does not contain a braid implementation; Go ships a complete 11-state machine with streaming `IncrementalKEM` (split `Encaps1`/`Encaps2`).
-- **Inline SPQR** (`pkg/spqr`). The Rust reference pulls SPQR from an external `spqr` crate; Go keeps the implementation in-tree and auditable.
-- **`go-enclave`-protected secret keys** (`pkg/kem`). Rust relies on `Zeroize` on drop; Go additionally mlocks long-lived key material behind guard pages.
-- **AES-GCM-SIV export** and streaming media validators (GIF in addition to Rust's MP4/WebP sanitizer).
+- **SPQR and ML-KEM Braid in-tree** (`pkg/spqr`, `pkg/mlkembraid`). Rust libsignal takes these from an external crate; Go implements them in this repository.
+- **Locked memory for secrets** (`pkg/util/crypto/secret`). Go holds long-lived key material in go-enclave locked memory behind guard pages.
+- **Extra media formats** (`pkg/media/goextensions`). JPEG and PNG sanitization and GIF validation are not part of Rust's media crate.
 
-### zkgroup credential version policy
+### zkgroup presentation versions
 
-| Presentation family | Issuance | Acceptance |
-|---|---|---|
-| V1 (`ProfileKeyCredentialPresentationV1`) | Not supported | Accepted (legacy interop) |
-| V2 (`ProfileKeyCredentialPresentationV2`) | Not supported | Accepted (legacy interop) |
-| V3 / V4 (`ExpiringProfileKeyCredentialPresentation`) | Supported | Accepted |
+| Presentation | Create | Parse | Verify |
+|---|---|---|---|
+| Profile key credential V1, V2 | No | Yes | No |
+| Expiring profile key credential V3, V4 | Yes | Yes | Yes |
+| Auth credential V1 to V3 | No | No | No |
+| Auth credential V4 | Yes | Yes | Yes |
+
+Parsing a V1 or V2 presentation does not check its proof. Do not treat a parsed V1 or V2 presentation as authenticated.
 
 ### Architectural differences
 
 - **Synchronous store interfaces.** Rust's stores are `async_trait`s; the Go interfaces under `pkg/state/store` are synchronous. Applications that need concurrency should compose goroutines around store methods.
-- **Fingerprint constructor shape.** Rust uses `Fingerprint::new(local, remote)`; Go uses `NewFingerprint`, `NewDisplay`, `DeserializeScannable`.
+- **Fingerprint constructor shape.** Go uses `NewFingerprint`, `NewDisplay`, `DeserializeScannable`.
 
 ## Specifications
 
@@ -508,26 +518,30 @@ github.com/jeremyhahn/go-libsignal/pkg/
 ├── accountkeys/           # PIN hashing and account key derivation
 ├── attest/                # SGX/DCAP attestation and Noise handshakes
 ├── backup/                # Message backup encryption and key derivation
-├── cipher/                # AES-256-GCM-SIV, AES-CTR, HPKE
+├── cipher/                # AES-CBC, AES-CTR, AES-GCM, AES-256-GCM-SIV, HPKE
+├── crypto/                # Elligator map, key operation interfaces
 ├── devicetransfer/        # Device-to-device transfer with X.509
-├── ecc/                   # Elliptic curve operations (Curve25519, P256)
+├── ecc/                   # Elliptic curve operations (Curve25519, XEdDSA, VXEdDSA)
 ├── fingerprint/           # Safety number generation
 ├── groups/                # SenderKey group messaging
 ├── incrementalmac/        # Streaming HMAC-SHA256
 ├── kdf/                   # HKDF key derivation
-├── kem/                   # Kyber-1024 and ML-KEM-1024 encapsulation
+├── kem/                   # Kyber-1024, ML-KEM-768 and ML-KEM-1024
 ├── keys/                  # Key types (chain, identity, message, prekey, root, session)
 ├── keytrans/              # Key transparency (VRF, Merkle trees)
+├── logger/                # Optional debug logging
 ├── media/                 # Media sanitization
 ├── mlkembraid/            # ML-KEM Braid SCKA protocol (11-state machine)
-├── net/                   # Network and attestation interfaces
+├── net/                   # Network layer types and interfaces
 ├── poksho/                # Zero-knowledge proofs and SHO
+├── proto/                 # Protocol Buffers definitions and generated code
 ├── protocol/              # Core protocol types and messages
 ├── ratchet/               # Double Ratchet implementation
 ├── sealed/                # Sealed Sender v1 and v2
 ├── serialize/             # Serialization interfaces (JSON, Protobuf)
 ├── sesame/                # Multi-device session management
 ├── session/               # Session cipher and builder
+├── sessionmanagement/     # High-level encrypt/decrypt facade
 ├── spqr/                  # Sparse Post-Quantum Ratchet
 ├── state/                 # Session state storage and records
 ├── svr/                   # Secure Value Recovery v4
@@ -540,7 +554,9 @@ github.com/jeremyhahn/go-libsignal/pkg/
 
 ## Security
 
-Vulnerability reports go to [SECURITY.md](SECURITY.md). go-libsignal is a security-critical cryptographic library; please disclose issues responsibly via GitHub Security Advisories rather than public issue trackers. The library enforces constant-time cryptographic operations throughout, mlocks long-lived key material behind go-enclave guard pages, zeroizes intermediate secrets on return, and uses typed errors to avoid leaking implementation details through error strings.
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md), not in public issues.
+
+Long-lived key material is held in go-enclave locked memory behind guard pages. MAC checks use constant-time comparison. Signature and VRF verification use variable-time arithmetic on public values. Zeroization of intermediate secrets is best effort: the Go runtime can copy memory. [docs/architecture/security-model.md](docs/architecture/security-model.md) has the details.
 
 ## License
 

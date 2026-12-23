@@ -1,20 +1,26 @@
 # go-libsignal Examples
 
+> **Status: REFERENCE** · Last verified: 2026-12-23
+> The programs under `examples/`: how to run each one and what it prints.
+
 Runnable end-to-end examples demonstrating the Signal Protocol in Go.
 Each example is a single self-contained `main.go` that uses freshly generated keys on every run.
 
 ## Prerequisites
 
-All examples require `GOWORK=off` because the parent `go.work` file pins a newer
-toolchain than this module's `go.mod`.
+- Go 1.27.5 or later, as `go.mod` requires.
+- Run the commands from the repository root.
+
+The commands set `GOWORK=off` so that Go does not use a `go.work` file from a
+parent directory. This repository has no `go.work` file.
 
 ## Examples
 
 ### simple-session
 
-Minimal Alice-to-Bob single-message exchange via X3DH key agreement and Double Ratchet.
-Alice generates a pre-key bundle, Bob processes it to establish the session, Alice encrypts
-"Hello, Bob!" as a `PreKeySignalMessage`, Bob decrypts and prints the plaintext.
+Minimal Alice-to-Bob single-message exchange via X3DH (PQXDH) key agreement and Double Ratchet.
+Bob generates a pre-key bundle, Alice processes it to establish the session and encrypts
+"Hello, Bob!" as a `PreKeySignalMessage`. Bob decrypts it and prints the plaintext.
 
 ```
 GOWORK=off go run ./examples/simple-session/

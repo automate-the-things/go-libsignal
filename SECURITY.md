@@ -1,10 +1,13 @@
 # Security Policy
 
+> **Status: NORMATIVE** · Scope: vulnerability reports and supported versions of go-libsignal
+> Conflicts with this document are defects. Fix them here first.
+
 ## Scope
 
 **In scope**
 
-- All Go source code in this repository (`pkg/`, `tests/`, `cmd/`)
+- All Go source code in this repository (`pkg/`, `tests/`)
 - Test fixtures and interop vectors under `tests/interop/`
 - Build and release infrastructure (`Makefile`, CI workflows, `go.mod`)
 
@@ -17,13 +20,13 @@
 
 ## Reporting a Vulnerability
 
-Preferred channel: open a **GitHub Security Advisory** at
-<https://github.com/jeremyhahn/go-libsignal/security/advisories/new>
+Preferred channel: use GitHub's **private vulnerability reporting** at
+<https://github.com/automate-the-things/go-libsignal/security/advisories/new>
 
 Alternate contact: `mail@jeremyhahn.com`
 
-Encrypted email is strongly encouraged. GPG fingerprint:
-`(TBD — see release notes)`
+No GPG key is published for this project. Send sensitive details, such as a
+proof-of-concept, through GitHub's private vulnerability reporting, not by email.
 
 Please include:
 
