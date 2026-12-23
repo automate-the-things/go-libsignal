@@ -38,9 +38,9 @@ Leave storage and network connections to the caller.
 - **poksho** — prove and verify discrete logarithm statements — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
 - **zk-credentials** — issue, present and verify credentials — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
 - **zkgroup** — provide the Signal group credentials — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **message-backup** — encrypt, decrypt and validate backups — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
+- **message-backup** — encrypt, decrypt and scramble backups — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
 - **account-keys** — derive backup keys and hash PINs — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **svr** — back up and restore a secret with SVR4 — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
+- **svr** — build SVR4 requests and recover a secret — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
 - **device-transfer** — create device transfer keys and certificates — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
 - **media-sanitization** — validate and sanitize media files — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
 - **attestation** — verify enclaves and open channels to them — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
