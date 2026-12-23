@@ -16,7 +16,8 @@ GOFIPS140=latest GODEBUG=fips140=only go test -count=1 -tags fips140only ./...
 
 `GOFIPS140=latest` selects the Go Cryptographic Module. `GODEBUG=fips140=only`
 puts it in the mode where a non-approved operation **fails** — `crypto/hmac`
-and `crypto/hkdf` panic, `crypto/ecdh` and `crypto/cipher` return an error.
+and `golang.org/x/crypto/hkdf` panic, while `crypto/hkdf`, `crypto/ecdh` and
+`crypto/cipher` return an error.
 The weaker `fips140=on` merely loads the module and still permits MD5, SHA-1
 and the rest, so a gate built on it cannot fail on the thing it exists to
 catch. This gate therefore uses `only`.
@@ -40,11 +41,14 @@ they are not implementation choices this repository is free to change:
 - **X25519** is the DH function of X3DH (§2.1) and of the Double Ratchet's DH
   ratchet (§5.2). FIPS 140-3 approves no drop-in substitute; replacing it with
   a NIST curve would produce a different protocol that cannot talk to Signal.
-- **AES-256-GCM under a protocol-derived nonce.** SP 800-38D §8.2.1 does allow
+- **AES-256-GCM under a caller-supplied nonce.** SP 800-38D §8.2.1 does allow
   a deterministic IV construction, but the Go module only exposes the §8.2.2
   RBG-based one (`NewGCMWithRandomNonce`), which prepends a nonce it generates
-  itself. Signal's nonce is derived from ratchet state and is part of the wire
-  format, so the module rejects the call regardless of the standard's view.
+  itself. The helpers in `pkg/cipher/aesgcm.go` mirror
+  `rust/crypto/src/aes_gcm.rs` and take the nonce as an argument, so the module
+  rejects them regardless of the standard's view. They are exported for callers
+  of this library: no other production code in this repository uses them, and
+  choosing a nonce that never repeats under a key is the caller's job.
 - **HKDF and HMAC under keys shorter than 112 bits**, where the short input is
   fixed by a protocol or a conformance vector — a username, a password, an
   RFC's own test key, Noise's empty-IKM `Split()`.
@@ -62,33 +66,43 @@ the next section.
 
 ## What the gate actually proves
 
-With 95 test files exempted (below), 4,610 of the repository's 5,787 tests
-still run under `fips140=only` — 80%. Both counts come from `go test -list`,
-so they count the tests the toolchain actually registers in each build:
+99 test files are exempted (below). Every other test in the default build runs
+under `fips140=only`; tests behind another opt-in build tag (`interop_live`,
+`legacy_x3dh`, `slow`) do not. Count the exempt files with:
+
+```
+git grep -lE '^//go:build .*!fips140only' -- '*_test.go' | wc -l   # 99
+```
+
+The number of tests the toolchain registers in each build comes from
+`go test -list`. The first command counts the default build, the second the
+part that the gate runs:
 
 ```
 set -o pipefail   # without this the grep's exit status hides a failing go test
 
-go test -list '.*' ./... | grep -cE '^(Test|Fuzz)'        # 5,787
+go test -list '.*' ./... | grep -cE '^(Test|Fuzz)'
 GOFIPS140=latest GODEBUG=fips140=only \
   go test -list '.*' -tags fips140only ./... \
-  | grep -cE '^(Test|Fuzz)'                               # 4,610
+  | grep -cE '^(Test|Fuzz)'
 ```
 
-The `grep` matters: `-list` also emits the 17 benchmarks, which are not tests
-and are not what these numbers count.
+The `grep` matters: `-list` also emits benchmarks, which are not tests. There
+are 17 (`git grep -hE '^func Benchmark' -- '*_test.go' | wc -l`).
 
-Check the exit status when you re-derive these. `go test -list` reports a
-package that fails to build as a `FAIL` line and simply omits its tests, so a
-broken build silently *understates* both numbers rather than erroring out —
-the count comes back plausible, stable, and short, with nothing to mark it
-wrong.
+Check the exit status when you run these. `go test -list` reports a package
+that fails to build as a `FAIL` line and simply omits its tests, so a broken
+build silently *understates* both numbers rather than erroring out — the count
+comes back plausible, stable, and short, with nothing to mark it wrong.
 
-Those cover every package that does not
+The gated tests cover every package that does not
 implement Signal Protocol cryptography, plus the FIPS-relevant parts of the
-ones that do: AES-CBC, AES-CTR, AES-256-GCM-SIV, SHA-2, P-256 and the DCAP
-X.509 path, ML-KEM, and the HKDF/HMAC call sites that are not pinned by a
-vector.
+ones that do: AES-CBC, AES-CTR, SHA-2, P-256 and the DCAP X.509 path, ML-KEM,
+and the HKDF/HMAC call sites that are not pinned by a vector.
+
+The AES-256-GCM-SIV tests run under the gate too, but a pass says nothing about
+that mode. It is written out in this repository, so the module sees only the AES
+block calls beneath it ("What the runtime gate cannot see").
 
 A new call to a non-approved stdlib primitive anywhere outside the register
 fails this job — and for production code the static audit in the next section
@@ -182,15 +196,26 @@ the protocol that mandates it:
 | Noise Protocol Framework | `pkg/attest` | `Noise_NK_25519_ChaChaPoly_SHA256` and `Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256` |
 | Argon2id | `pkg/accountkeys` | Signal's PIN hash (Rust `PinHash`, `rust/account-keys/src/hash.rs`); FIPS 140-3 approves no memory-hard password hash, and PBKDF2 would change the stored value |
 
-The register is file-and-symbol scoped and mirrors the tables here, so widening
+The register also holds the call sites of non-approved primitives that the
+module can see:
+
+| Primitive | Where | Mandated by |
+|---|---|---|
+| X25519 | `pkg/ecc`, `pkg/kdf`, `pkg/sealed`, `pkg/cipher`, `pkg/attest` | X3DH §2.1, Double Ratchet §5.2, RFC 9180 and the Noise patterns above |
+| HPKE | `pkg/cipher` | RFC 9180, suite Base_X25519_HkdfSha256_Aes256Gcm (`rust/crypto/src/hpke.rs`) |
+| AES-GCM under a caller-supplied nonce | `pkg/cipher` | the API of `rust/crypto/src/aes_gcm.rs`, which takes the nonce from its caller |
+| ChaCha20-Poly1305 | `pkg/attest` | `Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256` |
+
+The register is file-and-symbol scoped and mirrors these two tables, so widening
 it is a visible diff a reviewer sees, not a silent consequence of a build tag.
 A register entry whose file is gone, or whose primitive is no longer used,
 fails the audit too, so the list cannot rot into a blanket permission.
 
 **Each entry pins a count, not just a permission.** `pkg/ecc/Curve.go` is
-registered for *two* uses of X25519, not for X25519 in general. Every import of
-a denied package and every qualified call into one is its own occurrence, so a
-third X25519 operation added anywhere in that file fails the audit until the
+registered for *two* occurrences of X25519, not for X25519 in general. Every
+import of a denied package and every qualified reference into one is its own
+occurrence. The two in that file are the import and one call, so a second X25519
+call added anywhere in that file fails the audit until the
 count is raised deliberately — the same justification a new entry needs, in a
 diff a reviewer can see. The count is pinned in both directions: leaving it
 above the file's actual uses fails too, so an exemption cannot outlive the code
@@ -221,10 +246,21 @@ ending it, at the cost of a new dependency for a weaker guarantee than an import
 edge already gives.
 
 The register is a table of module-relative package directories and the
-primitives reachable from each. **46 of the module's 70 packages** are listed;
-the other 24 are absent, and their absence asserts something stronger than an
-exemption — that no non-approved primitive is reachable from them at all. A new
-import edge into a registered package fails
+primitives reachable from each. **42 of the module's 71 packages** are listed;
+the other 29 are absent, and their absence asserts something stronger than an
+exemption — that no package holding a registered primitive is reachable from
+them at all. (A primitive written out in this repository is not registered, so
+absence says nothing about one.) The counts are of directories that hold non-test
+Go source, which is what the audit reads:
+
+```
+sed -n '/^var reachRegister/,/^}/p' tests/fipsaudit/fipsaudit_test.go \
+  | grep -cE '^[[:space:]]+"[^"]+":'                                    # 42
+git ls-files '*.go' | grep -v '_test\.go$' | xargs -n1 dirname \
+  | sort -u | wc -l                                                     # 71
+```
+
+A new import edge into a registered package fails
 `TestFIPSAudit_PackageReachMatchesRegister` until the register says the package
 may have one, and a primitive a package can no longer reach fails
 `TestFIPSAudit_ReachRegisterHasNoStaleEntries`, so it shrinks with the code the
@@ -254,8 +290,9 @@ values, so it cannot see an HKDF or HMAC key that is too short; the runtime gate
 covers those wherever a gated test reaches them. And it recognises a primitive
 by the package it is imported from, so a primitive written out in this
 repository's own source — field arithmetic and bit operations under a `pkg/...`
-path, importing nothing denied — matches no rule and reports clean. Neither gate
-sees that shape; see "What the runtime gate cannot see" below.
+path, importing nothing denied — matches no rule and reports clean.
+AES-256-GCM-SIV in `pkg/cipher` is a live example. Neither gate sees that shape;
+see "What the runtime gate cannot see" below.
 
 ### The protected-memory layer
 
@@ -305,10 +342,22 @@ Three blind spots remain, and none should be read as absence:
   classifies imports and qualified calls, not arithmetic: SHA-1 or ChaCha20
   written out by hand in a `pkg/...` file, importing nothing denied, produces no
   finding. The runtime gate is equally blind to it, because such code never
-  enters the Go Cryptographic Module. **Nothing in this repository enforces this
-  one.** It is held by code review, and by the rule that reimplementing a
-  primitive is never a legitimate way to resolve a FIPS finding — a rule, not a
-  control.
+  enters the Go Cryptographic Module. Known cases in production
+  source today, none of them in either register:
+  - **AES-256-GCM-SIV** (RFC 8452), in `pkg/cipher/aesgcmsiv.go` and
+    `pkg/cipher/polyval.go`. POLYVAL, the key derivation and the mode are written
+    by hand over the block cipher in `crypto/aes`. The module sees approved AES
+    block calls, and the audit sees an approved import. FIPS 140-3 does not
+    approve the mode. `pkg/sealed` (Sealed Sender v2), `pkg/svr` and
+    `pkg/zkgroup` use it, because those formats require it.
+  - **Incremental ML-KEM-768**, in
+    `pkg/mlkembraid/internal/incremental_mlkem768`. It implements the FIPS 203
+    algorithm with encapsulation split in two steps, which `crypto/mlkem` does
+    not offer. The algorithm is approved, but this code is outside the module.
+
+  **Nothing in this repository enforces this one.** It is held by code review,
+  and by the rule that reimplementing a primitive is never a legitimate way to
+  resolve a FIPS finding — a rule, not a control.
 
 So a green run means "no non-approved primitive **reached through a package** in
 production source outside the register, no package outside the reachability
@@ -328,18 +377,28 @@ exemption at all. Their fixtures use these lengths:
 |---|---|
 | `pkg/svr`, `pkg/net` SVR passwords | 32 bytes, via `testPassword` / `svrTestPassword` helpers — the length `BackupKey.DeriveForwardSecrecyPassword` always produces (`docs/backup/account-keys.md`) |
 | `pkg/svr` `kdf` / `DeriveStorageKey` inputs | 32 bytes, the length production passes |
-| `pkg/kdf`, `pkg/keys/chain` IKM, salt and chain keys | 32 bytes for IKM and chain keys (a real DH shared secret and a real chain key), 17 bytes for the `Extract` salt HKDF uses as an HMAC key |
+| `pkg/kdf`, `pkg/keys/chain` IKM, `Extract` salt and chain keys | at least 17 bytes wherever the value reaches HKDF as IKM or HMAC as a key, above the 14-byte (112-bit) floor; production IKM and chain keys are 32 bytes or more. Chain keys that a test only stores and reads back can be shorter |
 
 ## The exemption register
 
-Each file below carries `//go:build !fips140only` and a header comment naming
-the primitive and the citation. `make test`, `make coverage` and the
-`integration-test` job all still run every one of them — the tag only removes
-them from the FIPS job.
+Each file below carries the build constraint `!fips140only`, which removes it
+from the FIPS job only. `make test` still runs every one of them except
+`pkg/session/proptest_session_test.go`, which `make test-proptest` runs. Each
+file has a header comment naming the primitive and the citation, except four:
+`pkg/groups/create_release_test.go`, `pkg/groups/process_wipe_test.go`,
+`pkg/keys/root/empty_root_key_test.go` and `pkg/protocol/skdm_release_test.go`.
 
-"Tests" counts the tests in the file that actually trip the module. A file is
-tagged whole because a panic aborts the whole test binary; where a file was
-overwhelmingly clean, the offending tests were moved into a dedicated
+"Tests" counts the test and fuzz functions in the file, all of which the tag
+removes from the gate:
+
+```
+git grep -lE '^//go:build .*!fips140only' -- '*_test.go' \
+  | xargs grep -cE '^func (Test|Fuzz)[^a-z]'    # one count per file, 1,183 in all
+```
+
+Not every test in a file trips the module; many header comments say how many
+did when the file was tagged. A file is tagged whole because a panic aborts the
+whole test binary; where a file was overwhelmingly clean, the offending tests were moved into a dedicated
 `*_fips_exempt_test.go` instead, so the rest of the file stays gated
 (`pkg/accountkeys`, `pkg/attest/dcap_coverage`, `pkg/kdf`,
 `pkg/state/record/guarded_persistence`).
@@ -350,54 +409,56 @@ overwhelmingly clean, the offending tests were moved into a dedicated
 |---|---:|---|---|
 | `accountkeys_fips_exempt_test.go` | 1 | HKDF-SHA256 under an eight-byte key | MakeSalt feeds the username to HKDF as input key material (Rust PinHash::make_salt, rust/account-keys/src/hash.rs) and the vector pins it to "username" |
 
-#### `pkg/attest` — 49 exempt tests
+#### `pkg/attest` — 90 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `client_connection_test.go` | 7 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 pattern Signal uses to reach its SGX and HSM enclaves requires it |
+| `client_connection_test.go` | 9 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 pattern Signal uses to reach its SGX and HSM enclaves requires it |
 | `dcap_coverage_fips_exempt_test.go` | 10 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 and Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256 patterns require it (Noise Protocol Framework rev 34) |
-| `enclave_test.go` | 10 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 pattern Signal uses to reach its SGX and HSM enclaves requires it |
-| `hsm_enclave_test.go` | 6 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 pattern Signal uses to reach its SGX and HSM enclaves requires it |
+| `enclave_test.go` | 29 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 pattern Signal uses to reach its SGX and HSM enclaves requires it |
+| `hsm_enclave_test.go` | 8 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 pattern Signal uses to reach its SGX and HSM enclaves requires it |
 | `hsm_enclave_transport_test.go` | 3 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 pattern Signal uses to reach its SGX and HSM enclaves requires it |
-| `nkhfs_public_api_test.go` | 4 | X25519 | the Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256 pattern requires it (Noise Protocol Framework rev 34) |
+| `nkhfs_public_api_test.go` | 9 | X25519 | the Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256 pattern requires it (Noise Protocol Framework rev 34) |
 | `noise_nkhfs_server_test.go` | 5 | X25519 | the Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256 pattern requires it (Noise Protocol Framework rev 34) |
-| `noise_nkhfs_test.go` | 4 | X25519 and ChaCha20-Poly1305 | the Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256 pattern names both (Noise Protocol Framework rev 34) |
+| `noise_nkhfs_test.go` | 17 | X25519 and ChaCha20-Poly1305 | the Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256 pattern names both (Noise Protocol Framework rev 34) |
 
-#### `pkg/cipher` — 26 exempt tests
-
-| File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
-|---|---:|---|---|
-| `aesgcm_test.go` | 5 | AES-256-GCM under a caller-supplied nonce | the nonce is derived by the protocol and carried on the wire, so it cannot be replaced by the module-generated nonce of NewGCMWithRandomNonce (rust/crypto/src/aes_gcm.rs) |
-| `hpke_test.go` | 21 | X25519 | RFC 9180 fixes DHKEM(X25519, HKDF-SHA256) for the Base_X25519_HkdfSha256_Aes256Gcm suite this package implements (rust/crypto/src/hpke.rs) |
-
-#### `pkg/ecc` — 82 exempt tests
+#### `pkg/cipher` — 35 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `Curve_test.go` | 32 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `coverage_boost_test.go` | 9 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `guarded_key_test.go` | 21 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `vxeddsa_consistency_test.go` | 2 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `vxeddsa_test.go` | 14 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `vxeddsa_vectors_test.go` | 4 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `aesgcm_test.go` | 10 | AES-256-GCM under a caller-supplied nonce | the API under test takes the nonce from its caller, as rust/crypto/src/aes_gcm.rs does, so it cannot be replaced by the module-generated nonce of NewGCMWithRandomNonce |
+| `hpke_test.go` | 25 | X25519 | RFC 9180 fixes DHKEM(X25519, HKDF-SHA256) for the Base_X25519_HkdfSha256_Aes256Gcm suite this package implements (rust/crypto/src/hpke.rs) |
 
-#### `pkg/groups` — 36 exempt tests
+#### `pkg/ecc` — 150 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `GroupCipher_test.go` | 17 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `GroupSessionBuilder_test.go` | 4 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `Curve_test.go` | 62 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `coverage_boost_test.go` | 21 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `guarded_key_test.go` | 31 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `vxeddsa_consistency_test.go` | 3 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `vxeddsa_test.go` | 23 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `vxeddsa_vectors_test.go` | 10 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+
+#### `pkg/groups` — 55 exempt tests
+
+| File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
+|---|---:|---|---|
+| `GroupCipher_test.go` | 26 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `GroupSessionBuilder_test.go` | 5 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `cipher_edge_cases_test.go` | 5 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `coverage_gaps_test.go` | 10 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `coverage_gaps_test.go` | 17 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `create_release_test.go` | 1 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `process_wipe_test.go` | 1 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 
-#### `pkg/groups/state/record` — 33 exempt tests
+#### `pkg/groups/state/record` — 43 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `SenderKeyRecord_test.go` | 10 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `SenderKeyState_test.go` | 12 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `coverage_boost_test.go` | 10 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `sender_key_state_machine_test.go` | 1 | HMAC-SHA256 under a four-byte key | the key is INITIAL_SEED_KEY = [1, 2, 3, 4], the constant rust/protocol/src/sender_keys.rs fixes for the test this one ports |
+| `SenderKeyRecord_test.go` | 13 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `SenderKeyState_test.go` | 13 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `coverage_boost_test.go` | 13 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `sender_key_state_machine_test.go` | 4 | HMAC-SHA256 under a four-byte key | the key is INITIAL_SEED_KEY = [1, 2, 3, 4], the constant rust/protocol/src/sender_keys.rs fixes for the test this one ports |
 
 #### `pkg/kdf` — 3 exempt tests
 
@@ -405,13 +466,13 @@ overwhelmingly clean, the offending tests were moved into a dedicated
 |---|---:|---|---|
 | `HKDF_fips_exempt_test.go` | 3 | X25519 and HMAC-SHA256 under a 13-byte key | CalculateSharedSecret is the X3DH DH function (X3DH section 2.1), and RFC 5869 Test Case 1 fixes the 13-byte salt that HKDF-Extract uses as the HMAC key |
 
-#### `pkg/keys/identity` — 14 exempt tests
+#### `pkg/keys/identity` — 23 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `IdentityKeyPair_test.go` | 1 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `alt_identity_test.go` | 10 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `decode_generate_test.go` | 3 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `IdentityKeyPair_test.go` | 6 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `alt_identity_test.go` | 12 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `decode_generate_test.go` | 5 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 
 #### `pkg/keys/prekey` — 5 exempt tests
 
@@ -419,63 +480,65 @@ overwhelmingly clean, the offending tests were moved into a dedicated
 |---|---:|---|---|
 | `PreKeyBundle_test.go` | 5 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 
-#### `pkg/keys/root` — 4 exempt tests
+#### `pkg/keys/root` — 11 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `RootKey_test.go` | 4 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `RootKey_test.go` | 10 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `empty_root_key_test.go` | 1 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 
-#### `pkg/protocol` — 54 exempt tests
-
-| File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
-|---|---:|---|---|
-| `DecryptionErrorMessage_test.go` | 6 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `PlaintextContent_test.go` | 1 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `PreKeySignalMessage_test.go` | 11 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `SenderKeyDistributionMessage_test.go` | 4 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `SenderKeyMessage_test.go` | 4 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `SignalMessage_test.go` | 17 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `addresses_test.go` | 6 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `protocol_coverage_test.go` | 5 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-
-#### `pkg/ratchet` — 22 exempt tests
+#### `pkg/protocol` — 90 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `Ratchet_test.go` | 14 | X25519 | the Double Ratchet specification (section 5.2, DH ratchet) requires it |
-| `ReceiverParameters_test.go` | 3 | X25519 | the Double Ratchet specification (section 5.2, DH ratchet) requires it |
-| `SenderParameters_test.go` | 3 | X25519 | the Double Ratchet specification (section 5.2, DH ratchet) requires it |
-| `errors_test.go` | 2 | X25519 | the Double Ratchet specification (section 5.2, DH ratchet) requires it |
+| `DecryptionErrorMessage_test.go` | 14 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `PlaintextContent_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `PreKeySignalMessage_test.go` | 12 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `SenderKeyDistributionMessage_test.go` | 6 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `SenderKeyMessage_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `SignalMessage_test.go` | 19 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `addresses_test.go` | 16 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `protocol_coverage_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `skdm_release_test.go` | 2 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 
-#### `pkg/sealed` — 128 exempt tests
-
-| File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
-|---|---:|---|---|
-| `certificate_test.go` | 33 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
-| `known_server_certificates_test.go` | 4 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
-| `message_test.go` | 5 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
-| `sealed_coverage_test.go` | 24 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
-| `sealed_sender_test.go` | 24 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
-| `sealed_sender_v2_mrm_test.go` | 11 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
-| `sealed_sender_v2_received_test.go` | 8 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
-| `sealed_sender_v2_test.go` | 19 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
-
-#### `pkg/session` — 159 exempt tests
+#### `pkg/ratchet` — 36 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `SessionCipher_compat_test.go` | 3 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
+| `Ratchet_test.go` | 16 | X25519 | the Double Ratchet specification (section 5.2, DH ratchet) requires it |
+| `ReceiverParameters_test.go` | 5 | X25519 | the Double Ratchet specification (section 5.2, DH ratchet) requires it |
+| `SenderParameters_test.go` | 5 | X25519 | the Double Ratchet specification (section 5.2, DH ratchet) requires it |
+| `errors_test.go` | 10 | X25519 | the Double Ratchet specification (section 5.2, DH ratchet) requires it |
+
+#### `pkg/sealed` — 209 exempt tests
+
+| File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
+|---|---:|---|---|
+| `certificate_test.go` | 40 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
+| `known_server_certificates_test.go` | 11 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
+| `message_test.go` | 9 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
+| `sealed_coverage_test.go` | 57 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
+| `sealed_sender_test.go` | 29 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
+| `sealed_sender_v2_mrm_test.go` | 16 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
+| `sealed_sender_v2_received_test.go` | 14 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
+| `sealed_sender_v2_test.go` | 33 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
+
+#### `pkg/session` — 183 exempt tests
+
+| File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
+|---|---:|---|---|
+| `SessionCipher_compat_test.go` | 5 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `SessionCipher_fuzz_test.go` | 2 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
-| `Session_test.go` | 72 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
+| `Session_test.go` | 88 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `clone_keypair_test.go` | 3 | X25519 | the Double Ratchet specification (section 5.2) requires the ratchet key pair these tests clone |
-| `coverage_audit_test.go` | 9 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
+| `coverage_audit_test.go` | 10 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `decrypt_locked_memory_linux_test.go` | 5 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require the session pair these tests establish before measuring locked memory |
-| `coverage_test.go` | 35 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
+| `coverage_test.go` | 38 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `encrypt_decrypt_errors_test.go` | 8 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `nil_prekey_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
-| `proptest_session_test.go` | 4 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it. Also carries `//go:build proptest` for an unrelated reason — runtime, not FIPS (#30) — so it is excluded from `make test` as well as from the FIPS gate, and runs in its own CI job |
-| `rust_integration_test.go` | 5 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
-| `setidentitystore_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
+| `proptest_session_test.go` | 4 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it. Also carries `//go:build proptest` for an unrelated reason — runtime, not FIPS — so it is excluded from `make test` as well as from the FIPS gate, and runs in its own CI job |
+| `rust_integration_test.go` | 6 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
+| `setidentitystore_test.go` | 2 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `store_errors_test.go` | 11 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 
 #### `pkg/sessionmanagement` — 16 exempt tests
@@ -484,25 +547,25 @@ overwhelmingly clean, the offending tests were moved into a dedicated
 |---|---:|---|---|
 | `sessionmanagement_coverage_test.go` | 16 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 
-#### `pkg/state/record` — 112 exempt tests
+#### `pkg/state/record` — 163 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `SessionRecord_test.go` | 45 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `SessionUsability_test.go` | 17 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `additional_coverage_test.go` | 11 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `coverage_test.go` | 22 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `SessionRecord_test.go` | 69 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `SessionUsability_test.go` | 23 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `additional_coverage_test.go` | 24 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `coverage_test.go` | 27 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `findings_regression_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `generic_signed_prekey_test.go` | 3 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `generic_signed_prekey_test.go` | 6 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `guarded_persistence_fips_exempt_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires the Curve25519 key pairs carried by the records these tests persist and reload |
 
-#### `pkg/util/keyhelper` — 17 exempt tests
+#### `pkg/util/keyhelper` — 28 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `KeyHelper_test.go` | 17 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `KeyHelper_test.go` | 28 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 
-#### `tests` — 17 exempt tests
+#### `tests` — 19 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
@@ -514,20 +577,20 @@ overwhelmingly clean, the offending tests were moved into a dedicated
 | `serializer_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `session_extras_test.go` | 5 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `session_test.go` | 3 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
-| `sessionmanagement_facade_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
+| `sessionmanagement_facade_test.go` | 3 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `sessionmanagement_stress_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `sharedsecret_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 
-#### `tests/interop` — 15 exempt tests
+#### `tests/interop` — 23 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `accountkeys_pin_hash_test.go` | 1 | HKDF-SHA256 under an eight-byte key | the key is the username, which Rust PinHash::make_salt (rust/account-keys/src/hash.rs) feeds to HKDF as input key material, and the vector pins it to "username" |
+| `accountkeys_pin_hash_test.go` | 3 | HKDF-SHA256 under an eight-byte key | the key is the username, which Rust PinHash::make_salt (rust/account-keys/src/hash.rs) feeds to HKDF as input key material, and the vector pins it to "username" |
 | `aes_gcm_conformance_test.go` | 1 | AES-256-GCM under a vector-supplied nonce | the Wycheproof vectors fix the nonce |
 | `aes_gcm_smoke_test.go` | 1 | AES-256-GCM under a vector-supplied nonce | the Rust-emitted fixture pinned by /RUST_REV fixes the nonce |
 | `chacha20poly1305_rfc7539_test.go` | 1 | ChaCha20-Poly1305 | the vectors are RFC 7539 section 2.8.2 and appendix A.5, which exist to pin that algorithm |
 | `hmac_sha256_rfc4231_test.go` | 1 | HMAC-SHA256 under keys below 112 bits | RFC 4231 fixes the key of every test case, and several are shorter than 14 bytes |
-| `noise_nkhfs_handshake_wire_test.go` | 1 | HKDF-SHA256 under an empty key | the Noise Protocol Framework rev 34 section 5.2 defines Split() as HKDF(ck, zerolen, 2) |
+| `noise_nkhfs_handshake_wire_test.go` | 7 | HKDF-SHA256 under an empty key | the Noise Protocol Framework rev 34 section 5.2 defines Split() as HKDF(ck, zerolen, 2) |
 | `sealed_sender_v1_wire_test.go` | 1 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `sealed_sender_v2_received_wire_test.go` | 1 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `sesame_wire_test.go` | 3 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
@@ -549,8 +612,10 @@ Adding an entry is a last resort, in this order:
    file whenever the file is mostly clean.
 
 If the primitive appears in *production* code, the entry belongs in the
-`register` map in `tests/fipsaudit/fipsaudit_test.go` as well as in the table
-above; the audit fails until both agree.
+`register` map in `tests/fipsaudit/fipsaudit_test.go`, and the audit fails until
+it is there. Add it to the production tables under "The static audit" as well.
+Nothing checks this page against the code, so that part is on the author and the
+reviewer.
 
 If the change gives a package that had none a path to non-approved cryptography
 — even indirectly, through a wrapper in another package — it also needs an entry
