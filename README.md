@@ -1,5 +1,8 @@
 # go-libsignal
 
+> **Status: REFERENCE**
+> Introduction to the go-libsignal module: installation, a first session, features and build targets.
+
 [![Go Reference](https://pkg.go.dev/badge/github.com/jeremyhahn/go-libsignal.svg)](https://pkg.go.dev/github.com/jeremyhahn/go-libsignal)
 [![Go Version](https://img.shields.io/badge/go-1.27.4-blue.svg)](https://go.dev/dl/)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.html)
@@ -384,23 +387,28 @@ The `examples/` directory contains three programs. Run one from a checkout with
 
 ## Documentation
 
-[docs/README.md](docs/README.md) indexes every document.
+[docs/README.md](docs/README.md) indexes every document. Each feature has its own folder under `docs/`:
+
+| Topic | Folders under `docs/` |
+|---|---|
+| Protocol | `message-types`, `serialization`, `sealed-sender` |
+| Sessions | `session-setup`, `session-cipher`, `session-facade`, `state-and-stores`, `sesame` |
+| Groups | `sender-key-groups` |
+| Post-quantum | `triple-ratchet`, `spqr`, `mlkem-braid` |
+| Crypto | `crypto-primitives`, `kem`, `elliptic-curves`, `protected-memory` |
+| Identity | `key-transparency`, `fingerprints`, `usernames` |
+| Credentials | `poksho`, `zk-credentials`, `zkgroup` |
+| Backup and recovery | `message-backup`, `account-keys`, `svr`, `device-transfer`, `media-sanitization` |
+| Network | `attestation`, `network-client` |
+
+These cover the whole library:
 
 | Path | Contents |
 |---|---|
 | `docs/architecture` | Overview, security model, design patterns |
-| `docs/backup` | Message backup, account keys, Secure Value Recovery, device transfer, media sanitization |
-| `docs/credentials` | Poksho, zero-knowledge credentials, zkgroup |
-| `docs/crypto` | Cipher primitives, KEM, elliptic curves, key derivation and memory protection |
-| `docs/groups` | SenderKey |
-| `docs/identity` | Key transparency, safety number fingerprints, usernames |
-| `docs/maintainer` | Bumping the pinned Rust libsignal commit |
-| `docs/network` | Attestation and transport |
-| `docs/post-quantum` | Triple Ratchet, SPQR, ML-KEM Braid |
-| `docs/protocol` | Message types, serialization, Sealed Sender |
-| `docs/references` | Signal specification papers (PDF) |
-| `docs/sessions` | Double Ratchet, session cipher and builder, state management, Sesame |
 | `docs/FIPS.md` | FIPS 140-3 posture, the `make fips` gate, and its exemption register |
+| `docs/maintainer` | Bumping the pinned Rust libsignal commit |
+| `docs/references` | Signal specification papers (PDF) |
 
 ## Architecture
 

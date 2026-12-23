@@ -375,7 +375,7 @@ exemption at all. Their fixtures use these lengths:
 
 | Where | Key material |
 |---|---|
-| `pkg/svr`, `pkg/net` SVR passwords | 32 bytes, via `testPassword` / `svrTestPassword` helpers — the length `BackupKey.DeriveForwardSecrecyPassword` always produces (`docs/backup/account-keys.md`) |
+| `pkg/svr`, `pkg/net` SVR passwords | 32 bytes, via `testPassword` / `svrTestPassword` helpers — the length `BackupKey.DeriveForwardSecrecyPassword` always produces (`docs/account-keys/engineering.md`) |
 | `pkg/svr` `kdf` / `DeriveStorageKey` inputs | 32 bytes, the length production passes |
 | `pkg/kdf`, `pkg/keys/chain` IKM, `Extract` salt and chain keys | at least 17 bytes wherever the value reaches HKDF as IKM or HMAC as a key, above the 14-byte (112-bit) floor; production IKM and chain keys are 32 bytes or more. Chain keys that a test only stores and reads back can be shorter |
 

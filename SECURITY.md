@@ -1,5 +1,8 @@
 # Security Policy
 
+> **Status: NORMATIVE** · Scope: vulnerability reports and supported versions of go-libsignal
+> Conflicts with this document are defects. Fix them here first.
+
 ## Scope
 
 **In scope**
