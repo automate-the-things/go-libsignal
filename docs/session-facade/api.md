@@ -87,7 +87,7 @@ if errors.As(err, &typeErr) {
 }
 ```
 
-All other errors come unchanged from the [session cipher](../session-cipher/engineering.md#errors) and [session setup](../session-setup/engineering.md#errors).
+All other errors come unchanged from the [session cipher](../session-cipher/engineering.md#errors), [session setup](../session-setup/engineering.md#errors) and your stores. A decrypt function also returns `protocol.ErrAddressMismatch`.
 
 ## Tests
 

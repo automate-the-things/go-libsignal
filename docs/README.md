@@ -22,7 +22,7 @@ Each feature has its own folder. `architecture.md` gives the problem, the design
 
 - Session setup (PQXDH): [architecture](session-setup/architecture.md), [engineering](session-setup/engineering.md), [API](session-setup/api.md)
 - Session cipher (Double Ratchet): [architecture](session-cipher/architecture.md), [engineering](session-cipher/engineering.md), [API](session-cipher/api.md)
-- Session facade: [architecture](session-facade/architecture.md), [API](session-facade/api.md)
+- Session facade: [architecture](session-facade/architecture.md), [engineering](session-facade/engineering.md), [API](session-facade/api.md)
 - State and stores: [architecture](state-and-stores/architecture.md), [engineering](state-and-stores/engineering.md), [API](state-and-stores/api.md)
 - Sesame: [architecture](sesame/architecture.md), [engineering](sesame/engineering.md), [API](sesame/api.md)
 
@@ -46,9 +46,9 @@ Each feature has its own folder. `architecture.md` gives the problem, the design
 
 ## Identity
 
-- Key transparency: [architecture](key-transparency/architecture.md), [engineering](key-transparency/engineering.md)
-- Safety numbers: [architecture](fingerprints/architecture.md), [engineering](fingerprints/engineering.md)
-- Usernames: [architecture](usernames/architecture.md), [engineering](usernames/engineering.md)
+- Key transparency: [architecture](key-transparency/architecture.md), [engineering](key-transparency/engineering.md), [API](key-transparency/api.md)
+- Safety numbers: [architecture](fingerprints/architecture.md), [engineering](fingerprints/engineering.md), [API](fingerprints/api.md)
+- Usernames: [architecture](usernames/architecture.md), [engineering](usernames/engineering.md), [API](usernames/api.md)
 
 ## Credentials
 
@@ -58,16 +58,16 @@ Each feature has its own folder. `architecture.md` gives the problem, the design
 
 ## Backup and recovery
 
-- Message backup: [architecture](message-backup/architecture.md), [engineering](message-backup/engineering.md)
-- Account keys: [architecture](account-keys/architecture.md), [engineering](account-keys/engineering.md)
-- Secure value recovery: [architecture](svr/architecture.md), [engineering](svr/engineering.md)
-- Device transfer: [architecture](device-transfer/architecture.md), [engineering](device-transfer/engineering.md)
-- Media sanitization: [architecture](media-sanitization/architecture.md), [engineering](media-sanitization/engineering.md)
+- Message backup: [architecture](message-backup/architecture.md), [engineering](message-backup/engineering.md), [API](message-backup/api.md)
+- Account keys: [architecture](account-keys/architecture.md), [engineering](account-keys/engineering.md), [API](account-keys/api.md)
+- Secure value recovery: [architecture](svr/architecture.md), [engineering](svr/engineering.md), [API](svr/api.md)
+- Device transfer: [architecture](device-transfer/architecture.md), [engineering](device-transfer/engineering.md), [API](device-transfer/api.md)
+- Media sanitization: [architecture](media-sanitization/architecture.md), [engineering](media-sanitization/engineering.md), [API](media-sanitization/api.md)
 
 ## Network
 
-- Enclave attestation: [architecture](attestation/architecture.md), [engineering](attestation/engineering.md)
-- Network client: [architecture](network-client/architecture.md), [engineering](network-client/engineering.md)
+- Enclave attestation: [architecture](attestation/architecture.md), [engineering](attestation/engineering.md), [API](attestation/api.md)
+- Network client: [architecture](network-client/architecture.md), [engineering](network-client/engineering.md), [API](network-client/api.md)
 
 ## Maintainer
 

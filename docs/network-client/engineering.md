@@ -149,3 +149,5 @@ A `CdsiToken` lets the next request refer to numbers that were already looked up
 | `*SvrError` | connection, rate limit (`RetryAfter`), protocol or attestation failure |
 | `*WebSocketServiceConnectError` | the WebSocket connection failed; `RejectedByServer` is true only when the service itself refused it |
 | `*WebSocketCloseError` | the remote end closed the connection; `IsWebSocketCloseError` finds it in an error chain |
+
+The package does not create `*ChatConnectError`, `*ChatSendError`, `*SvrError`, `*WebSocketServiceConnectError` or `*WebSocketCloseError`, and does not return `ErrChatDisconnected` or `ErrCdsiNoTokenInResponse`. They are for your implementation of the service interfaces.

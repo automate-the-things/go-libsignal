@@ -74,7 +74,7 @@ This matches the Rust reference implementation.
 
 ## Backup key
 
-`BackupKey` holds 32 bytes in guarded memory. `NewBackupKey` wraps existing bytes and panics if guarded memory cannot be allocated. `Zeroize()` destroys the key. A zero-value `BackupKey` returns `ErrInvalidBackupKey`; use of a destroyed key panics.
+`BackupKey` holds 32 bytes in guarded memory. `NewBackupKey` wraps existing bytes and panics if guarded memory cannot be allocated. `Zeroize()` destroys the key. The derivation methods return `*ErrInvalidBackupKey` for a zero-value `BackupKey`, and `secret.ErrSecretDestroyed` for a destroyed key.
 
 | Method | Output | HKDF info label |
 |---|---|---|

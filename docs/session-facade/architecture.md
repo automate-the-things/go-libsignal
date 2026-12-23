@@ -30,7 +30,7 @@ The facade turns on [address binding](../message-types/engineering.md#address-bi
 
 ## Trust boundaries
 
-The facade always gives the identity store to the cipher, so the [identity trust checks](../session-cipher/engineering.md#identity-trust-checks) apply to every call. The other checks are those of the cipher and the builder.
+The facade gives the identity store of the call to the cipher, which uses it for the [identity trust checks](../session-cipher/engineering.md#identity-trust-checks). Pass an identity store in every call. The other checks are those of the cipher and the builder.
 
 ## What it does not do
 

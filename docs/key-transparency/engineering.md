@@ -32,7 +32,7 @@ Design and boundaries are in [architecture.md](architecture.md).
 
 ## Verification functions
 
-Each function exists as a package function that takes the configuration, and as a method of `KeyTransparency`.
+Each function exists as a package function, and as a method of `KeyTransparency`. The package functions take the configuration, except `VerifyDistinguished`, which does not need it.
 
 ```go
 update, err := keytrans.VerifySearch(config, request, response, context, forceMonitor, time.Now())
@@ -189,7 +189,7 @@ When the counter of a node is less than the wanted version, the search goes righ
 | `ErrInvalidCurvePoint` | a point does not decode or has small order |
 | `ErrInvalidVRFProof` | the VRF proof is not valid |
 | `ErrTryAndIncrementFailed` | no counter gave a point |
-| `ErrMalformedPrefixProof` | a prefix proof does not have the correct form |
+| `ErrMalformedPrefixProof` | a prefix proof does not have the correct form, or a VRF proof does not have 80 bytes |
 | `ErrInvalidGuideState` | a counter in a `ProofGuide` decreases at a later position |
 | `ErrLeafNodeHasNoChildren`, `ErrRootHasNoParent` | invalid step in a tree |
 | `ErrEmptyChain`, `ErrMalformedChain` | invalid input to the root calculation |

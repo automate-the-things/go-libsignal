@@ -199,7 +199,7 @@ The library accepts the advisories `INTEL-SA-00615` and `INTEL-SA-00657` for the
 | `*ClientConnectionError` | encryption or decryption of transport data failed |
 | `HandshakeIncompleteError` | the handshake gave no cipher states |
 
-These exported values are never returned: `ErrNoiseCommunication`, `ErrInvalidBridgeState`, `ErrHSMCommunication`, `ErrInvalidPublicKey`, `ErrHSMInvalidBridgeState` and `PostQuantumUnsupportedError`.
+These exported values are never returned: `ErrNoiseCommunication`, `ErrInvalidBridgeState`, `ErrHSMCommunication`, `ErrInvalidPublicKey`, `ErrHSMInvalidBridgeState`, `PostQuantumUnsupportedError` and `DcapError`.
 
 The checks inside the DCAP verification use these types, and their text appears in the message:
 
@@ -210,4 +210,7 @@ The checks inside the DCAP verification use these types, and their text appears 
 | Endorsements | `EndorsementParseError`, `EndorsementValidationError`, `EndorsementSignatureError`, `TCBTypeError`, `EnclaveIdentityParseError`, `EnclaveIdentityVersionError` |
 | Evidence and claims | `EvidenceParseError`, `TrailingDataError`, `ClaimsError`, `ClaimsParseError`, `AttestKeyError`, `SignatureFormatError` |
 | Quoting enclave | `EnclaveIdentityTypeError`, `QEVendorIDMismatchError`, `MRSignerMismatchError`, `ISVProdIDMismatchError`, `MiscselectMismatchError`, `QEAttributesMismatchError`, `QETCBStatusError`, `QETCBLevelNotFoundError` |
+| Parsing | `PEMParseError`, `ASN1ParseError`, `HexDecodeError`, `JSONFieldError`, `Uint16OverflowError` |
 | Platform status | `PCKExtensionParseError`, `FMSPCMismatchError`, `PCEIDMismatchError`, `TCBLevelVersionInconsistencyError`, `TCBUnsupportedError`, `TCBStatusUnacceptableError` |
+
+The handshake code also uses `ProtobufDecodeError` and `ProtobufWireTypeError` for messages, `RaftConfigDecodeError` for the Raft configuration, and `NKhfsDecryptError` and `NKhfsMsgTooShortError` for the post-quantum Noise handshake.
