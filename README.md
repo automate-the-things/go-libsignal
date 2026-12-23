@@ -4,7 +4,7 @@
 > Introduction to the go-libsignal module: installation, a first session, features and build targets.
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/jeremyhahn/go-libsignal.svg)](https://pkg.go.dev/github.com/jeremyhahn/go-libsignal)
-[![Go Version](https://img.shields.io/badge/go-1.27.4-blue.svg)](https://go.dev/dl/)
+[![Go Version](https://img.shields.io/badge/go-1.27.5-blue.svg)](https://go.dev/dl/)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.html)
 [![CI](https://github.com/jeremyhahn/go-libsignal/actions/workflows/ci.yml/badge.svg)](https://github.com/jeremyhahn/go-libsignal/actions/workflows/ci.yml)
 [![Rust Rev](https://img.shields.io/badge/rust--libsignal-v0.92.2%4098915c44-orange.svg)](https://github.com/signalapp/libsignal/commit/98915c44)
@@ -28,7 +28,7 @@ A pure-Go implementation of the Signal Protocol, wire-compatible with Rust libsi
 go get github.com/jeremyhahn/go-libsignal@v0.3.2-alpha
 ```
 
-**Go 1.27.4 or later is required**, as set by the `go` directive in `go.mod`.
+**Go 1.27.5 or later is required**, as set by the `go` directive in `go.mod`.
 
 ## Quickstart
 
