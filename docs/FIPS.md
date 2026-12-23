@@ -19,8 +19,7 @@ puts it in the mode where a non-approved operation **fails** — `crypto/hmac`
 and `crypto/hkdf` panic, `crypto/ecdh` and `crypto/cipher` return an error.
 The weaker `fips140=on` merely loads the module and still permits MD5, SHA-1
 and the rest, so a gate built on it cannot fail on the thing it exists to
-catch. `only` is mandatory portfolio-wide
-(`automatethethings` `software/conventions/configuration.md` §5).
+catch. This gate therefore uses `only`.
 
 `make fips` runs both steps with the same environment, so a local run
 reproduces CI exactly.
@@ -52,10 +51,10 @@ they are not implementation choices this repository is free to change:
 - **ChaCha20-Poly1305**, named by the Noise patterns Signal uses to reach its
   enclaves.
 
-`CLAUDE.md` defines this repository as a "pure-Go, byte-wire-compatible port of
-the Rust libsignal crates," with conformance vectors under `tests/interop/` and
-CI that fails on byte-level divergence. Substituting approved primitives for
-the above would end that property.
+This repository is a pure-Go, byte-wire-compatible port of the Rust libsignal
+crates, with conformance vectors under `tests/interop/` and CI that fails on
+byte-level divergence. Substituting approved primitives for the above would end
+that property.
 
 So: **do not run a Signal Protocol path under `GODEBUG=fips140=only`.** It will
 error or panic. The gate below proves something narrower and still useful — see
@@ -94,9 +93,8 @@ vector.
 A new call to a non-approved stdlib primitive anywhere outside the register
 fails this job — and for production code the static audit in the next section
 makes that true regardless of which tests reach it. That is the regression the
-gate exists to catch, and it is a real one: three classes of finding from the first `fips140=only` run turned out
-to be ordinary defects rather than protocol constraints, and were fixed rather
-than exempted (see "Fixed, not exempted").
+gate exists to catch. A finding caused by a test fixture's short key material is
+a defect in the fixture and is fixed, not exempted (see "Fixed, not exempted").
 
 ## The static audit — closing the build-tag hole
 
@@ -124,8 +122,8 @@ It is **allowlist-based**. Inside the policed namespaces — stdlib `crypto/...`
 `github.com/cloudflare/circl`, `github.com/flynn/noise`) — every package must
 be classified as approved or as a registered exemption. A package classified
 nowhere is a finding **for being unclassified**, so a primitive no one thought
-to enumerate fails closed rather than passing silently. `crypto/dsa` and
-`x/crypto/blake2b` both fail today without any rule naming them.
+to enumerate fails closed rather than passing silently. `crypto/dsa`, for
+example, fails without any rule naming it.
 
 On top of that baseline the audit recognises:
 
@@ -173,9 +171,8 @@ The pure-Go dependency rules matter most. Those are the **implementations the
 Go Cryptographic Module never sees** — they do their own field arithmetic, so
 `GODEBUG=fips140=only` cannot reject them however the tests are tagged.
 Ristretto255, edwards25519, Argon2id and Round-3 Kyber are every bit as
-non-approved as X25519; before this audit they were simply invisible. Each of
-their production call sites is now registered with the protocol that
-mandates it:
+non-approved as X25519. Each of their production call sites is registered with
+the protocol that mandates it:
 
 | Primitive | Where | Mandated by |
 |---|---|---|
@@ -260,39 +257,32 @@ repository's own source — field arithmetic and bit operations under a `pkg/...
 path, importing nothing denied — matches no rule and reports clean. Neither gate
 sees that shape; see "What the runtime gate cannot see" below.
 
-### The protected-memory layer — resolved
+### The protected-memory layer
 
-The protected-memory layer used to carry a non-approved primitive of its own.
-`github.com/awnumar/memguard` held this library's key material in locked memory,
-and it was not primitive-free: it encrypted every `Enclave` at rest with NaCl
-secretbox (XSalsa20-Poly1305) and derived its rolling enclave key with BLAKE2b,
-neither approved and neither visible to the Go Cryptographic Module. It reached
-a public path — `secret.Secret.Seal()` returned a `memguard.Enclave` — so a
-consumer could cause a non-approved operation on a secret-handling path. This
-document once recorded that as an open owner-level question.
+`pkg/util/crypto/secret` holds key material in locked memory from
+`github.com/jeremyhahn/go-enclave`. The material is **plaintext** in that
+memory: the layer protects it by isolation, not by encryption. Each secret has
+its own locked (`mlock`) pages between inaccessible guard pages, with a random
+canary that is checked on release. The pages are excluded from core dumps where
+the platform supports it, and they are wiped before they are unmapped. Secrets
+from `New` and `NewRandom` are read-only once built; those from `NewEmpty` and
+`Clone` stay writable.
 
-**It is resolved.** The layer now uses `github.com/jeremyhahn/go-enclave`, the
-portfolio locked-memory primitive, in place of memguard. go-enclave holds
-material in plaintext locked memory guarded by guard pages and a canary — it
-has no at-rest cipher, so there is no secretbox and no BLAKE2b. Its only
-cryptography is the FIPS-approved `crypto/rand` (SP 800-90A) for the canary and
-`crypto/subtle` for constant-time comparisons. The non-approved primitive is
-gone from the dependency graph, and with it the `Seal()` / `OpenEnclave()`
-at-rest-encryption surface that exposed it (dropped: no production caller
-depended on it, and the stack's at-rest sealing is being redesigned separately).
+The layer performs **no at-rest encryption** and has no seal operation.
+Serialized records contain key material, and the application's store must
+encrypt them (see `docs/architecture/security-model.md`).
 
-The audit reflects this directly: memguard is no longer a denied import, no
-longer classified, and no longer named in any package's reachability set.
-go-enclave is recorded in `dependencyClassification` as carrying only the two
-approved stdlib primitives above — a reviewed, module-level classification on
-the same footing as `memcall`'s, not a policed namespace. `go-enclave` is not
-in `policedNamespaces`, so `classify` does not police its subpackages; what the
-audit does enforce is `TestModuleDependenciesAreClassified`, under which a new
-cryptographic dependency added to `go.mod` fails closed until it too is
-classified or policed. What was option 1 of the former
-open question — replace the layer with one whose operations are approved — is
-what happened, and better than that framing anticipated: the replacement needs
-no cipher at all.
+The go-enclave calls this package makes use only approved standard-library
+packages: `crypto/rand` (SP 800-90A) for the canary, and `crypto/subtle` for
+constant-time copies and comparisons. The go-enclave module also offers sealing
+built on AES-256-GCM and HKDF-SHA256. go-libsignal does not call it.
+
+The audit records go-enclave in `dependencyClassification`, a reviewed,
+module-level classification on the same footing as `memcall`'s. It is not in
+`policedNamespaces`, so the audit does not police go-enclave's subpackages or
+symbols, and a new call to its sealing API would not produce a finding. What the
+audit does enforce is `TestModuleDependenciesAreClassified`: a new dependency
+in `go.mod` fails closed until it is classified or policed.
 
 ## What the runtime gate cannot see
 
@@ -329,17 +319,16 @@ validated; see the section above.
 
 ## Fixed, not exempted
 
-Three classes of finding from the first `fips140=only` run were ordinary
-defects — test fixtures using key material far shorter than anything production
-passes — and were corrected rather than exempted. `pkg/svr` and `pkg/net` are
-fully inside the gate as a result, and `pkg/keys/chain` needs no exemption at
-all.
+A test fixture whose key material is far shorter than anything production
+passes is an ordinary defect, so it is corrected rather than exempted.
+`pkg/svr` and `pkg/net` are fully inside the gate, and `pkg/keys/chain` needs no
+exemption at all. Their fixtures use these lengths:
 
-| Where | Was | Now |
-|---|---|---|
-| `pkg/svr`, `pkg/net` SVR fixtures | 4-to-13-byte passwords | 32 bytes, via `testPassword` / `svrTestPassword` helpers — the length `BackupKey.DeriveForwardSecrecyPassword` always produces (`docs/backup/account-keys.md`) |
-| `pkg/svr` `kdf`/`DeriveStorageKey` fixtures | 6-to-12-byte key material | 32 bytes, the length production passes |
-| `pkg/kdf`, `pkg/keys/chain` IKM, salt and chain-key fixtures | 3-to-12-byte strings | 32 bytes for IKM and chain keys (a real DH shared secret and a real chain key), 17 bytes for the `Extract` salt HKDF uses as an HMAC key |
+| Where | Key material |
+|---|---|
+| `pkg/svr`, `pkg/net` SVR passwords | 32 bytes, via `testPassword` / `svrTestPassword` helpers — the length `BackupKey.DeriveForwardSecrecyPassword` always produces (`docs/backup/account-keys.md`) |
+| `pkg/svr` `kdf` / `DeriveStorageKey` inputs | 32 bytes, the length production passes |
+| `pkg/kdf`, `pkg/keys/chain` IKM, salt and chain keys | 32 bytes for IKM and chain keys (a real DH shared secret and a real chain key), 17 bytes for the `Extract` salt HKDF uses as an HMAC key |
 
 ## The exemption register
 
@@ -550,8 +539,7 @@ overwhelmingly clean, the offending tests were moved into a dedicated
 Adding an entry is a last resort, in this order:
 
 1. **Product code on a security path uses a non-approved primitive** — fix the
-   code. This is the common case elsewhere in the portfolio and is not an
-   exemption.
+   code. This is the common case and is not an exemption.
 2. **A test fixture uses weak key material for convenience** — fix the fixture,
    as in "Fixed, not exempted" above. If production passes 32 bytes, so should
    the test.
