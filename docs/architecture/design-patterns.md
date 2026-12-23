@@ -1,17 +1,17 @@
 # Design Patterns
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: REFERENCE** · Last verified: 2026-12-23
 > As-built description of go-libsignal code owned by this repository.
 
 This document covers the major design patterns used throughout go-libsignal.
 
 ## Guarded Keys with go-enclave
 
-Private key material is stored in mlock'd, guard-page-protected memory via the `github.com/jeremyhahn/go-enclave` library. go-enclave prevents keys from being paged to swap, places guard pages around buffers to catch overflows, adds a canary to detect tampering, and zeroizes memory on destruction. Material is held as plaintext in locked memory; there is no at-rest encryption in this layer.
+Private key material is stored in mlock'd, guard-page-protected memory via the `github.com/jeremyhahn/go-enclave` library. go-enclave prevents keys from being paged to swap, places guard pages around buffers to catch overflows, adds a canary to detect corruption, and zeroizes memory on destruction. Material is held as plaintext in locked memory; there is no at-rest encryption in this layer.
 
 ### The secret Package
 
-`util/crypto/secret` wraps go-enclave's locked-memory buffer in two types:
+`pkg/util/crypto/secret` wraps go-enclave's locked-memory buffer in two types:
 
 - `secret.Secret` -- variable-length guarded buffer for KEM secret keys and other non-32-byte secrets
 - `secret.Secret32` -- fixed 32-byte specialization for EC private keys, chain keys, root keys, shared secrets, and HMAC keys
@@ -23,13 +23,15 @@ Both types provide:
 - `Clone()` -- deep copy into new guarded memory
 - `EqualTo()` -- constant-time comparison
 
-Neither type returns its plaintext. The borrowed view is valid only while the callback runs. It must not escape or be retained: a value that must outlive the callback is copied inside it and wiped by the caller. The callback must not call back into the same secret. `WithBytes` and `WithArray` return the callback's error, or the enclave's error if the borrow fails; a destroyed secret returns `ErrSecretDestroyed` without calling the callback. See [Key Management](../crypto/key-management.md#borrowing-secret-material) for the full contract.
+Neither type returns its plaintext. The borrowed view is valid only while the callback runs. It must not escape or be retained: a value that must outlive the callback is copied inside it and wiped by the caller. The callback must not call back into the same secret. `WithBytes` and `WithArray` return the callback's error, or the enclave's error if the borrow fails; a destroyed secret returns `ErrSecretDestroyed` without calling the callback. See [Protected memory](../protected-memory/engineering.md#rules-for-a-borrow) for the full contract.
 
 `secret.New` and `secret.NewRandom` return frozen, read-only secrets (write attempts segfault); `secret.NewEmpty` returns a writable buffer for in-place fill.
 
 ### Move Semantics
 
-`secret.New(data)` zeroizes the source slice when moving data into guarded memory. After calling `New`, the caller's original slice contains zeros. If the caller needs to retain the data, they must copy it first.
+`secret.New(data)` zeroizes the source slice when moving data into guarded memory. After calling `New`, the caller's original slice contains zeros. If the caller needs to retain the data, they must copy it first. `secret.NewSecret32FromSlice` wipes its source slice in the same way.
+
+`secret.NewSecret32` takes a `[32]byte` by value, so it can wipe only its own copy. The caller wipes the original array.
 
 ```go
 // source is zeroized after this call
@@ -59,17 +61,17 @@ The `ecc` and `kem` packages build on `secret.Secret32` and `secret.Secret`:
 
 ### Key Pair Generation
 
-`ecc.GenerateGuardedKeyPair()` generates a Curve25519 key pair where the private key never exists outside guarded memory (except briefly during clamping, which is zeroized immediately):
+`ecc.GenerateGuardedKeyPair()` generates a Curve25519 key pair and returns the private key in guarded memory:
 
-1. Generate 32 random bytes
+1. Generate 32 random bytes in a local array
 2. Apply Curve25519 clamping
 3. Derive public key via `ScalarBaseMult`
-4. Move private key into guarded memory (source array zeroized)
-5. Return `GuardedECKeyPair{public, private}`
+4. Copy the private key into guarded memory
+5. Return a `GuardedECKeyPair` that holds the public key and the guarded private key
 
 ### Panic Recovery
 
-All guarded key constructors return a typed error on locked-memory allocation failure. `secret.New*` reports the failure directly; a `defer/recover` backstop additionally converts any unexpected panic into the same typed error:
+Guarded key constructors that allocate return a typed error when the locked-memory allocation fails. `secret.New*` reports the failure directly. A `defer`/`recover` backstop also converts an unexpected panic into the same typed error:
 
 ```go
 func NewGuardedECPrivateKey(data [32]byte) (k *GuardedECPrivateKey, err error) {
@@ -79,6 +81,7 @@ func NewGuardedECPrivateKey(data [32]byte) (k *GuardedECPrivateKey, err error) {
             err = &ErrGuardedKeyAllocation{...}
         }
     }()
+    clampCurve25519(&data)
     s, sErr := secret.NewSecret32(data)
     // ...
 }
@@ -86,18 +89,19 @@ func NewGuardedECPrivateKey(data [32]byte) (k *GuardedECPrivateKey, err error) {
 
 ## keyops Interfaces
 
-The `crypto/keyops` package defines interfaces for cryptographic operations, separating the operation (sign, agree, decapsulate) from the backing implementation (software go-enclave, HSM, secure enclave).
+The `pkg/crypto/keyops` package defines interfaces for cryptographic operations, separating the operation (sign, agree, decapsulate) from the backing implementation (software go-enclave, HSM, secure enclave).
 
 | Interface | Methods | Used By |
-|-----------|---------|---------|
+|---|---|---|
 | `keyops.Signer` | `Sign`, `PublicKey`, `Destroy` | EC signing |
 | `keyops.VRFSigner` | extends Signer with `VRFSign` | Key transparency |
 | `keyops.KeyAgreement` | `Agreement`, `PublicKey`, `Destroy` | X25519 DH |
 | `keyops.PrivateKey` | combines Signer + KeyAgreement | EC private keys |
 | `keyops.Decapsulator` | `Decapsulate`, `Destroy` | KEM secret keys |
 | `keyops.Encapsulator` | `Encapsulate` | KEM public keys |
+| `keyops.RSASigner` | extends `crypto.Signer` with `Destroy` | Device transfer certificates |
 
-Software implementations (`ecc.GuardedECPrivateKey`, `kem.GuardedSecretKey`) back these interfaces with go-enclave. Hardware implementations can implement the same interfaces, delegating to HSM or secure enclave APIs.
+Software implementations (`ecc.GuardedECPrivateKey`, `kem.GuardedSecretKey`) back the EC and decapsulation interfaces with go-enclave. Hardware implementations can implement the same interfaces, delegating to HSM or secure enclave APIs.
 
 ## Snapshot/Restore for Rollback
 
@@ -105,21 +109,21 @@ Decrypt operations are speculative: the ratchet state is advanced before the mes
 
 ### Clone-Based Rollback (Session State)
 
-`state/record.State.Clone()` creates a deep copy by serializing and deserializing through the state's serializer. `CopyFrom()` commits a successfully-modified clone back to the original:
+`record.State.Clone()` (`pkg/state/record`) creates a deep copy by serializing and deserializing through the state's serializer. `CommitClone()` moves a successfully modified clone into the original. `DiscardClone()` releases the guarded memory of a clone that is not used:
 
 ```go
-// In session.Cipher.Decrypt:
-clone, err := sessionState.Clone()
-// ... advance ratchet on clone, decrypt, verify MAC ...
+// In session.Cipher.DecryptWithState:
+workingState, err := sessionState.Clone()
+// ... advance ratchet on workingState, verify MAC, decrypt ...
 // On success:
-sessionState.CopyFrom(clone)
+sessionState.CommitClone(workingState)
 // On failure:
-// clone is discarded, original state unchanged
+workingState.DiscardClone() // original state unchanged
 ```
 
 ### Interface-Based Rollback (Triple Ratchet)
 
-The `tripleratchet` package defines `ECCipherSnapshotable`:
+The `pkg/tripleratchet` package defines `ECCipherSnapshotable`:
 
 ```go
 type ECCipherSnapshotable interface {
@@ -128,23 +132,23 @@ type ECCipherSnapshotable interface {
 }
 ```
 
-Before decryption, the Triple Ratchet checks if its EC cipher implements this interface. If so, it takes a snapshot, attempts the decrypt, and restores on failure. This prevents a forged message from permanently advancing the receive chain.
+The EC cipher must implement this interface: the constructors return `*ErrInvalidInput` if it does not. For each decrypt, the Triple Ratchet takes a snapshot, attempts the decrypt, and restores on failure. This prevents a forged message from permanently advancing the receive chain.
 
 ### Session-Level Deep Copy
 
-`state/record.Session.Copy()` creates a deep copy of the entire session record (current state plus all previous states) by cloning each state independently. This is used when the caller needs to speculatively modify a session without affecting the stored version.
+`record.Session.Copy()` creates a deep copy of the entire session record (current state plus all previous states) by cloning each state independently. The session and Sesame layers use it to modify a session without affecting the record that the store returned.
 
 ## Typed Errors
 
-All error types are declared as structs or sentinel `var` values. The codebase does not use `fmt.Errorf` or `errors.New` inline. Callers match errors with `errors.Is` (for sentinels) or `errors.As` (for typed structs).
+The library reports most errors as typed structs or sentinel `var` values. A few places create an error inline with `fmt.Errorf` or `errors.New`, for example to hold a recovered panic value as the cause of a typed error. Callers match errors with `errors.Is` (for sentinels) or `errors.As` (for typed structs).
 
 ### Sentinel Errors
 
 For cases where no additional context is needed:
 
 ```go
-var ErrGuardedKeyDestroyed = errors.New("ecc: guarded key has been destroyed")
-var ErrSignFailed = errors.New("ecc: XEdDSA sign operation failed")
+var ErrGuardedKeyDestroyed error = &ErrGuardedKeyDestroyedType{}
+var ErrSignFailed error = &ErrSignFailedType{}
 ```
 
 ### Typed Error Structs
@@ -166,18 +170,18 @@ func (e *ErrGuardedKeyAllocation) Unwrap() error {
 }
 ```
 
-Every typed error struct implements `Unwrap() error` for `errors.As`/`errors.Is` chain traversal. Error messages never leak sensitive data (key bytes, plaintext, shared secrets).
+A typed error struct that holds a cause implements `Unwrap() error`, so that `errors.As` and `errors.Is` can follow the chain. As a rule, an error message must not contain sensitive data (key bytes, plaintext, shared secrets).
 
 ### Package-Level Error Files
 
-Each package has an `errors.go` file that centralizes all error declarations for that package.
+Most packages declare their errors in an `errors.go` file. Some use other files as well: `pkg/ecc`, for example, declares the errors of the guarded keys in `guarded_errors.go`.
 
-## Clone-on-Read Store Semantics
+## Store Semantics
 
-The store interfaces (`state/store`) return records by value or by deep copy. The session layer never holds references to store-owned memory:
+The store interfaces (`pkg/state/store`) return records by pointer. They do not say whether the pointer is a copy, so a store should return a record that it does not share. The session layer works in three steps:
 
 1. **Load**: `store.Session.LoadSession(address)` returns a `*record.Session`
-2. **Clone/Mutate**: The session cipher clones the state before speculative operations
+2. **Clone/Mutate**: The session cipher clones the state before it decrypts. Session setup from a pre-key message works on a `Copy()` of the loaded record
 3. **Store**: `store.Session.StoreSession(address, session)` persists the final state
 
 The library does not manage locking or transactions. Store implementations handle concurrent access (e.g., database-level locking or per-address mutexes).
@@ -199,7 +203,7 @@ When a message arrives for a previous state, that state is promoted to current (
 
 ## Protocol Versioning
 
-Session states carry a version number (`CurrentVersion = 4`). Version 3 is `PreKyberVersion`, used for sessions that predate PQXDH. The derived secrets size is 96 bytes: 32 for root key + 32 for chain key + 32 for initial PQ ratchet key. Pre-Kyber sessions derive only 64 bytes (no PQR key).
+Session states carry a version number (`protocol.CurrentVersion = 4`). Version 3 is `PreKyberVersion`, used for sessions that predate PQXDH. The derived secrets size is 96 bytes: 32 for root key + 32 for chain key + 32 for initial PQ ratchet key. Pre-Kyber sessions derive only 64 bytes (no PQR key).
 
 ## SPQR Version Negotiation
 
@@ -208,16 +212,20 @@ The Sparse Post-Quantum Ratchet uses a two-phase version negotiation:
 1. **Pending**: New sessions start with `negotiationPending`. The SPQR sends empty PQR messages and holds the initial PQR key in `authKey`.
 2. **Resolved**: On first received message, the negotiation resolves to V0 (PQR disabled, `authKey` discarded) or V1 (PQR enabled, `authKey` used to initialize the epoch chain).
 
+If the configured minimum version is V1, the first `Send` resolves the negotiation to V1 at once.
+
 This maintains backward compatibility with peers that do not support post-quantum ratcheting.
 
 ## Bounded Deserialization
 
-SPQR enforces deserialization limits to prevent memory exhaustion from malformed state:
-- Maximum 100 epoch chains
-- Maximum 5000 skipped message keys
-- Amortized garbage collection with `trimSize = 2201` (110% of max + 1)
+SPQR applies limits when it loads a serialized state:
 
-A corrupted or adversarial serialized state cannot cause unbounded memory allocation.
+- It rejects a state with more than 2000 epoch links (`maxEpochLinks`) with `*ErrProtoChainUnderflow`.
+- It keeps at most 2000 skipped message keys (`maxSkippedKeys`) and drops the oldest ones above that.
+
+During use, garbage collection runs when the number of skipped keys exceeds `trimSize` = 2201 (110% of the maximum, plus 1).
+
+`pkg/serialize` applies similar limits to sessions and sender key records: a state with too many receiver chains, message keys or sender key states is rejected.
 
 ## Zeroization Strategy
 
@@ -228,6 +236,6 @@ var secret [32]byte
 defer crypto.ZeroizeArray32(&secret)
 ```
 
-`crypto.Zeroize` uses `runtime.KeepAlive` to prevent the Go compiler from optimizing away the zero-writes as dead stores. Variants: `Zeroize([]byte)`, `ZeroizeArray32(*[32]byte)`, `ZeroizeArray64(*[64]byte)`.
+The compiler keeps the zero-writes of `crypto.Zeroize` because the memory is reachable from outside the function. `runtime.KeepAlive` keeps the buffer reachable until the writes are complete. Variants: `Zeroize([]byte)`, `ZeroizeArray32(*[32]byte)`, `ZeroizeArray64(*[64]byte)`.
 
 For heap-allocated secrets, `secret.Secret.Destroy()` delegates to go-enclave, which zeroizes the locked pages before unmapping them.
