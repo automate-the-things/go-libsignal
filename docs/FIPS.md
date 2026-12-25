@@ -272,20 +272,23 @@ consumer could cause a non-approved operation on a secret-handling path. This
 document once recorded that as an open owner-level question.
 
 **It is resolved.** The layer now uses `github.com/jeremyhahn/go-enclave`, the
-portfolio locked-memory primitive, in place of memguard. go-enclave holds
-material in plaintext locked memory guarded by guard pages and a canary — it
-has no at-rest cipher, so there is no secretbox and no BLAKE2b. Its only
-cryptography is the FIPS-approved `crypto/rand` (SP 800-90A) for the canary and
-`crypto/subtle` for constant-time comparisons. The non-approved primitive is
+portfolio locked-memory primitive, in place of memguard. This
+library calls only go-enclave's locked-memory constructors, which hold material
+in plaintext locked memory guarded by guard pages and a canary — no at-rest
+cipher, so there is no secretbox and no BLAKE2b. Their only cryptography is the
+FIPS-approved `crypto/rand` (SP 800-90A) for the canary and `crypto/subtle` for
+constant-time comparisons. go-enclave also ships an opt-in sealing API, which
+this library does not call; it is built on approved standard-library primitives
+(AES-256-GCM, HKDF, SHA-256). The non-approved primitive is
 gone from the dependency graph, and with it the `Seal()` / `OpenEnclave()`
 at-rest-encryption surface that exposed it (dropped: no production caller
 depended on it, and the stack's at-rest sealing is being redesigned separately).
 
 The audit reflects this directly: memguard is no longer a denied import, no
 longer classified, and no longer named in any package's reachability set.
-go-enclave is recorded in `dependencyClassification` as carrying only the two
-approved stdlib primitives above — a reviewed, module-level classification on
-the same footing as `memcall`'s, not a policed namespace. `go-enclave` is not
+go-enclave is recorded in `dependencyClassification` as carrying only the
+approved stdlib primitives above — a reviewed, module-level classification, not
+a policed namespace. `go-enclave` is not
 in `policedNamespaces`, so `classify` does not police its subpackages; what the
 audit does enforce is `TestModuleDependenciesAreClassified`, under which a new
 cryptographic dependency added to `go.mod` fails closed until it too is
