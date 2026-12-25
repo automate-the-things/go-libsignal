@@ -405,16 +405,15 @@ var dependencyClassification = map[string]string{
 	"github.com/kr/pretty":            "test output formatting, indirect; no cryptography",
 	"github.com/rogpeppe/go-internal": "test tooling, indirect; no cryptography",
 
-	// memcall is the syscall layer under go-enclave (formerly under memguard,
-	// which this module replaced): mlock/mprotect wrappers, no cryptography.
-	"github.com/awnumar/memcall": "mlock/mprotect syscall wrappers; no cryptography",
-
 	// go-enclave is the portfolio locked-memory primitive (mlock + guard pages
-	// + canary) that replaced memguard. Unlike memguard it holds material in
-	// plaintext locked memory with no at-rest cipher, so it carries no
-	// non-approved cryptography; its only crypto is the FIPS-approved crypto/rand
-	// (SP 800-90A) for the canary and crypto/subtle for constant-time compares.
-	"github.com/jeremyhahn/go-enclave": "the portfolio locked-memory primitive (mlock, guard pages, canary); only FIPS-approved crypto/rand and crypto/subtle",
+	// + canary) that replaced memguard. This library calls only its locked-memory
+	// constructors, which hold material in plaintext with no at-rest cipher and
+	// use only crypto/rand (SP 800-90A) for the canary and crypto/subtle for
+	// constant-time compares. The module also carries an opt-in sealing API this
+	// library does not call; its primitives are FIPS-approved stdlib ones
+	// (AES-256-GCM, HKDF, SHA-256), so the module holds no non-approved
+	// cryptography either way.
+	"github.com/jeremyhahn/go-enclave": "the portfolio locked-memory primitive (mlock, guard pages, canary); only FIPS-approved stdlib cryptography, its unused sealing API included",
 }
 
 // skipDirs are trees the audit does not own: generated protobuf code, the
