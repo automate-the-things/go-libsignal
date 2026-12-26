@@ -38,6 +38,7 @@
 - [KEM](crypto/kem.md)
 - [Elliptic curves](crypto/ecc.md)
 - [Key derivation and memory protection](crypto/key-management.md)
+- [Protected memory: engineering notes](protected-memory/engineering.md)
 - [FIPS 140-3 posture](FIPS.md)
 
 ## Identity

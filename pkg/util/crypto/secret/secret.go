@@ -29,7 +29,9 @@ type Secret struct {
 // as part of the move into locked memory.
 //
 // Returns ErrNilInput if data is nil, or ErrSecretAlloc if the underlying
-// locked-memory allocation fails. An empty (non-nil) slice yields a Secret that
+// locked-memory allocation fails. A read-only source, such as a frozen secret's
+// view inside WithBytes, cannot be wiped: it is left as it was and the error
+// wraps enclave.ErrSourceReadOnly. An empty (non-nil) slice yields a Secret that
 // holds no material; see the type doc.
 func New(data []byte) (*Secret, error) {
 	if data == nil {

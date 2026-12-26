@@ -81,7 +81,8 @@ func allocator() enclave.Allocator {
 }
 
 // newLocked moves data into a new frozen enclave, admitted against the budget
-// when one is installed. data is wiped on every path.
+// when one is installed. data is wiped on every path, except when it is
+// read-only (enclave.ErrSourceReadOnly).
 func newLocked(data []byte) (enclave.ByteAccess, error) {
 	if a := allocator(); a != nil {
 		return a.New(data)

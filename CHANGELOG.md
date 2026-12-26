@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Bumped `github.com/jeremyhahn/go-enclave` to v0.13.25-alpha (#29), which
+  requires Go 1.27.5: `go.mod`, the devcontainer and the interop test image
+  move to it. `github.com/awnumar/memcall` is no longer a
+  dependency. `secret.New` and `secret.NewSecret32FromSlice` now refuse a
+  read-only source with an error wrapping `enclave.ErrSourceReadOnly`, leaving
+  it as it was.
+
 ### Security
 
 - Bumped `golang.org/x/net` to v0.60.0 in the `tools/` module (indirect, via

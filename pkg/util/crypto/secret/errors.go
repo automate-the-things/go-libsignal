@@ -75,7 +75,8 @@ func (e *Error) Is(target error) bool {
 // Unwrap returns the underlying go-enclave failure, if any, so callers can
 // match its sentinels — enclave.ErrBudgetExhausted for an allocation refused
 // by the installed Allocator, enclave.ErrLockedMemoryUnavailable for one
-// refused by the kernel.
+// refused by the kernel, enclave.ErrSourceReadOnly for a source that cannot be
+// wiped.
 func (e *Error) Unwrap() error {
 	return e.cause
 }
