@@ -51,7 +51,7 @@ or to the documented standalone-crate equivalent:
 
 ### Toolchain
 
-- **Go 1.27.1 exactly** — `go.mod` and `toolchain` directives are
+- **Go 1.27.5 exactly** — `go.mod` and `toolchain` directives are
   pinned; do not upgrade without a coordinated bump of `RUST_REV`.
 - **`GOWORK=off` is mandatory** for every `go` command. A parent
   `go.work` workspace may pin a different toolchain
@@ -99,8 +99,7 @@ The failure is not a flake and not a leak — `GOGC=1` fails at the exact
 same iteration, so the buffers are genuinely live. It surfaces as:
 
 ```
-secret: allocation failed: <memcall> could not acquire lock on 0x...,
-limit reached? [Err: cannot allocate memory]
+secret: allocation failed: enclave: could not allocate locked memory
 ```
 
 Container runtimes are the usual culprit: Docker defaults `memlock` to

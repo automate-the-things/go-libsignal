@@ -170,7 +170,7 @@ This layer does not provide at-rest encryption. go-enclave holds key material as
 
 ### Allocation Failure
 
-On allocation failure the constructors return a typed `secret.Error` (kind `ErrSecretAlloc`) rather than panicking or calling `os.Exit`. Callers handle it like any other error return.
+On allocation failure the constructors return a typed `secret.Error` (kind `ErrSecretAlloc`) rather than panicking or calling `os.Exit`. Callers handle it like any other error return. A read-only source is refused the same way; see [Read-only sources](../protected-memory/engineering.md#read-only-sources).
 
 ### System Requirements
 
