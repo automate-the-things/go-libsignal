@@ -111,10 +111,15 @@ type Builder struct {
 // and store_session until after decrypt succeeds.
 type DeferredActions struct {
 	// SessionRecord is the newly established session record, a copy that
-	// Process made of the loaded record. It belongs to the caller. Complete
-	// passes it to StoreSession; with a store that keeps its own copy, the
-	// caller releases it with Destroy when it is done with it. If the caller
-	// drops the actions without Complete, it releases it too.
+	// Process made of the loaded record. Until Complete passes it to
+	// StoreSession it belongs to the caller; if the caller drops the actions
+	// without Complete, it releases the record with Destroy. Once StoreSession
+	// has accepted it, who owns it depends on the kind of store (see
+	// store.Session). A store that keeps the record it receives as its entry
+	// owns it: the caller must not change it or call Destroy on it. A store
+	// that keeps its own copy leaves it with the caller, who calls Destroy on
+	// it when done with it. If StoreSession returns an error, the store has
+	// kept nothing and the record stays the caller's.
 	SessionRecord *record.Session
 
 	// UnsignedPreKeyID is the one-time pre-key ID to remove, or nil.

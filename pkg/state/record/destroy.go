@@ -4,25 +4,23 @@ import (
 	"github.com/jeremyhahn/go-libsignal/pkg/ecc"
 )
 
-// Guarded key material is not reclaimed by the garbage collector: go-enclave
-// registers no finalizer, so a buffer must be explicitly destroyed or it stays
-// mlock'd for
-// the life of the process. A deserialization constructor that fails part-way
-// through has therefore stranded every guarded allocation it already made, and
-// a peer able to feed the store malformed persisted records can repeat that
-// path until the process exhausts its RLIMIT_MEMLOCK allowance.
+// Guarded memory is a limited resource: the process may lock only so much of
+// it (RLIMIT_MEMLOCK), and the garbage collector does not reclaim it, because
+// go-enclave registers no finalizer. A record that holds guarded key material
+// keeps it locked until Destroy is called on it, or until the process ends.
+// Who calls Destroy is the owner of the record: the constructor for an object
+// it abandons part-way through, the code that made a copy for a copy it no
+// longer needs, and a store for the entries it replaces or deletes and the
+// copies it handed out (see store.Session).
 //
-// The helpers below release those allocations. They may only be applied to an
-// object the caller owns outright, and there are exactly two such objects: one
-// a constructor built and is about to abandon, which no caller has ever seen,
-// and a clone that will not be committed, which Clone built out of its own
-// guarded buffers (see State.DiscardClone). That restriction is what makes them
-// safe. Ordinary live objects are shared by design — State.CopyFrom moves the
-// clone's chains, root key and PQ ratchet state into the state committed into,
-// so the two then own the same guarded objects — and destroying a reachable
-// object would be a use-after-free. Giving the record layer a general
-// destruction model means settling that ownership question first; nothing here
-// depends on it.
+// The internal helpers below release the guarded memory of an object only
+// its caller holds: one a constructor built and is about to abandon, which no
+// caller has seen, and a clone that will not be committed, which Clone built
+// out of its own guarded buffers (see State.DiscardClone). Ordinary live
+// objects may share guarded objects: State.CopyFrom moves the clone's chains,
+// root key and PQ ratchet state into the state committed into, so the two
+// then hold the same guarded objects, and these helpers must not be applied
+// to an object another holder still uses.
 //
 // Every helper is nil-safe and idempotent, so a partially populated object is
 // as safe to pass as a complete one.
