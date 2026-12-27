@@ -40,7 +40,7 @@ Wiping does not protect a page from swap. Use `secret.Secret` or `secret.Secret3
 | Canary | A known value detects corruption |
 | Erase on destroy | `Destroy` overwrites the memory with zeros |
 
-Every secret uses at least one page.
+Every secret that is not empty uses at least one page.
 
 ## Secret
 
@@ -58,7 +58,7 @@ Every secret uses at least one page.
 - **`NewEmpty`** returns a writable enclave filled with zeros. The caller fills it inside `WithBytes`.
 - **`Destroy`** wipes and frees the memory. It can be called more than once and on a nil pointer. It panics if the enclave reports that the release failed.
 - **`Size`** returns 0 for a secret that is destroyed or empty.
-- **`Clone`** makes an independent copy in new locked memory.
+- **`Clone`** makes an independent copy in new, writable locked memory. For an empty or destroyed secret it returns `ErrSecretDestroyed`.
 - **`EqualTo`** compares in constant time.
 
 `New` with nil input returns `ErrNilInput`. With an empty slice it returns a `Secret` that holds no material.
@@ -68,11 +68,11 @@ Every secret uses at least one page.
 `Secret32` holds exactly 32 bytes. That is the most common key size in the protocol: EC private keys, chain keys, root keys, shared secrets and HMAC keys.
 
 - **`NewSecret32`** takes an array by value. The caller wipes its own array.
-- **`NewSecret32FromSlice`** requires 32 bytes and wipes the source slice.
+- **`NewSecret32FromSlice`** requires 32 bytes and then wipes the source slice. It does not wipe a slice of another length: the caller clears it.
 - **`NewSecret32Random`** makes a random value.
 - **`WithArray`** gives the callback a `*[32]byte`, for functions that take a fixed-size array.
 
-The other methods behave as they do on `Secret`.
+The other methods behave as they do on `Secret`, with these differences: `Secret32` has no `Size`, and `Clone` and `EqualTo` panic on a nil `*Secret32`. A borrow of a nil `*Secret32` is described below.
 
 ## Rules for a borrow
 
@@ -80,8 +80,8 @@ The other methods behave as they do on `Secret`.
 
 - **Lifetime.** The view is valid only while the callback runs.
 - **No escape.** The callback must not keep the view or a part of it. It must not store it, return it, send it on a channel or capture it in a closure that lives longer. If a value must live longer, copy it inside the callback, and wipe the copy with `crypto.Zeroize` when done.
-- **No write.** The memory can be read-only. Do not write to the view, and do not pass it to a function that wipes its input. Only a secret from `NewEmpty` can be written.
-- **No re-entry.** The callback must not call a method on the same secret. The call would deadlock on the enclave's lock. A nested borrow of a different secret is allowed.
+- **No write.** The memory can be read-only. Do not write to the view, and do not pass it to a function that wipes its input. Only a secret from `NewEmpty` or `Clone` can be written.
+- **No re-entry.** The callback must not call a method on the same secret. A `Destroy` would deadlock on the enclave's lock. Another method would deadlock if a different goroutine waits to destroy the secret. A nested borrow of a different secret is allowed.
 - **Errors.** The methods return the callback's error unchanged. If the enclave fails the borrow, they return its error. A destroyed secret does not run the callback and returns `ErrSecretDestroyed`. A nil callback returns `ErrNilInput`.
 - **Empty secrets.** A nil `*Secret`, or one with no material, runs the callback with a nil slice. A nil `*Secret32` returns `ErrSecretDestroyed`.
 
@@ -89,7 +89,7 @@ The other methods behave as they do on `Secret`.
 
 A struct can hold a `Secret` by value. `NewValue` and `FromSecret` make that form. `NewOptional` returns a nil pointer and no error for empty input.
 
-`Secret` implements `json.Marshaler` and `json.Unmarshaler`. The encoding is a base64 string, or `null` for an empty secret. Tag the field with `json:",omitzero"` to leave out an empty one. The JSON output contains the plaintext, so protect and wipe that buffer.
+`Secret` implements `json.Marshaler` and `json.Unmarshaler`. The encoding is a base64 string, or `null` for an empty or destroyed secret. Tag the field with `json:",omitzero"` to leave out an empty one. The JSON output contains the plaintext, so protect and wipe that buffer.
 
 ## Budget
 
@@ -127,12 +127,12 @@ LimitMEMLOCK=64M
 
 ## Errors
 
-Every error is a `*secret.Error`. `errors.Is` matches it by kind. `Unwrap` returns the enclave's error, if there is one.
+The errors in this section are of type `*secret.Error`. `errors.Is` matches them by kind. `Unwrap` returns the enclave's error, if there is one. Other errors come back unchanged: those of a callback, of the enclave during a borrow, and of the JSON decoder. If `NewRandom` cannot release its temporary enclave, it returns a joined error.
 
 | Sentinel | Condition |
 |---|---|
-| `ErrSecretDestroyed` | The secret was already destroyed |
-| `ErrNilInput` | A constructor got nil data, or a borrow got a nil callback |
+| `ErrSecretDestroyed` | The secret was already destroyed, or `Clone` was called on an empty secret |
+| `ErrNilInput` | `New` or `NewSecret32FromSlice` got nil data, or a borrow got a nil callback. `NewValue` and `NewOptional` accept nil |
 | `ErrInvalidBudget` | `SetAllocator` got zero or a negative number |
 | `ErrAllocatorAlreadySet` | `SetAllocator` was called a second time |
 | `ErrAllocatorAfterAllocation` | `SetAllocator` was called after the first allocation |

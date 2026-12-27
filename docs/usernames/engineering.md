@@ -46,7 +46,7 @@ proof, err := u.Proof(randomness)
 err = usernames.VerifyProof(proof, hash)
 ```
 
-`usernameProofStatement()` builds the statement with `poksho.NewStatement()`. Its scalar names are `username_sha_scalar`, `nickname_scalar` and `discriminator_scalar`. Its point names are `G1`, `G2`, `G3` and `username_hash`. These names are part of the proof transcript.
+`usernameProofStatement()` builds the statement with `poksho.NewStatement()`. Its scalar names are `username_sha_scalar`, `nickname_scalar` and `discriminator_scalar`. Its point names are `G1`, `G2`, `G3` and `username_hash`. The names are not part of the proof transcript. The transcript holds the index of each scalar and point, in the order of first use in the statement. Point index 0 is the generator `G`, which every statement contains.
 
 The base points come from `compressedBasePointsRaw` and are decompressed when the package loads. `VerifyProof` returns `ProofVerificationFailure{}` for every failure, which includes a hash that is not a valid point.
 

@@ -65,7 +65,7 @@ This type wraps a `secret.Secret`.
 This type wraps a `secret.Secret32`.
 
 - **`NewGuardedSharedSecret`** takes the array by value. The caller wipes its own array.
-- **`NewGuardedSharedSecretFromSlice`** requires exactly 32 bytes and wipes the source slice.
+- **`NewGuardedSharedSecretFromSlice`** requires exactly 32 bytes and then wipes the source slice. It does not wipe a slice of another length: the caller clears it.
 - **`NewGuardedSharedSecretFromSecret32`** takes ownership of the `Secret32`.
 - **`Bytes`** and **`Array`** return a copy that the caller must wipe. They panic if the secret was destroyed.
 - **`Secret32`** returns the secret inside.
