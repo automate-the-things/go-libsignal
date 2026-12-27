@@ -349,11 +349,14 @@ func main() {
 	// decrypts, so a message that fails to decrypt leaves them in place.
 	bobCipher := session.NewCipherWithLocalAddress(bobBuilder, bobAddress, aliceAddress)
 	plaintext, deferred, err := bobCipher.DecryptPreKeyMessage(bobBuilder, preKeyMsg)
+	// The store keeps its own copy of the new session: release the caller's.
+	// The actions also come back when a step after StoreSession failed.
+	if deferred != nil {
+		deferred.SessionRecord.Destroy()
+	}
 	if err != nil {
 		log.Fatalf("Bob DecryptPreKeyMessage: %v", err)
 	}
-	// The store keeps its own copy of the new session: release the caller's.
-	deferred.SessionRecord.Destroy()
 
 	fmt.Printf("Alice -> Bob: %s\n", plaintext)
 }

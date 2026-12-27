@@ -224,8 +224,10 @@ func MessageDecryptPreKey(
 	)
 	cipher.SetIdentityStore(identityStore)
 
-	// DecryptPreKeyMessage calls deferred.Complete() internally and returns
-	// a non-nil deferred only on success. Calling Complete() a second time
+	// DecryptPreKeyMessage calls deferred.Complete() internally. It returns
+	// the deferred actions on success, and with the error when a step after
+	// StoreSession failed; the session store this package is given keeps the
+	// record it receives, so the actions are dropped either way. Calling Complete() a second time
 	// here was a double-commit bug: on a non-idempotent store (e.g., one
 	// that errors on the second RemovePreKey or MarkKyberPreKeyUsed call)
 	// a valid first-message decrypt would return a spurious error.

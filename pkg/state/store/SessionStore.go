@@ -37,11 +37,13 @@ import (
 //   - It keeps its own copy, and the caller keeps the record it passed. This
 //     suits Cipher.Encrypt, Cipher.Decrypt, Builder.ProcessBundle, and
 //     Builder.Process with DeferredActions.Complete, where the caller calls
-//     Destroy on DeferredActions.SessionRecord. It does not suit the entry
-//     points that return no DeferredActions: the functions named above, and
-//     the error returns of Cipher.DecryptPreKeyMessage after a successful
-//     StoreSession. There the caller cannot get the passed record back, so
-//     that record's guarded memory stays in use until the process ends.
+//     Destroy on DeferredActions.SessionRecord. Cipher.DecryptPreKeyMessage
+//     also returns its DeferredActions with the error when StoreSession
+//     succeeded and a later step failed, and the caller releases that record
+//     too. This kind does not suit the entry points that return no
+//     DeferredActions, the functions named above: there the caller cannot
+//     get the passed record back, so that record's guarded memory stays in
+//     use until the process ends.
 //
 // The library releases the copies it makes itself, unless it hands them to
 // the caller. One exception: when StoreSession returns an error, the library

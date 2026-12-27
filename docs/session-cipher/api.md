@@ -55,7 +55,7 @@ func (d *Cipher) DecryptPreKeyMessage(builder *Builder, preKeyMessage *protocol.
 
 - `Decrypt` needs an established session.
 - `DecryptAndGetKey` also returns the message keys. The caller must call `Zeroize()` on them.
-- `DecryptPreKeyMessage` sets up the session, decrypts, and commits the side effects on success. Do not call `Complete()` on the returned `DeferredActions` again. With a store that keeps its own copy, the caller calls `Destroy()` on `DeferredActions.SessionRecord` when it is done with it. With a store that keeps the record it receives, that record is the store's. An error after a successful `StoreSession` comes with no `DeferredActions`; see [the store's record](engineering.md#the-stores-record).
+- `DecryptPreKeyMessage` sets up the session, decrypts, and commits the side effects on success. Do not call `Complete()` on the returned `DeferredActions` again. With a store that keeps its own copy, the caller calls `Destroy()` on `DeferredActions.SessionRecord` when it is done with it. With a store that keeps the record it receives, that record is the store's. An error from a step after a successful `StoreSession` comes with the `DeferredActions` and a nil plaintext, and the same rule applies to its record; every other error comes with none. See [the store's record](engineering.md#the-stores-record).
 
 ## Decrypt without the store
 

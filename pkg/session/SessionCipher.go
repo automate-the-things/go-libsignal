@@ -335,12 +335,14 @@ func (d *Cipher) Decrypt(ciphertextMessage *protocol.SignalMessage) ([]byte, err
 // passed to StoreSession; see DeferredActions.SessionRecord for who releases it.
 //
 // If StoreSession returns an error, the record is released and the error is
-// returned. If StoreSession succeeds and a later side effect fails
-// (SaveIdentity, MarkKyberPreKeyUsed or RemovePreKey), the error is returned
-// with no DeferredActions and the record passed to StoreSession is not
-// released. A store that keeps the record it receives owns it. With a store
-// that keeps its own copy, the caller cannot get that record back, so its
-// guarded memory stays in use until the process ends; see store.Session.
+// returned with no DeferredActions. If StoreSession succeeds and a later side
+// effect fails (SaveIdentity, MarkKyberPreKeyUsed or RemovePreKey), the error
+// is returned together with the DeferredActions and a nil plaintext, and the
+// record passed to StoreSession is not released: the store has accepted it.
+// A caller whose store keeps the record it receives must leave it alone. A
+// caller whose store keeps its own copy calls Destroy on
+// DeferredActions.SessionRecord, as on success. In every other error case the
+// DeferredActions are nil. See store.Session.
 func (d *Cipher) DecryptPreKeyMessage(builder *Builder, preKeyMessage *protocol.PreKeySignalMessage) ([]byte, *DeferredActions, error) {
 	deferred, err := builder.Process(preKeyMessage)
 	if err != nil {
@@ -358,12 +360,14 @@ func (d *Cipher) DecryptPreKeyMessage(builder *Builder, preKeyMessage *protocol.
 	}
 
 	if stored, err := deferred.complete(); err != nil {
-		// A store that refused the record has not kept it. A record the
-		// store accepted is the store's to keep or copy.
+		// A store that refused the record has not kept it.
 		if !stored {
 			deferred.SessionRecord.Destroy()
+			return nil, nil, err
 		}
-		return nil, nil, err
+		// The store accepted the record: it is the store's to keep, or the
+		// caller's to release when the store kept a copy.
+		return nil, deferred, err
 	}
 
 	return plaintext, deferred, nil

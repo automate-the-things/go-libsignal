@@ -118,8 +118,10 @@ type DeferredActions struct {
 	// store.Session). A store that keeps the record it receives as its entry
 	// owns it: the caller must not change it or call Destroy on it. A store
 	// that keeps its own copy leaves it with the caller, who calls Destroy on
-	// it when done with it. If StoreSession returns an error, the store has
-	// kept nothing and the record stays the caller's.
+	// it when done with it, also when Cipher.DecryptPreKeyMessage returns the
+	// actions with an error from a step after StoreSession. If StoreSession
+	// returns an error, the store has kept nothing and the record stays the
+	// caller's.
 	SessionRecord *record.Session
 
 	// UnsignedPreKeyID is the one-time pre-key ID to remove, or nil.

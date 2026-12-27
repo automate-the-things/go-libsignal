@@ -30,6 +30,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed decryption or a refused `StoreSession`. `GroupCipher.Encrypt` and
   `GroupCipher.Decrypt` release the sender message key they use, the chain
   keys they derive, and the chain key they replace.
+- `Cipher.DecryptPreKeyMessage` returns its `DeferredActions`, with a nil
+  plaintext, together with the error when `StoreSession` succeeded and
+  `SaveIdentity`, `MarkKyberPreKeyUsed` or `RemovePreKey` failed. It returned
+  nil actions there before, so a caller whose store keeps its own copy could
+  not release the record passed to `StoreSession`; that caller now calls
+  `Destroy()` on `DeferredActions.SessionRecord` in this case too. A caller
+  whose store keeps the record it receives leaves it alone. Every other error
+  still comes with nil actions.
 
 ### Security
 
