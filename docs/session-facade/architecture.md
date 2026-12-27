@@ -9,7 +9,7 @@ To send one message, a caller of `pkg/session` creates a builder, creates a ciph
 
 ## Shape
 
-`pkg/sessionmanagement` has one function to encrypt and one to decrypt. Each call takes the addresses and stores, builds a cipher, and does one operation. The package keeps no state. It mirrors the module functions of the Rust `session_management`.
+`pkg/sessionmanagement` has one function to encrypt and one to decrypt any session message. Two more functions decrypt a message of a known type. Each call takes the addresses and stores, builds a cipher, and does one operation. The package keeps no state. It mirrors the module functions of the Rust `session_management`.
 
 ## Components
 
