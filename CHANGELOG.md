@@ -12,6 +12,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bumped `golang.org/x/net` to v0.64.0 in the `tools/` module (indirect, via
   gosec and staticcheck) to fix HIGH CVE-2026-78669.
 
+## [0.3.2-alpha] - 2026-11-13
+
+This release has breaking API changes in the `secret` package and in the
+packages that return key material.
+
+### Added
+
+- **`Secret.WithBytes`, `Secret32.WithBytes` and `Secret32.WithArray`** lend a
+  view of the locked memory to a callback. The view is valid only while the
+  callback runs. The callback must not keep the view or call a method on the
+  same secret. A destroyed secret returns `secret.ErrSecretDestroyed`, and a
+  `Secret` with no material lends a nil slice.
+- **`pkg/util/crypto/secret/secrettest`** has test helpers that compare secrets
+  inside `WithBytes`, such as `Equal`, `SameAs` and `Zeroed`.
+- `SenderKeyDistributionMessage.Release`,
+  `protocol.NewSenderKeyDistributionMessageFromSecret` and
+  `SenderChainKey.SeedSecret` in `pkg/groups/ratchet`.
+- Errors for missing key material: `accountkeys.ErrInvalidBackupKey`,
+  `chain.ErrEmptyChainKey`, `chain.ErrEmptySeed`, `chain.ErrDestroyedChainKey`,
+  `root.ErrEmptyRootKey`, `sealed.ErrEmptyKeyMaterial` and `ErrEmptyChainKey` in
+  `pkg/groups/ratchet`.
+
+### Changed
+
+- **Breaking: call `Release` on every `SenderKeyDistributionMessage`** that you
+  build or parse, when you no longer need it. This includes the message that
+  `SessionBuilder.Create` in `pkg/groups` returns. The message holds its chain
+  key in locked memory, which the garbage collector does not free. After
+  `Release`, `ChainKey` returns nil and `Serialize` fails.
+- **Breaking: these accessors return a copy, not a view into locked memory.**
+  The caller owns the copy and should wipe it after use.
+  - `chain.Key.Key` and `root.Key.Bytes`
+  - `CipherKey`, `MacKey`, `Iv` and `SeedMaterial` of `message.Keys`
+  - `RootKey`, `ChainKey` and `InitialPQRKey` of `DerivedSecrets` in
+    `pkg/keys/session`
+  - `SenderChainKey.Seed`, and `Iv`, `CipherKey` and `Seed` of
+    `SenderMessageKey`, in `pkg/groups/ratchet`
+  - `kem.GuardedSecretKey.Data` and `kem.GuardedSharedSecret.Bytes`
+  - `SenderKeyDistributionMessage.ChainKey`
+  - `State.PqRatchetState` in `pkg/state/record`
+  - the `Proto*` accessors of `pkg/mlkembraid` that return key material
+- `Secret.Destroy` panics if the locked memory cannot be released correctly.
+- Functions that derive from a key return an error when the key is missing or
+  empty. This applies to `accountkeys`, `backup`, `groups/ratchet`,
+  `keys/chain`, `keys/root`, `mlkembraid` and `sealed`. `chain.Key.BaseMaterial`
+  has no error result and panics.
+- `svr.NewOPRFBackup4` and `svr.NewRestore1` return `svr.ErrEmptyPIN` for an
+  empty password.
+- `ecc.CalculateSignature`, `ecc.CalculateSignatureWithRandomness` and
+  `ecc.VXEdDSASign` return `ecc.ErrGuardedKeyDestroyed` for a destroyed guarded
+  key and `ecc.ErrNilPrivateKey` for a nil key.
+- `github.com/jeremyhahn/go-enclave` v0.3.0-alpha → v0.11.1-alpha. The module
+  now requires Go 1.27.4, and `golang.org/x/sys` is v0.49.0.
+- The CI workflows changed. This has no effect on the module.
+
+### Removed
+
+- **Breaking: `Secret.Bytes`, `Secret.BytesOrNil`, `Secret32.Bytes`,
+  `Secret32.Array` and `Secret32.Ptr`.** Use `Secret.WithBytes`,
+  `Secret32.WithBytes` or `Secret32.WithArray`, and copy inside the callback what
+  must outlive it.
+
+### Security
+
+- Bumped `golang.org/x/net` to v0.62.0 in the `tools/` module (indirect, via
+  gosec and staticcheck). The first step, v0.60.0, was for HIGH CVE-2026-78669.
+
+## [0.3.1-alpha] - 2026-11-07
+
+No changes. This tag is the same commit as 0.3.0-alpha.
+
 ## [0.3.0-alpha] - 2026-10-09
 
 ### Added

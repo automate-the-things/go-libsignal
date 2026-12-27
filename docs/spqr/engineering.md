@@ -78,6 +78,8 @@ A pending state resolves on the first call that can decide:
 | `Recv`, PQ message not empty | Resolves to V1. | Resolves to V1. |
 | `Recv`, PQ message empty | Resolves to V0. | `ErrVersionNegotiationFailed` |
 
+`Recv` returns `ErrVersionNegotiationFailed` for an empty PQ message only while the state is pending and the minimum version is V1. In a state that is resolved to V1, an empty PQ message returns `ErrPQRMessage`.
+
 To resolve to V1 derives the first chains from the initial key and wipes that key. To resolve to V0 only wipes it. In V0, `Send` returns an empty PQ message and a nil key, and `Recv` returns a nil key.
 
 The caller must put an empty PQ message on the wire as it is, so that the peer can see the negotiation.

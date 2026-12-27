@@ -22,7 +22,7 @@ func (d *Cipher) SetIdentityStore(s store.IdentityKey)
 - `NewCipherWithIdentityAndLocalAddress` uses the given identity store instead of the one from the builder.
 - `NewCipherFromSessionWithLocalAddress` takes the stores and serializers directly and sets no identity store. Call `SetIdentityStore` to enable the identity trust checks.
 
-Address binding is active when both addresses are canonical service IDs. Each `SignalMessage` then carries the sender and recipient addresses. Decryption fails with `protocol.ErrAddressMismatch` when they do not match. Messages without addresses are still accepted.
+Address binding is active when both addresses are canonical service IDs and both device IDs are from 1 to 127. Each `SignalMessage` then carries the sender and recipient addresses. Decryption fails with `protocol.ErrAddressMismatch` when they do not match. Messages without addresses are still accepted.
 
 `NewCipher`, `NewCipherWithIdentity` and `NewCipherFromSession` are deprecated, because they set no local address.
 

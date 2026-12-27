@@ -31,7 +31,7 @@ Sealed Sender v1 and v2 provide sender anonymity to the server while still authe
 
 ### Deniability
 
-Signal Protocol messages are deniable. The symmetric keys used for encryption are derived from shared secrets that both parties can compute. A message cannot be cryptographically attributed to a specific sender by a third party, because either party could have produced it.
+Signal Protocol messages are deniable. The symmetric keys used for encryption are derived from shared secrets that both parties can compute. A message cannot be cryptographically attributed to a specific sender by a third party, because either party could have produced it. Sender key messages are different: each one is signed with the sender's private signing key, and the signature can be verified with the matching public key.
 
 ## Threat Model
 
