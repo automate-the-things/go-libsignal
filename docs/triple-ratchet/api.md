@@ -30,6 +30,8 @@ func NewAlice(ecCipher ECCipher, sharedSecret []byte, kemImpl mlkembraid.Increme
 func NewBob(ecCipher ECCipher, sharedSecret []byte, kemImpl mlkembraid.IncrementalKEM, chunkSize int) (*TripleRatchet, error)
 ```
 
+Pass `mlkembraid.NewMLKEM768IncrementalKEM()` as `kemImpl`. When `Decrypt` fails, it restores the Braid from a snapshot with `mlkembraid.DeserializeBraid`, which always attaches `MLKEM768IncrementalKEM`. With another KEM implementation, such as `IncrementalMLKEM768KEM`, the restore does not bring that implementation back. See [snapshot and restore](engineering.md#snapshot-and-restore).
+
 ## Encrypt and decrypt
 
 ```go
