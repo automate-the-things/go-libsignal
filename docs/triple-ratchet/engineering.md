@@ -46,7 +46,7 @@ The `ECCipher` must also implement `ECCipherSnapshotable`. If it does not, the c
 HKDF(salt=pqMK, ikm=ecMK, info="WhisperMessageKeys", length=80)
 ```
 
-`KDFHybridECOnly` is a fallback. `Decrypt` uses it for a message with PQ counter 0 while the epoch is 0. `Encrypt` never sends such a message, because its first counter is 1:
+`KDFHybridECOnly` derives the keys from the EC key only:
 
 ```
 HKDF(salt=zeros(32), ikm=ecMK, info="WhisperMessageKeys", length=80)
@@ -66,7 +66,7 @@ Both functions return `HybridKeys`. Every field is a `*secret.Secret`, and `Zero
 
 1. Call `ecCipher.SendKey()` for an EC message key and a serialized EC header.
 2. Call `braid.Send()` for the next Braid message.
-3. If the Braid gives an `OutputKey`, advance the PQ epoch with `advancePQEpoch()`. The current Braid gives output keys only on receive, so this step does not run today.
+3. If the Braid gives an `OutputKey`, advance the PQ epoch with `advancePQEpoch()`.
 4. Add 1 to `sendCounter` and derive a PQ message key with `spqr.KdfSckaCK(sendChain, sendCounter)`. The first key has index 1.
 5. Combine the EC and PQ keys with `KDFHybrid`.
 6. Encrypt the plaintext with AES-CBC under the hybrid cipher key and IV.
@@ -83,7 +83,7 @@ Both functions return `HybridKeys`. Every field is a `*secret.Secret`, and `Zero
 4. Give the Braid message to `braid.Receive()`. Once `braidHandshakeComplete` is set, a Braid error is returned as `*ErrBraidFailed`.
 5. If the Braid gives an `OutputKey`, advance the PQ epoch.
 6. Derive the PQ message key with `receivePQKey(pqCounter)`.
-7. Combine the keys with `KDFHybrid`, or with `KDFHybridECOnly` if there is no PQ key.
+7. Combine the keys with the key derivation described above.
 8. Check the HMAC with `hmac.Equal`, in constant time. A wrong MAC returns `*ErrMACVerificationFailed`.
 9. Decrypt with AES-CBC. A failure, such as a padding error, returns `*ErrDecryptFailed`.
 10. Destroy the snapshot and return the plaintext.
@@ -115,7 +115,6 @@ Every secret in the snapshot is an independent clone. To destroy the snapshot do
 
 | Case | Result |
 |---|---|
-| Epoch 0 and counter 0 | No PQ key. The message uses the EC key only |
 | A key that was skipped before | The key is taken out of `skippedPQKeys` and returned |
 | A counter equal to or behind the current position | `*ErrPQKeyConsumed` |
 | A counter ahead by more than `maxPQJump` | `*ErrPQKeyOutOfRange` |

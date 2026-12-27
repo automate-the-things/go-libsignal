@@ -199,7 +199,7 @@ The `pkg/keytrans` package verifies that the entries published to the key direct
 
 - **VRF (Verifiable Random Function)**: Maps search keys (ACI, E.164 number, username hash) to deterministic, verifiable directory positions with ECVRF-EDWARDS25519-SHA512-TAI (RFC 9381)
 - **Merkle tree verification**: Proves inclusion of identity keys in the global tree
-- **Tree heads**: Checks the signatures, timestamps and auditor heads of the tree, and the consistency proofs between tree sizes
+- **Tree heads**: Checks tree heads as the deployment mode requires, and the consistency proofs between tree sizes
 - **Monitoring**: Detects unauthorized key changes by verifying later states of the tree against the stored monitoring data
 
 VRF verification rejects a public key of small order. The VRF output hashes the proof point after cofactor multiplication (`MultByCofactor`), so a small-order component does not change the output.

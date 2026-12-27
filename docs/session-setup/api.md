@@ -57,7 +57,7 @@ type DeferredActions struct {
 
 Decrypt the inner message, and call `Complete` only if that succeeds. See [deferred actions](engineering.md#deferred-actions).
 
-`Process` calls `LoadPreKey` for every new session. For a message without a one-time pre-key ID it asks for ID 0, and no store answer makes that setup succeed. Publish bundles with a one-time pre-key. See [the one-time pre-key lookup](engineering.md#the-one-time-pre-key-lookup).
+Publish bundles with a one-time pre-key; this version needs one. See [the one-time pre-key lookup](engineering.md#the-one-time-pre-key-lookup).
 
 ## Key agreement
 
