@@ -78,7 +78,7 @@ A stored collection above its limit returns `*BoundsExceededError`:
 | `message_keys` in a session chain | 2000 | `protoToChainStructure` |
 | `sender_key_states` in a sender key record | 5 | `ProtobufSenderKeyRecordSerializer.Deserialize` |
 
-The checks run after protobuf unmarshals the outer message and before the structures are converted.
+Each check runs after protobuf unmarshals the message and before the entries of that collection are converted.
 
 The limits are local constants in `pkg/serialize/ProtobufSerializer.go`. They must equal the runtime limits:
 
@@ -101,7 +101,7 @@ Internal functions in `ProtobufSerializer.go` map Go structures to protobuf type
 
 They also convert the nested chains, message keys and pending pre-keys.
 
-- **Pending pre-keys.** `pending_pre_key` maps to `record.PendingPreKeyStructure`. `pending_kyber_pre_key` is a separate protobuf field, and decoding merges it into the same Go structure.
+- **Pending pre-keys.** `pending_pre_key` maps to `record.PendingPreKeyStructure`. `pending_kyber_pre_key` is a separate protobuf field. Decoding merges it into the same Go structure, but only when `pending_pre_key` is also present.
 - **Post-quantum ratchet.** `pq_ratchet_state` (field 15 of `SessionStructure`) holds the serialized SPQR state as opaque bytes. The serializer does not read them.
 - **Session message keys.** `SessionStructure.Chain.MessageKey` has a `seed` (field 5). If it is set, `cipher_key`, `mac_key` and `iv` are empty. The session cipher derives them from the seed when it decrypts the message.
 - **Sender message keys.** The schema holds only `iteration` and `seed`. The IV and cipher key are not stored. See [sender key groups](../sender-key-groups/engineering.md#persistence).
@@ -120,7 +120,7 @@ The returned bytes of a record contain the secrets. The caller owns them and mus
 | `*ErrInvalidProtobufEncoding` | `MessageType`, `Field` | A required field is missing or has the wrong length |
 | `*BoundsExceededError` | `MessageType`, `Field`, `Max`, `Actual` | A collection is above its limit |
 
-`FieldLengthError` (`MessageType`, `Field`, `Expected`, `Actual`) is exported, but no code returns it. Match the types with `errors.As`. Errors from protobuf itself are returned unchanged.
+`FieldLengthError` (`MessageType`, `Field`, `Expected`, `Actual`) is exported, but no code returns it. Match the types with `errors.As`. Errors from protobuf itself, and errors from allocating locked memory, are returned unchanged.
 
 Example message: `serialize: session record: previous_sessions count 50 exceeds maximum 40`
 
