@@ -67,7 +67,7 @@ Decryption detects the format. It verifies the HMAC before it decrypts.
 | Party | Trust |
 |---|---|
 | Storage server | Not trusted. It sees the backup ID, the metadata and the rounded size |
-| Backup file | Not trusted until the HMAC is verified. Size limits apply to the input and to the decompressed data |
+| Backup file | Not trusted until the HMAC is verified. The HMAC covers the IV and the ciphertext only: the magic number and the metadata of a modern backup are checked for form but are not authenticated by it. Size limits apply to the input and to the decompressed data |
 | Caller | Keeps the entropy pool secret, and destroys keys and results after use |
 
 ## What it does not do
