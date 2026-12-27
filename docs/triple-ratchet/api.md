@@ -43,6 +43,10 @@ func (tr *TripleRatchet) Encrypt(plaintext []byte) ([]byte, error)
 func (tr *TripleRatchet) Decrypt(compositeMessage []byte) ([]byte, error)
 ```
 
+A `TripleRatchet` has no serialized form, and the package stores nothing. Its PQ and Braid state live only in the value, so the caller keeps the same value for the whole session. The EC state lives in the `ECCipher` that the caller supplies. If the caller stores that state, it stores it after `Encrypt` returns and before it sends the message, and after `Decrypt` succeeds and before it uses the plaintext.
+
+`Encrypt` changes the EC state, the Braid and the send counter before it returns, and it takes no snapshot. When it returns an error after `SendKey`, those changes stay. `Decrypt` keeps its changes only when it succeeds; see [decrypt](engineering.md#decrypt).
+
 ## Hybrid keys
 
 ```go

@@ -75,6 +75,8 @@ Both functions return `HybridKeys`. Every field is a `*secret.Secret`, and `Zero
 9. Build a `CompositeHeader` with the EC header, the PQ counter and the Braid message.
 10. Serialize the [composite message](#composite-message).
 
+`Encrypt` takes no snapshot. An error after step 1 leaves the changes of steps 1, 2 and 4 in place: the EC cipher has given out a key, the Braid has advanced, and `sendCounter` may have grown.
+
 ## Decrypt
 
 1. Parse the composite message into header and ciphertext. A ciphertext shorter than the 32-byte MAC returns `*ErrInvalidCompositeMessage`.
