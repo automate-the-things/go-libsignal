@@ -142,7 +142,7 @@ func ParsePurpose(s string) (Purpose, error)
 func (p Purpose) String() string
 ```
 
-`String` returns `DeviceTransfer` or `RemoteBackup`. `ParsePurpose` does not accept these two texts.
+`String` returns `DeviceTransfer` or `RemoteBackup`, and `Purpose(n)` for another value. `ParsePurpose` does not accept these texts.
 
 ## Unknown fields
 
@@ -235,7 +235,7 @@ func AESCBCEncryptExport(key, iv, plaintext []byte) ([]byte, error)
 func HMACChecksum(hmacKey, iv, encryptedContents []byte) []byte
 ```
 
-`EncryptFrames` and `EncryptFramesModern` do all of these steps. Use the helpers only to build a file yourself.
+`EncryptFrames` and `EncryptFramesModern` do all of these steps. Use the helpers only to build a file yourself. Do not give `PadGzippedBucketed` more than 4,294,967,295 bytes: its result is then not correct.
 
 ## Scramble a backup
 
@@ -311,10 +311,10 @@ The errors are structs and are returned as pointers. Match them with `errors.As`
 | `*ErrMetadataValidation` | `Err` | the metadata is not valid; also for `EncryptFramesModern` |
 | `*ErrDataTooShort` | `Length`, `MinLen` | the data is shorter than necessary |
 | `*HMACMismatchError` | none | the HMAC is wrong |
-| `*ErrCiphertextNotAligned` | `Length`, `BlockSize` | the ciphertext is not a multiple of the block size |
+| `*ErrCiphertextNotAligned` | `Length`, `BlockSize` | the ciphertext is empty or is not a multiple of the block size |
 | `*ErrRemovingPadding` | `Err` | the padding cannot be removed |
-| `*ErrEmptyUnpadData` | none | cause of `*ErrRemovingPadding`: there is no data |
-| `*ErrUnpadNotAligned` | `Length`, `BlockSize` | cause of `*ErrRemovingPadding`: wrong length |
+| `*ErrEmptyUnpadData` | none | cause of `*ErrRemovingPadding`: there is no data; the check of the ciphertext comes first, so expect `*ErrCiphertextNotAligned` |
+| `*ErrUnpadNotAligned` | `Length`, `BlockSize` | cause of `*ErrRemovingPadding`: wrong length; the check of the ciphertext comes first, so expect `*ErrCiphertextNotAligned` |
 | `*ErrInvalidPadding` | none | cause of `*ErrRemovingPadding`: wrong padding bytes |
 | `*ErrCreatingGzipReader` | `Err` | the decrypted data is not gzip data |
 | `*ErrClosingGzipReader` | `Err` | the decompression cannot be completed |
