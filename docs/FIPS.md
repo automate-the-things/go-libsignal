@@ -68,7 +68,7 @@ the next section.
 
 99 test files are exempted (below). Every other test in the default build runs
 under `fips140=only`; tests behind another opt-in build tag (`interop_live`,
-`legacy_x3dh`, `slow`) do not. Count the exempt files with:
+`legacy_x3dh`, `proptest`, `slow`) do not. Count the exempt files with:
 
 ```
 git grep -lE '^//go:build .*!fips140only' -- '*_test.go' | wc -l   # 99
