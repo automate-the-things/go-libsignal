@@ -658,3 +658,165 @@ func TestDecodeCreateCallLinkCredentialResponse_TooShort(t *testing.T) {
 		t.Fatal("expected error for too-short data")
 	}
 }
+
+// TestCallLinkSecretParams_DecryptUID_RoundTrip verifies that encrypting then
+// decrypting a UID produces the original ServiceID.
+func TestCallLinkSecretParams_DecryptUID_RoundTrip(t *testing.T) {
+	rootKey := make([]byte, 32)
+	for i := range rootKey {
+		rootKey[i] = byte(i + 7)
+	}
+	params, err := DeriveCallLinkSecretParams(rootKey)
+	if err != nil {
+		t.Fatalf("DeriveCallLinkSecretParams: %v", err)
+	}
+
+	var uuid UIDBytes
+	for i := range uuid {
+		uuid[i] = byte(i + 1)
+	}
+	original := NewACI(uuid)
+
+	ct := params.EncryptUID(original)
+	if ct == nil {
+		t.Fatal("EncryptUID returned nil")
+	}
+
+	decrypted, err := params.DecryptUID(ct)
+	if err != nil {
+		t.Fatalf("DecryptUID: %v", err)
+	}
+	if decrypted.Type != original.Type {
+		t.Errorf("Type mismatch: got %d, want %d", decrypted.Type, original.Type)
+	}
+	if decrypted.RawUUID != original.RawUUID {
+		t.Errorf("UUID mismatch after DecryptUID round-trip")
+	}
+}
+
+// TestCallLinkSecretParams_DecryptUID_WrongKey verifies that decrypting with a
+// different key returns ErrVerificationFailure.
+func TestCallLinkSecretParams_DecryptUID_WrongKey(t *testing.T) {
+	rootKey1 := make([]byte, 32)
+	for i := range rootKey1 {
+		rootKey1[i] = byte(i + 1)
+	}
+	rootKey2 := make([]byte, 32)
+	for i := range rootKey2 {
+		rootKey2[i] = byte(i + 99)
+	}
+
+	params1, err := DeriveCallLinkSecretParams(rootKey1)
+	if err != nil {
+		t.Fatalf("DeriveCallLinkSecretParams key1: %v", err)
+	}
+	params2, err := DeriveCallLinkSecretParams(rootKey2)
+	if err != nil {
+		t.Fatalf("DeriveCallLinkSecretParams key2: %v", err)
+	}
+
+	var uuid UIDBytes
+	for i := range uuid {
+		uuid[i] = byte(i + 5)
+	}
+	ct := params1.EncryptUID(NewACI(uuid))
+
+	_, err = params2.DecryptUID(ct)
+	if err == nil {
+		t.Fatal("expected error when decrypting with wrong key")
+	}
+}
+
+// TestSerializeDeserializeCreateCallLinkCredentialRequest exercises the
+// serialize → deserialize round-trip for CreateCallLinkCredentialRequest.
+func TestSerializeDeserializeCreateCallLinkCredentialRequest(t *testing.T) {
+	rootKey := make([]byte, 32)
+	for i := range rootKey {
+		rootKey[i] = byte(i + 3)
+	}
+	params, err := DeriveCallLinkSecretParams(rootKey)
+	if err != nil {
+		t.Fatalf("DeriveCallLinkSecretParams: %v", err)
+	}
+
+	roomID := []byte("test-room-id")
+	var randomness RandomnessBytes
+	for i := range randomness {
+		randomness[i] = byte(i + 20)
+	}
+	// params is unused directly here; NewCreateCallLinkCredentialRequestContext
+	// is a package-level function that doesn't need params for the request itself.
+	_ = params
+	ctx, err := NewCreateCallLinkCredentialRequestContext(roomID, randomness)
+	if err != nil {
+		t.Fatalf("NewCreateCallLinkCredentialRequestContext: %v", err)
+	}
+	req := ctx.GetRequest()
+	if req == nil {
+		t.Fatal("GetRequest returned nil")
+	}
+
+	serialized := SerializeCreateCallLinkCredentialRequest(req)
+	if len(serialized) == 0 {
+		t.Fatal("serialized request is empty")
+	}
+
+	deserialized, err := DeserializeCreateCallLinkCredentialRequest(serialized)
+	if err != nil {
+		t.Fatalf("DeserializeCreateCallLinkCredentialRequest: %v", err)
+	}
+	if deserialized == nil {
+		t.Fatal("deserialized request is nil")
+	}
+
+	// Re-serialize and compare bytes.
+	reserialized := SerializeCreateCallLinkCredentialRequest(deserialized)
+	if !bytes.Equal(serialized, reserialized) {
+		t.Error("re-serialized bytes differ from original serialized bytes")
+	}
+}
+
+// TestDeserializeCreateCallLinkCredentialRequest_TooShort verifies the exact
+// length check in DeserializeCreateCallLinkCredentialRequest rejects short input.
+// Rust oracle: bincode reject_trailing_bytes() treats length mismatch as failure.
+func TestDeserializeCreateCallLinkCredentialRequest_TooShort(t *testing.T) {
+	_, err := DeserializeCreateCallLinkCredentialRequest([]byte{0x01, 0x02})
+	if err == nil {
+		t.Fatal("expected error for too-short input")
+	}
+	if _, ok := err.(*ZkGroupDeserializationFailure); !ok {
+		t.Errorf("expected *ZkGroupDeserializationFailure, got %T", err)
+	}
+}
+
+// TestDeserializeCreateCallLinkCredentialRequest_TrailingBytes verifies that
+// any bytes beyond the expected 97 are rejected, matching Rust's bincode
+// reject_trailing_bytes() behavior
+// (rust/zkgroup/src/common/serialization.rs zkgroup_bincode_options).
+func TestDeserializeCreateCallLinkCredentialRequest_TrailingBytes(t *testing.T) {
+	// Build a valid 97-byte request then append an extra byte.
+	roomID := []byte("trailing-test-room")
+	var randomness RandomnessBytes
+	for i := range randomness {
+		randomness[i] = byte(i + 55)
+	}
+	ctx, err := NewCreateCallLinkCredentialRequestContext(roomID, randomness)
+	if err != nil {
+		t.Fatalf("NewCreateCallLinkCredentialRequestContext: %v", err)
+	}
+	req := ctx.GetRequest()
+	serialized := SerializeCreateCallLinkCredentialRequest(req)
+	if len(serialized) != 97 {
+		t.Fatalf("expected 97 bytes, got %d", len(serialized))
+	}
+
+	// A single trailing byte must be rejected.
+	withTrail := append(serialized, 0xFF)
+	_, err = DeserializeCreateCallLinkCredentialRequest(withTrail)
+	if err == nil {
+		t.Fatal("expected error for trailing bytes, got nil")
+	}
+	if _, ok := err.(*ZkGroupDeserializationFailure); !ok {
+		t.Errorf("expected *ZkGroupDeserializationFailure, got %T", err)
+	}
+}

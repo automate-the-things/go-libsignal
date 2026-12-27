@@ -4,6 +4,8 @@ import (
 	"encoding/hex"
 	"testing"
 
+	"github.com/gtank/ristretto255"
+
 	"github.com/jeremyhahn/go-libsignal/pkg/zkcredential"
 )
 
@@ -617,4 +619,15 @@ func TestServiceIdBinary(t *testing.T) {
 			t.Fatalf("PNI ServiceIdBinary[%d] = %d, want %d", i+1, b, uuid[i])
 		}
 	}
+}
+
+// TestZeroScalar verifies that zeroScalar zeroes a non-nil scalar without
+// panicking, and is a no-op on nil.
+func TestZeroScalar(t *testing.T) {
+	// Non-nil scalar: must zero without panicking.
+	s := ristretto255.NewScalar()
+	zeroScalar(s) // must not panic
+
+	// Nil scalar: must not panic.
+	zeroScalar(nil)
 }

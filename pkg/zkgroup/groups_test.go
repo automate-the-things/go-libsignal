@@ -353,3 +353,25 @@ func TestGroupSecretParams_DecryptProfileKey(t *testing.T) {
 		}
 	})
 }
+
+// TestGroupSecretParams_Zeroize verifies that Zeroize overwrites the key
+// material in a GroupSecretParams without panicking.
+func TestGroupSecretParams_Zeroize(t *testing.T) {
+	var randomness RandomnessBytes
+	for i := range randomness {
+		randomness[i] = byte(i + 1)
+	}
+	params, err := GenerateGroupSecretParams(randomness)
+	if err != nil {
+		t.Fatalf("GenerateGroupSecretParams: %v", err)
+	}
+
+	// Zeroize should not panic and should overwrite material.
+	params.Zeroize()
+	// After zeroize, the key bytes should be all zeros.
+	for i, b := range params.MasterKey.Bytes {
+		if b != 0 {
+			t.Errorf("MasterKey.Bytes[%d] = %d after Zeroize, want 0", i, b)
+		}
+	}
+}

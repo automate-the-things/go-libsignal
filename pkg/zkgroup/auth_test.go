@@ -523,3 +523,113 @@ func TestAnyAuthCredentialPresentation(t *testing.T) {
 		t.Error("GetRedemptionTime mismatch")
 	}
 }
+
+// TestDeserializeAnyAuthCredentialPresentation_EmptyInput verifies that an
+// empty input returns ErrDataTooShort.
+func TestDeserializeAnyAuthCredentialPresentation_EmptyInput(t *testing.T) {
+	_, err := DeserializeAnyAuthCredentialPresentation(nil)
+	if err == nil {
+		t.Fatal("expected error for nil input")
+	}
+	var errShort *ErrDataTooShort
+	if _, ok := err.(*ErrDataTooShort); !ok {
+		t.Errorf("expected *ErrDataTooShort, got %T", err)
+	}
+	_ = errShort
+}
+
+// TestDeserializeAnyAuthCredentialPresentation_UnknownVersion verifies that an
+// unknown version byte returns ErrUnknownPresentationVersion.
+func TestDeserializeAnyAuthCredentialPresentation_UnknownVersion(t *testing.T) {
+	data := make([]byte, 200)
+	data[0] = 0xFF // unknown version
+	_, err := DeserializeAnyAuthCredentialPresentation(data)
+	if err == nil {
+		t.Fatal("expected error for unknown version")
+	}
+	if _, ok := err.(*ErrUnknownPresentationVersion); !ok {
+		t.Errorf("expected *ErrUnknownPresentationVersion, got %T", err)
+	}
+}
+
+// TestSerializeDeserializeAuthCredentialRoundTrip performs a full round-trip:
+// issue → receive → create presentation → serialize → deserialize.
+// This exercises SerializeAuthCredentialWithPniZkcPresentation and
+// DeserializeAnyAuthCredentialPresentation via the V4 path.
+func TestSerializeDeserializeAuthCredentialRoundTrip(t *testing.T) {
+	// Server setup.
+	var randomness RandomnessBytes
+	for i := range randomness {
+		randomness[i] = byte(i + 1)
+	}
+	serverSecret, err := GenerateServerSecretParams(randomness)
+	if err != nil {
+		t.Fatalf("GenerateServerSecretParams: %v", err)
+	}
+	serverPublic := serverSecret.GetPublicParams()
+
+	var aciUUID, pniUUID UIDBytes
+	for i := range aciUUID {
+		aciUUID[i] = byte(i + 0x61)
+	}
+	for i := range pniUUID {
+		pniUUID[i] = byte(i + 0x81)
+	}
+	aci := NewACI(aciUUID)
+	pni := NewPNI(pniUUID)
+	redemptionTime := NewTimestamp(SecondsPerDay * 100)
+
+	var issueRandomness RandomnessBytes
+	for i := range issueRandomness {
+		issueRandomness[i] = byte(i + 10)
+	}
+	response, err := serverSecret.IssueAuthCredentialWithPniZkc(aci, pni, redemptionTime, issueRandomness)
+	if err != nil {
+		t.Fatalf("IssueAuthCredentialWithPniZkc: %v", err)
+	}
+
+	credential, err := serverPublic.ReceiveAuthCredentialWithPniZkc(aci, pni, redemptionTime, response)
+	if err != nil {
+		t.Fatalf("ReceiveAuthCredentialWithPniZkc: %v", err)
+	}
+
+	groupParams, err := GenerateGroupSecretParams(randomness)
+	if err != nil {
+		t.Fatalf("GenerateGroupSecretParams: %v", err)
+	}
+
+	var presRandomness RandomnessBytes
+	for i := range presRandomness {
+		presRandomness[i] = byte(i + 40)
+	}
+	presentation, err := serverPublic.CreateAuthCredentialWithPniZkcPresentation(
+		credential, groupParams, presRandomness,
+	)
+	if err != nil {
+		t.Fatalf("CreateAuthCredentialWithPniZkcPresentation: %v", err)
+	}
+
+	// Serialize to wire format.
+	serialized := SerializeAuthCredentialWithPniZkcPresentation(presentation)
+	if len(serialized) == 0 {
+		t.Fatal("serialized presentation is empty")
+	}
+	if serialized[0] != PresentationVersion4 {
+		t.Errorf("first byte = %d, want PresentationVersion4 (%d)", serialized[0], PresentationVersion4)
+	}
+
+	// Deserialize back.
+	any, err := DeserializeAnyAuthCredentialPresentation(serialized)
+	if err != nil {
+		t.Fatalf("DeserializeAnyAuthCredentialPresentation: %v", err)
+	}
+	if any == nil {
+		t.Fatal("deserialized presentation is nil")
+	}
+	if any.Version != PresentationVersion4 {
+		t.Errorf("deserialized version = %d, want %d", any.Version, PresentationVersion4)
+	}
+	if any.Presentation == nil {
+		t.Fatal("deserialized Presentation is nil")
+	}
+}
