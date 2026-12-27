@@ -22,8 +22,9 @@ type HKDF func(inputKeyMaterial, salt, info []byte, outputLength int) ([]byte, e
 // If salt is nil or empty, HMAC-SHA256 is computed with a zero-valued key
 // of HashLen bytes, matching the RFC 5869 §2.2 default.
 //
-// The returned PRK is 32 bytes. Pass it to Expand or ExpandFromPRK for
-// multi-expansion use cases — this avoids re-running the extract step.
+// The returned PRK is 32 bytes, which the caller zeroizes after use. Pass it
+// to Expand for multi-expansion use cases — this avoids re-running the
+// extract step.
 //
 // Mirrors Rust Hkdf::<Sha256>::extract(salt, ikm).
 // Rust source: rust/crypto/src/hpke/provider.rs:55
@@ -41,6 +42,8 @@ func Extract(ikm, salt []byte) []byte {
 //
 // prk must be at least 32 bytes (one HMAC-SHA256 output block).
 // outputLength must not exceed 255 * 32 = 8160 bytes (HKDF-SHA256 limit).
+// Returns ErrHKDFInvalidPRK for a short prk and ErrHKDFExpand for a longer
+// output. The caller zeroizes the result.
 //
 // Mirrors Rust Hkdf::<Sha256>::from_prk(prk).expand(info, out).
 // Rust source: rust/crypto/src/hpke/provider.rs:69-72
@@ -58,7 +61,8 @@ func Expand(prk, info []byte, outputLength int) ([]byte, error) {
 }
 
 // DeriveSecrets derives the requested number of bytes using HKDF with the given
-// input, salt, and info.
+// input, salt, and info. outputLength must not exceed 8160 bytes, or
+// ErrHKDFReadFull is returned. The caller zeroizes the result.
 func DeriveSecrets(inputKeyMaterial, salt, info []byte, outputLength int) ([]byte, error) {
 	kdf := hkdf.New(sha256.New, inputKeyMaterial, salt, info)
 
@@ -75,7 +79,9 @@ func DeriveSecrets(inputKeyMaterial, salt, info []byte, outputLength int) ([]byt
 // should be used in `DeriveSecrets` to output the Root and Chain keys.
 //
 // Uses curve25519.X25519 which validates inputs and rejects low-order points
-// that would produce an all-zero shared secret.
+// that would produce an all-zero shared secret, returning ErrLowOrderPoint.
+// The function's copies of both keys are zeroized; the caller zeroizes its
+// own arrays and the result.
 func CalculateSharedSecret(theirKey, ourKey [32]byte) ([32]byte, error) {
 	// Zeroize the local copies of key material when done.
 	defer crypto.ZeroizeArray32(&ourKey)
