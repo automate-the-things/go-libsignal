@@ -151,6 +151,11 @@ func (m *Manager) isSelfDevice(userID string, deviceID uint32) bool {
 //  3. If no active session, create initiating session from prekey bundle
 //  4. Check MAXSEND on active session; deactivate and create new if expired
 //  5. Return active session
+//
+// It returns a *SesameError: ErrorKindSelfDevice for the local device, a
+// MaxUsers or MaxDevicesPerUser limit error, ErrorKindNoActiveSession when
+// createSession fails, or a send-expired error when the session that replaces
+// an expired one cannot be created.
 func (m *Manager) PrepForEncrypting(userID string, deviceID uint32, identityKey *identity.Key) (*SessionWrapper, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -302,6 +307,8 @@ func (m *Manager) deleteStaleDevicesForSend(userRecord *UserRecord) {
 //  3. PrepForEncrypting for each device
 //  4. Encrypt plaintext with active session
 //  5. Restore snapshot on any error
+//
+// A device ID equal to the local device is skipped without error.
 func (m *Manager) Send(userID string, deviceIDs []uint32, plaintext []byte, encrypt EncryptFunc) (map[uint32][]byte, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -497,7 +504,8 @@ func (m *Manager) ReceiveNewSession(userID string, deviceID uint32, newSession *
 
 // UpdateDeviceList compares the server-provided device list against the
 // local records and marks devices not in the list as stale. This implements
-// step 6 of the sending algorithm (section 3.3).
+// step 6 of the sending algorithm (section 3.3). It does nothing when no
+// record exists for userID.
 func (m *Manager) UpdateDeviceList(userID string, currentDevices []uint32) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -575,7 +583,7 @@ func (m *Manager) CleanupExpired() error {
 //
 // Steps:
 //  1. Look up UserRecord for recipient
-//  2. For each non-stale DeviceRecord with active session, encrypt
+//  2. For each non-stale DeviceRecord, PrepForEncrypting and encrypt
 //  3. Send to server via sendToServer callback
 //  4. Server returns current device list (old + new devices)
 //  5. Mark old devices stale
@@ -585,6 +593,11 @@ func (m *Manager) CleanupExpired() error {
 //
 // Per spec: "If any error occurs in encrypting to a particular user...
 // then the sending device shall discard any changes to the relevant UserRecord."
+//
+// The local device is skipped. When the server reports that the user does not
+// exist, the record is marked stale and a user-not-found error is returned.
+// When new devices are still reported after MaxSendRetries attempts, a
+// max-retries error is returned.
 func (m *Manager) SendWithServerLoop(
 	userID string,
 	plaintext []byte,

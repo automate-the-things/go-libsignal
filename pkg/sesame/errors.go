@@ -51,8 +51,8 @@ const (
 	// and can no longer be used for encryption.
 	ErrorKindSendExpired
 	// ErrorKindRestoreFailed indicates that a rollback of the user record
-	// failed after an operation error. The Cause holds the original error
-	// and RestoreErr holds the restore-specific error.
+	// failed after an operation error. Such failures are returned as a
+	// *RestoreError, which errors.Is matches against ErrRestoreFailed.
 	ErrorKindRestoreFailed
 )
 
