@@ -1,6 +1,6 @@
 # Sealed sender: API
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 This is the Go API of `pkg/sealed`. The behavior is in [engineering.md](engineering.md).
@@ -97,15 +97,49 @@ func (sc *SenderCertificate) ValidateWithTrustRoots(roots []ecc.ECPublicKeyable,
 func (sc *SenderCertificate) Signer() (*ServerCertificate, error)
 ```
 
-`Validate` returns false and no error for a certificate that is not valid. Check both results.
+`Validate` returns false and no error for a certificate that is not valid. If a sender certificate names a server certificate that is not known, `Validate`, `ValidateWithTrustRoots` and `Signer` return an error. Check both results.
+
+The accessors:
+
+```go
+func (sc *ServerCertificate) KeyID() uint32
+func (sc *ServerCertificate) Key() ecc.ECPublicKeyable
+func (sc *ServerCertificate) Serialize() []byte
+func (sc *ServerCertificate) Certificate() []byte
+func (sc *ServerCertificate) Signature() []byte
+
+func (sc *SenderCertificate) SenderUUID() string
+func (sc *SenderCertificate) SenderE164() *string
+func (sc *SenderCertificate) Key() ecc.ECPublicKeyable
+func (sc *SenderCertificate) SenderDevice() uint32
+func (sc *SenderCertificate) Expiration() uint64
+func (sc *SenderCertificate) Serialize() []byte
+func (sc *SenderCertificate) Certificate() []byte
+func (sc *SenderCertificate) Signature() []byte
+```
+
+`Serialize` returns the whole certificate. `Certificate` returns only the signed bytes. `Expiration` is in milliseconds since the Unix epoch. The byte slices are not copies. Do not change them, or the input of a `Deserialize` function.
 
 ## Content
 
 ```go
 func NewUnidentifiedSenderMessageContent(msgType uint32, sender *SenderCertificate, contents []byte, contentHint ContentHint, groupID []byte) (*UnidentifiedSenderMessageContent, error)
 func DeserializeUnidentifiedSenderMessageContent(data []byte) (*UnidentifiedSenderMessageContent, error)
+func (u *UnidentifiedSenderMessageContent) Type() uint32
+func (u *UnidentifiedSenderMessageContent) Sender() *SenderCertificate
+func (u *UnidentifiedSenderMessageContent) Contents() []byte
+func (u *UnidentifiedSenderMessageContent) ContentHint() ContentHint
+func (u *UnidentifiedSenderMessageContent) GroupID() []byte
+func (u *UnidentifiedSenderMessageContent) Serialize() []byte
+
+type ContentHint uint32
+
 func ContentHintFromRaw(raw uint32) ContentHint
+func (c ContentHint) IsKnown() bool
+func (c ContentHint) Raw() uint32
 ```
+
+The byte slices are not copies. The message types and the content hints are in [engineering.md](engineering.md#usmc). `NewUnidentifiedSenderMessageContent` does not check the message type.
 
 ## Server fan-out
 
@@ -122,7 +156,29 @@ func MessageForRecipient(fullMessageData, serializedRecipientView []byte) ([]byt
 func V2BuildReceivedMessage(_ byte, encryptedMKey, authTag, ephPub, encryptedPayload []byte) []byte
 ```
 
-A server needs only these functions. They use no private key.
+A server needs only these functions. They use no private key. The parsed message keeps a reference to `data`, and `FullMessage` returns it. Do not change it.
+
+```go
+type SealedSenderV2SentMessage struct {
+    Recipients       map[string]*SealedSenderV2SentMessageRecipient
+    EphemeralPublic  []byte
+    EncryptedPayload []byte
+    RecipientOrder   []string
+}
+
+type SealedSenderV2SentMessageRecipient struct {
+    DeviceIDs         []uint32
+    RegistrationIDs   []uint16
+    EncryptedMKey     []byte
+    AuthTag           []byte
+    KeyMaterialOffset int
+    KeyMaterialLength int
+}
+```
+
+The keys of `Recipients` are Service ID strings. `RecipientOrder` lists them in the order of the message. `KeyMaterialOffset` is an offset in `FullMessage()`. For an excluded recipient, all fields are empty or 0.
+
+`V2ReceivedMessage` is the struct of the received format. No exported function takes or returns it.
 
 ## Result
 
@@ -134,3 +190,9 @@ type SealedSenderDecryptionResult struct {
     Message    []byte
 }
 ```
+
+`Message` is the plaintext of the inner message.
+
+## Constants and errors
+
+The version bytes are `SealedSenderV1Version` (`0x11`), `SealedSenderV2VersionUUID` (`0x22`) and `SealedSenderV2VersionServiceId` (`0x23`). The error types and sentinels are in [engineering.md](engineering.md#errors).
