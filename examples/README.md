@@ -1,6 +1,6 @@
 # go-libsignal Examples
 
-> **Status: REFERENCE** · Last verified: 2026-12-23
+> **Status: REFERENCE** · Last verified: 2026-12-27
 > The programs under `examples/`: how to run each one and what it prints.
 
 Runnable end-to-end examples demonstrating the Signal Protocol in Go.
@@ -21,6 +21,9 @@ keeps its keys in persistent, encrypted storage.
 
 The commands set `GOWORK=off` so that Go does not use a `go.work` file from a
 parent directory. This repository has no `go.work` file.
+
+The library's default logger writes `[DEBUG]` lines to standard output, so each
+program prints some log lines before the output shown below.
 
 ## Examples
 
@@ -53,7 +56,7 @@ GOWORK=off go run ./examples/sealed-sender/
 
 Expected output:
 ```
-Bob received from alice-00000000-0000-0000-0000-000000000001: Hello, Bob! This is sealed.
+Bob received from 00000000-0000-4000-8000-00000000000a: Hello, Bob! This is sealed.
 ```
 
 ### group-messaging

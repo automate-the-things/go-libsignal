@@ -1,6 +1,6 @@
 # Secure value recovery: API
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 This is the Go API of `pkg/svr` and of its client in `pkg/net/svrb.go`. The behavior is in [engineering.md](engineering.md).
@@ -87,7 +87,7 @@ type SvrBTransport interface {
 const BackupConnectionDelay = 50 * time.Millisecond
 ```
 
-Set `Err` to an `*SvrError` to keep its kind and its retry time. The client reports any other error as `SvrBErrorConnect`. The [network client](../network-client/api.md) describes `SvrError`. The [attestation API](../attestation/api.md) makes the encrypted connection.
+Set `Err` to an `*SvrError` to keep its kind and its retry time. The client reports any other error as `SvrBErrorConnect`. When `Connect` itself returns an error, the client returns `SvrBErrorAllConnectionAttemptsFailed`. The [network client](../network-client/api.md) describes `SvrError`. The [attestation API](../attestation/api.md) makes the encrypted connection.
 
 ## Client errors
 
@@ -142,7 +142,7 @@ type OPRFBackup4 struct {
 }
 ```
 
-Pass two or more server IDs, each for a server run by an independent operator. `NewOPRFBackup4` also accepts one ID, and that server then receives the whole OPRF key and the whole encryption secret. Do not send all the shares to one operator.
+Pass two or more server IDs, each for a server run by an independent operator. `NewOPRFBackup4` also accepts one ID, and that server then receives the whole OPRF key and the whole encryption secret. Do not send all the shares to one operator. It returns `ErrBadData` for no server IDs or a `maxTries` of zero, and `ErrEmptyPIN` for an empty password. `FinalizeBackup4` returns the smallest remaining tries of all the responses.
 
 `Requests` holds the secret shares of every server in ordinary memory. Call `crypto.Zeroize` on each request when you no longer need it, also after an error.
 
@@ -196,6 +196,8 @@ func (Remove4) Requests() ([]byte, error)
 func (r Remove4) RequestsN(n int) ([][]byte, error)
 ```
 
+`RequestsN` returns `n` copies of the same request. `Query4.Finalize` returns the smallest remaining tries of all the responses.
+
 ## Rotate the shares
 
 Each request type has one field, `Requests`, of type `[][]byte`. `n` is the number of servers and must be more than zero.
@@ -223,7 +225,7 @@ func EncryptSecret(key [32]byte, secret Secret) ([]byte, error)
 func DecryptSecret(key [32]byte, encrypted []byte) (Secret, error)
 ```
 
-`cryptosecret` is also `pkg/util/crypto/secret`. Use each key of `EncryptSecret` for one secret only, because the nonce is always zero.
+`cryptosecret` is also `pkg/util/crypto/secret`. `MasterKey` returns `ErrEmptyPIN` for an empty PIN. The caller erases the arrays that `MasterKey` and `DeriveStorageKey` return and the `Secret` that `DecryptSecret` returns, and destroys the result of `MasterKeyGuarded`. Use each key of `EncryptSecret` for one secret only, because the nonce is always zero.
 
 ## Hold a single secret
 
@@ -252,6 +254,8 @@ type EvaluationResult struct {
 
 func (er *EvaluationResult) Serialize() []byte
 ```
+
+`NewBackup4` rejects a `maxTries` of zero. It copies the secret into guarded memory, and `Destroy` erases that copy; the caller erases its own copy. `Serialize` writes the remaining tries as a big-endian `uint32`, then the 32-byte value.
 
 ## Protocol errors
 
