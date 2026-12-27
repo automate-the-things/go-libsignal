@@ -148,34 +148,20 @@ func TestSha256Sum(t *testing.T) {
 	})
 }
 
-func TestWrapLogError(t *testing.T) {
+func TestWrapVerificationError(t *testing.T) {
 	t.Run("nil error", func(t *testing.T) {
-		if wrapLogError(nil) != nil {
+		if wrapVerificationError(nil) != nil {
 			t.Error("wrapping nil should return nil")
 		}
 	})
 
-	t.Run("non-nil error", func(t *testing.T) {
-		err := wrapLogError(logMalformedProof())
-		if err == nil {
-			t.Fatal("wrapping non-nil should return non-nil")
-		}
-	})
-}
-
-func TestWrapPrefixError(t *testing.T) {
-	t.Run("nil error", func(t *testing.T) {
-		if wrapPrefixError(nil) != nil {
-			t.Error("wrapping nil should return nil")
-		}
-	})
-
-	t.Run("non-nil error", func(t *testing.T) {
-		err := wrapPrefixError(ErrMalformedPrefixProof)
-		if err == nil {
-			t.Fatal("wrapping non-nil should return non-nil")
-		}
-	})
+	for _, in := range []error{logMalformedProof(), ErrMalformedPrefixProof} {
+		t.Run(in.Error(), func(t *testing.T) {
+			if err := wrapVerificationError(in); err == nil {
+				t.Fatal("wrapping non-nil should return non-nil")
+			}
+		})
+	}
 }
 
 func TestIntoSortedPairsHash(t *testing.T) {

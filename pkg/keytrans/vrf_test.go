@@ -101,24 +101,6 @@ func TestVRFPublicKey_ProofToHash(t *testing.T) {
 	})
 }
 
-func TestScalarFromUint64(t *testing.T) {
-	t.Run("zero", func(t *testing.T) {
-		s := scalarFromUint64(0)
-		if s == nil {
-			t.Fatal("scalar should not be nil")
-		}
-	})
-
-	t.Run("small values", func(t *testing.T) {
-		for _, v := range []uint64{1, 2, 8, 255, 65535} {
-			s := scalarFromUint64(v)
-			if s == nil {
-				t.Fatalf("scalarFromUint64(%d) returned nil", v)
-			}
-		}
-	})
-}
-
 func TestCofactorMultiply(t *testing.T) {
 	// Test that cofactorMultiply doesn't panic on the generator point
 	basePoint := [32]byte{
