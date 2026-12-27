@@ -39,7 +39,7 @@ When the SPQR post-quantum ratchet (`pkg/spqr`) is active, its output is mixed i
 
 To encrypt, the cipher loads the session, derives a message key, encrypts, advances the sender chain, checks the identity and stores the session.
 
-To decrypt, the cipher loads the session and works on a clone of its state. It moves the ratchets forward, verifies the MAC and decrypts. If this succeeds, the clone replaces the state, the identity is checked and the session is stored. If it fails, the clone is discarded.
+To decrypt, the cipher loads the session and works on a clone of its state. It moves the ratchets forward, verifies the MAC and decrypts. If this succeeds, the clone replaces the state in the loaded record, the identity is checked and the session is stored. If it fails, the clone is discarded. If the identity check fails, the session is not stored, but the loaded record has already changed. The store must therefore hand out a detached record; see [the store's record](engineering.md#the-stores-record).
 
 ## Trust boundaries
 
