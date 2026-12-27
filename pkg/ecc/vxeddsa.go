@@ -7,7 +7,7 @@ package ecc
 //
 // Hash function diversifiers per spec (Section 2.5):
 //   hash_i(X) = hash(2^b - 1 - i || X), where b = 256 for Curve25519
-//   hash_1: 0xFE prefix (XEdDSA nonce, used in SignCurve25519.go)
+//   hash_1: 0xFE prefix (XEdDSA nonce, used in sign_curve25519.go)
 //   hash_2: 0xFD prefix (hash_to_point)
 //   hash_3: 0xFC prefix (VXEdDSA nonce r)
 //   hash_4: 0xFB prefix (VXEdDSA challenge h)
@@ -22,7 +22,7 @@ import (
 	crypto "github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
 )
 
-// Note: zeroScalar is defined in SignCurve25519.go and is accessible within
+// Note: zeroScalar is defined in sign_curve25519.go and is accessible within
 // this package.
 
 // VXEdDSASignatureSize is the size of a VXEdDSA signature in bytes (V || h || s).
@@ -403,7 +403,7 @@ func vxeddsaVerify(publicKey [32]byte, message []byte, signature *[96]byte) (boo
 	// FieldElement::from_bytes, which silently masks that bit when decoding, so any
 	// key with bit 255 set is reduced to its canonical form rather than rejected.
 	//
-	// This differs deliberately from XEdDSA verify (verify() in SignCurve25519.go),
+	// This differs deliberately from XEdDSA verify (verify() in sign_curve25519.go),
 	// which skips the pre-mask and rejects non-canonical keys outright. That
 	// stricter check is documented there as an intentional hardening.
 	//
