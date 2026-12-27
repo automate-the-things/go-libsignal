@@ -1,6 +1,6 @@
 # Session setup: API
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 This is the Go API of `session.Builder` in `pkg/session` and of PQXDH in `pkg/ratchet`. The behavior is in [engineering.md](engineering.md).
@@ -75,4 +75,25 @@ func NewReceiverParameters(ourIdentityKey *identity.KeyPair, ourSignedPreKey *ec
 
 The constructors do not take the Kyber input. Set it with `SetTheirKyberPreKey` on the sender, and with `SetOurKyberPreKeyPair` and `SetTheirKyberCiphertext` on the receiver. `NewEmptySenderParameters` and `NewEmptyReceiverParameters` return empty values to fill with setters.
 
-Here `session.KeyPair` is the type in `pkg/keys/session`.
+Every parameter has a getter and a setter. The setter has the prefix `Set`.
+
+Here `session.KeyPair` is the type in `pkg/keys/session`. The caller owns the returned key pair and must erase it:
+
+- `KeyPair.Zeroize()` destroys only `InitialPQRKey`.
+- `RootKey` and `ChainKey` hold a `*root.Key` and a `*chain.Key`. Each has its own `Zeroize()`.
+
+The functions do not erase the private keys in the parameters. The caller erases the base key with `ZeroizePrivateKey()` and destroys the Kyber key pair with `Destroy()`.
+
+The errors `ErrMissingKyberPreKey`, `ErrMissingKyberCiphertext`, `ErrNonCanonicalBaseKey` and `ErrNilBaseKey` are sentinels for `errors.Is`. Each has a type with the same name and the suffix `Error`, for `errors.As`.
+
+## Legacy key agreement
+
+These functions need the build tag `legacy_x3dh`. The builder does not call them. See [legacy X3DH](engineering.md#legacy-x3dh).
+
+```go
+func CalculateSymmetricSession(parameters *SymmetricParameters) (*session.KeyPair, error)
+func CalculateLegacySenderSession(parameters *SenderParameters) (*session.KeyPair, error)
+func CalculateLegacyReceiverSession(parameters *ReceiverParameters) (*session.KeyPair, error)
+```
+
+They use no Kyber input, and the returned key pair has no `InitialPQRKey`. `SymmetricParameters` is a struct with exported fields, and is part of every build.

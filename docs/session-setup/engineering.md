@@ -1,6 +1,6 @@
 # Session setup: engineering
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The overview is in [architecture.md](architecture.md). The Go API is in [api.md](api.md).
@@ -32,7 +32,7 @@ The session version is `protocol.CurrentVersion` (4).
 3. Reject an X3DH (version 3) message with `ErrX3DHNoLongerSupported`.
 4. Require the Kyber pre-key ID and ciphertext in a message of version 4 or later. The errors are `ErrMissingPQPreKeyID` and `ErrMissingPQCiphertext`.
 5. Load the signed pre-key and, if the message names one, the one-time pre-key. A nil record gives `ErrNoSignedPreKey` or `ErrNilOneTimePreKey`. An error from the store is returned unchanged.
-6. Load the Kyber pre-key pair into locked memory.
+6. Load the Kyber pre-key pair into locked memory. A nil record gives a `*store.ErrStoreNotFound`. A builder without a Kyber store skips this step, and step 7 fails.
 7. Call `ratchet.CalculateReceiverSession` for the DH agreements and the Kyber decapsulation.
 8. Set up the session state with the derived keys. The session keeps its own guarded copy of the signed pre-key as its first ratchet key. The session version is the version of the message.
 9. Initialize the SPQR state from the `InitialPQRKey` with `DirectionB2A`.
@@ -55,6 +55,8 @@ On both sides, the SPQR forward jump limit is 25000 for a normal session and `ma
 2. `SaveIdentity`: save the remote identity key.
 3. `MarkKyberPreKeyUsed`: mark the Kyber pre-key as used, if there is one and the builder has a Kyber store.
 4. `RemovePreKey`: remove the one-time pre-key, if there is one.
+
+`Complete()` returns the first error and skips the later steps. It does not undo the earlier ones.
 
 `Cipher.DecryptPreKeyMessage` calls `Complete()` itself. The caller must not call it again.
 
@@ -106,7 +108,7 @@ The X3DH functions in `pkg/ratchet/ratchet_legacy_x3dh.go` exist only with the b
 
 ## Errors
 
-Errors that `pkg/session` creates are of type `session.Error`. Match them with `errors.Is` and these sentinels. Errors from the stores and from other packages, such as `ratchet`, `kem` and `spqr`, are returned unchanged. The errors of encryption and decryption are in [session cipher: engineering](../session-cipher/engineering.md#errors).
+Errors that `pkg/session` creates are of type `*session.Error`. Match them with `errors.Is` and these sentinels. The exception is a nil Kyber pre-key record, which gives a `*store.ErrStoreNotFound`. Match that with `errors.As`. Errors from the stores and from other packages, such as `ratchet`, `kem` and `spqr`, are returned unchanged. The errors of encryption and decryption are in [session cipher: engineering](../session-cipher/engineering.md#errors).
 
 | Sentinel | Condition |
 |---|---|
