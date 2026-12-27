@@ -1,7 +1,7 @@
 package media
 
-// webp_structural_test.go — conformance tests for Finding #6 (WebP structural
-// validation) and Finding #7 (odd-chunk padding and trailing-byte rejection).
+// webp_structural_test.go — conformance tests for WebP structural validation
+// and for odd-chunk padding and trailing-byte rejection.
 //
 // WebP spec: https://developers.google.com/speed/webp/docs/riff_container
 // Rust oracle: libsignal webpsan crate (behavioral reference)
@@ -76,14 +76,14 @@ func buildVP8XPayload(flags byte, width, height uint32) []byte {
 }
 
 // ---------------------------------------------------------------------------
-// Finding #6: VP8X structural validation tests
+// VP8X structural validation tests
 // ---------------------------------------------------------------------------
 
-// TestFinding6_VP8X_Valid verifies that a well-formed VP8X extended file is
+// TestVP8X_Valid verifies that a well-formed VP8X extended file is
 // accepted.  The VP8X chunk must be exactly 10 bytes with sane dimensions.
 //
 // WebP spec §Extended file format.
-func TestFinding6_VP8X_Valid(t *testing.T) {
+func TestVP8X_Valid(t *testing.T) {
 	// VP8X (10 bytes) + VP8L (minimal lossless bitstream)
 	vp8xPayload := buildVP8XPayload(0x00, 0, 0) // flags=0, 1×1 canvas (0 = width-1=0)
 	vp8lData := []byte{0x2f, 0x00, 0x00, 0x00, 0x00, 0x88, 0x88, 8}
@@ -96,11 +96,11 @@ func TestFinding6_VP8X_Valid(t *testing.T) {
 	}
 }
 
-// TestFinding6_VP8X_SizeNot10 verifies that a VP8X chunk whose size is not
+// TestVP8X_SizeNot10 verifies that a VP8X chunk whose size is not
 // exactly 10 bytes is rejected.
 //
 // WebP spec §Extended file format: "The VP8X chunk MUST be 10 bytes long."
-func TestFinding6_VP8X_SizeNot10(t *testing.T) {
+func TestVP8X_SizeNot10(t *testing.T) {
 	tests := []struct {
 		name string
 		size int
@@ -122,11 +122,11 @@ func TestFinding6_VP8X_SizeNot10(t *testing.T) {
 	}
 }
 
-// TestFinding6_VP8X_ReservedBytesNonZero verifies that a VP8X chunk with
+// TestVP8X_ReservedBytesNonZero verifies that a VP8X chunk with
 // non-zero reserved bytes (bytes 1-3) is rejected.
 //
 // WebP spec §Extended file format: "Reserved (Rsv): 24 bits. MUST be 0."
-func TestFinding6_VP8X_ReservedBytesNonZero(t *testing.T) {
+func TestVP8X_ReservedBytesNonZero(t *testing.T) {
 	tests := []struct {
 		name string
 		b1   byte
@@ -154,11 +154,11 @@ func TestFinding6_VP8X_ReservedBytesNonZero(t *testing.T) {
 	}
 }
 
-// TestFinding6_VP8X_CanvasDimensionTooLarge verifies that VP8X chunks whose
+// TestVP8X_CanvasDimensionTooLarge verifies that VP8X chunks whose
 // canvas width or height (minus 1) exceeds 16383 are rejected.
 //
 // WebP spec §Extended file format: canvas dimensions limited to 16384×16384.
-func TestFinding6_VP8X_CanvasDimensionTooLarge(t *testing.T) {
+func TestVP8X_CanvasDimensionTooLarge(t *testing.T) {
 	tests := []struct {
 		name   string
 		width  uint32
@@ -183,13 +183,13 @@ func TestFinding6_VP8X_CanvasDimensionTooLarge(t *testing.T) {
 	}
 }
 
-// TestFinding6_VP8X_MaxValidDimensions verifies that VP8X with canvas
+// TestVP8X_MaxValidDimensions verifies that VP8X with canvas
 // dimensions exactly at the maximum (16383 stored = 16384 actual) is accepted
 // when followed by a VP8 bitstream chunk (required by webpsan for still images).
 //
 // webpsan/src/parse/vp8x.rs: stored canvas dim = actual-1; max stored = 16383.
 // webpsan/src/lib.rs:207-246 (sanitize_still requires VP8/VP8L).
-func TestFinding6_VP8X_MaxValidDimensions(t *testing.T) {
+func TestVP8X_MaxValidDimensions(t *testing.T) {
 	p := buildVP8XPayload(0x00, 16383, 16383)
 	// VP8 lossy body (4 bytes) required by sanitize_still.
 	vp8Data := []byte{0x9D, 0x01, 0x2A, 0x01}
@@ -201,12 +201,12 @@ func TestFinding6_VP8X_MaxValidDimensions(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Finding #6: chunk ordering and required-chunk presence tests
+// Chunk ordering and required-chunk presence tests
 // ---------------------------------------------------------------------------
 
-// TestFinding6_ChunkOrder_VP8XNotFirst verifies that VP8X must be the first
+// TestWebPChunkOrder_VP8XNotFirst verifies that VP8X must be the first
 // chunk; placing it after other chunks is rejected.
-func TestFinding6_ChunkOrder_VP8XNotFirst(t *testing.T) {
+func TestWebPChunkOrder_VP8XNotFirst(t *testing.T) {
 	vp8lData := []byte{0x2f, 0x00, 0x00, 0x00}
 	vp8xPayload := buildVP8XPayload(0x00, 0, 0)
 
@@ -218,9 +218,9 @@ func TestFinding6_ChunkOrder_VP8XNotFirst(t *testing.T) {
 	}
 }
 
-// TestFinding6_ChunkOrder_MultipleVP8X verifies that more than one VP8X chunk
+// TestWebPChunkOrder_MultipleVP8X verifies that more than one VP8X chunk
 // is rejected.
-func TestFinding6_ChunkOrder_MultipleVP8X(t *testing.T) {
+func TestWebPChunkOrder_MultipleVP8X(t *testing.T) {
 	vp8xPayload := buildVP8XPayload(0x00, 0, 0)
 	chunks := append(buildWebPChunk("VP8X", vp8xPayload), buildWebPChunk("VP8X", vp8xPayload)...)
 	data := buildWebPWithChunks(chunks)
@@ -229,9 +229,9 @@ func TestFinding6_ChunkOrder_MultipleVP8X(t *testing.T) {
 	}
 }
 
-// TestFinding6_ChunkOrder_MultipleVP8Lossy verifies that a simple file with
+// TestWebPChunkOrder_MultipleVP8Lossy verifies that a simple file with
 // more than one VP8 bitstream chunk is rejected.
-func TestFinding6_ChunkOrder_MultipleVP8Lossy(t *testing.T) {
+func TestWebPChunkOrder_MultipleVP8Lossy(t *testing.T) {
 	vp8Data := []byte{0x9D, 0x01, 0x2A, 0x01}
 	chunks := append(buildWebPChunk("VP8 ", vp8Data), buildWebPChunk("VP8 ", vp8Data)...)
 	data := buildWebPWithChunks(chunks)
@@ -240,9 +240,9 @@ func TestFinding6_ChunkOrder_MultipleVP8Lossy(t *testing.T) {
 	}
 }
 
-// TestFinding6_ChunkOrder_VP8FollowedByVP8X verifies that a VP8 chunk followed
+// TestWebPChunkOrder_VP8FollowedByVP8X verifies that a VP8 chunk followed
 // by VP8X is rejected (VP8X must be first for extended files).
-func TestFinding6_ChunkOrder_VP8FollowedByVP8X(t *testing.T) {
+func TestWebPChunkOrder_VP8FollowedByVP8X(t *testing.T) {
 	vp8Data := []byte{0x9D, 0x01, 0x2A, 0x01}
 	vp8xPayload := buildVP8XPayload(0x00, 0, 0)
 	chunks := append(buildWebPChunk("VP8 ", vp8Data), buildWebPChunk("VP8X", vp8xPayload)...)
@@ -252,18 +252,18 @@ func TestFinding6_ChunkOrder_VP8FollowedByVP8X(t *testing.T) {
 	}
 }
 
-// TestFinding6_ChunkOrder_EmptyFile verifies that a WEBP file with no chunks
+// TestWebPChunkOrder_EmptyFile verifies that a WEBP file with no chunks
 // is rejected.
-func TestFinding6_ChunkOrder_EmptyFile(t *testing.T) {
+func TestWebPChunkOrder_EmptyFile(t *testing.T) {
 	data := buildWebPWithChunks(nil)
 	if err := SanitizeWebP(data); err == nil {
 		t.Error("expected error for WebP with no chunks")
 	}
 }
 
-// TestFinding6_ChunkOrder_NonBitstreamFirst verifies that a file starting with
+// TestWebPChunkOrder_NonBitstreamFirst verifies that a file starting with
 // a chunk that is not VP8, VP8L, or VP8X is rejected.
-func TestFinding6_ChunkOrder_NonBitstreamFirst(t *testing.T) {
+func TestWebPChunkOrder_NonBitstreamFirst(t *testing.T) {
 	exifData := []byte{0x49, 0x49, 0x2A, 0x00}
 	chunks := buildWebPChunk("EXIF", exifData)
 	data := buildWebPWithChunks(chunks)
@@ -273,10 +273,10 @@ func TestFinding6_ChunkOrder_NonBitstreamFirst(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Finding #7: odd-chunk padding and trailing-byte tests
+// Odd-chunk padding and trailing-byte tests
 // ---------------------------------------------------------------------------
 
-// TestFinding7_OddChunkPadByte_Valid verifies that an odd-size chunk followed
+// TestWebPOddChunkPadByte_Valid verifies that an odd-size chunk followed
 // by the mandatory 0x00 pad byte is accepted.
 //
 // WebP spec §RIFF file format: "If the chunk size is odd, a single padding byte
@@ -285,7 +285,7 @@ func TestFinding6_ChunkOrder_NonBitstreamFirst(t *testing.T) {
 //
 // Uses a VP8 (lossy) chunk with 3 bytes (odd) to exercise the pad-byte path.
 // VP8 chunks have no minimum payload size requirement in webpsan (only VP8L does).
-func TestFinding7_OddChunkPadByte_Valid(t *testing.T) {
+func TestWebPOddChunkPadByte_Valid(t *testing.T) {
 	// 3-byte VP8 data (odd) + explicit 0x00 pad.
 	vp8Data := []byte{0x9D, 0x01, 0x2A} // 3 bytes (odd)
 	// Manually build a padded chunk with 0x00 pad.
@@ -302,12 +302,12 @@ func TestFinding7_OddChunkPadByte_Valid(t *testing.T) {
 	}
 }
 
-// TestFinding7_OddChunkPadByte_NonZero verifies that a non-zero pad byte is
+// TestWebPOddChunkPadByte_NonZero verifies that a non-zero pad byte is
 // rejected.
 //
 // WebP spec §RIFF file format: the pad byte "MUST be 0".
 // webpsan/src/reader.rs:232 — ensure_matches_attach!(pad, 0, ParseError::InvalidInput, ...)
-func TestFinding7_OddChunkPadByte_NonZero(t *testing.T) {
+func TestWebPOddChunkPadByte_NonZero(t *testing.T) {
 	vp8Data := []byte{0x9D, 0x01, 0x2A} // 3 bytes (odd)
 	size := uint32(len(vp8Data))
 	sizeBytes := make([]byte, 4)
@@ -322,10 +322,10 @@ func TestFinding7_OddChunkPadByte_NonZero(t *testing.T) {
 	}
 }
 
-// TestFinding7_OddChunkPadByte_Missing verifies that an odd-size chunk without
+// TestWebPOddChunkPadByte_Missing verifies that an odd-size chunk without
 // a pad byte is rejected (the padded extent would exceed the RIFF payload).
 // webpsan/src/reader.rs:232 — pad byte validation occurs in read_padding.
-func TestFinding7_OddChunkPadByte_Missing(t *testing.T) {
+func TestWebPOddChunkPadByte_Missing(t *testing.T) {
 	// Build the file such that the RIFF payload ends exactly at the chunk data
 	// with no room for the mandatory pad byte.
 	vp8Data := []byte{0x9D, 0x01, 0x2A} // 3 bytes (odd)
@@ -350,25 +350,25 @@ func TestFinding7_OddChunkPadByte_Missing(t *testing.T) {
 	}
 }
 
-// TestFinding7_TrailingBytesRejected verifies that bytes appearing after the
+// TestWebPTrailingBytesRejected verifies that bytes appearing after the
 // declared RIFF payload are rejected (fail-closed against concatenated files).
 //
 // Java oracle: WebpSanitizerTest.java — the java sanitizer is fail-closed;
-// this test mirrors that posture.  Finding #7.
-func TestFinding7_TrailingBytesRejected(t *testing.T) {
+// this test mirrors that posture.
+func TestWebPTrailingBytesRejected(t *testing.T) {
 	data := javaWebp() // valid minimal VP8L WebP
 	// Append extra bytes beyond the declared RIFF boundary.
 	withTrailing := append(data, 0x00, 0x01, 0x02)
 	if err := SanitizeWebP(withTrailing); err == nil {
-		t.Error("expected error for WebP with trailing bytes after RIFF payload (Finding #7)")
+		t.Error("expected error for WebP with trailing bytes after RIFF payload")
 	}
 }
 
-// TestFinding7_OddChunkPadByte_PaddedExtentBeyondPayload verifies that an odd-
+// TestWebPOddChunkPadByte_PaddedExtentBeyondPayload verifies that an odd-
 // size chunk whose padded extent (dataEnd+1) would exceed the RIFF payload is
 // rejected even when the pad byte exists in the buffer but outside the payload.
 // webpsan/src/lib.rs:170–174 — trailing-bytes check rejects this case.
-func TestFinding7_OddChunkPadByte_PaddedExtentBeyondPayload(t *testing.T) {
+func TestWebPOddChunkPadByte_PaddedExtentBeyondPayload(t *testing.T) {
 	// Build a VP8 chunk of 3 bytes (odd). Declare a RIFF payload size that ends
 	// exactly at the chunk data end (no room for the pad byte within payload), but
 	// provide extra bytes in the actual buffer so the validator can read them.
@@ -403,7 +403,7 @@ func TestFinding7_OddChunkPadByte_PaddedExtentBeyondPayload(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Regression guard: Java conformance tests must still pass
+// Java conformance tests
 // ---------------------------------------------------------------------------
 
 // TestJavaConformance_WebP_Empty — Java: WebpSanitizerTest.testEmptyWebp
@@ -428,13 +428,13 @@ func TestJavaConformance_WebP_Minimal(t *testing.T) {
 	}
 }
 
-// TestFinding6_VP8X_WithMetadataChunks verifies that an extended VP8X file
+// TestVP8X_WithMetadataChunks verifies that an extended VP8X file
 // with a VP8 bitstream, EXIF, and XMP chunks is accepted (valid extended layout).
 //
 // Flags: HAS_EXIF(0x08)|HAS_XMP(0x04) = 0x0C.
 // webpsan requires: VP8X → image data (VP8/VP8L) → EXIF → XMP.
 // webpsan/src/lib.rs:179–204 (sanitize_extended ordering)
-func TestFinding6_VP8X_WithMetadataChunks(t *testing.T) {
+func TestVP8X_WithMetadataChunks(t *testing.T) {
 	vp8xPayload := buildVP8XPayload(0x0C, 0, 0) // HAS_EXIF(0x08)|HAS_XMP(0x04)
 	vp8Data := []byte{0x9D, 0x01, 0x2A, 0x01}   // VP8 lossy (4 bytes)
 	exifData := []byte{0x49, 0x49, 0x2A, 0x00}

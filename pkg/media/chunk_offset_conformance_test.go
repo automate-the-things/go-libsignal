@@ -1,6 +1,6 @@
 package media
 
-// chunk_offset_conformance_test.go — conformance tests for Finding #1:
+// chunk_offset_conformance_test.go — conformance tests for
 // stco/co64 chunk-offset rewriting when moov is relocated before mdat
 // (faststart normalization).
 //
@@ -180,7 +180,7 @@ func buildMoovWithCo64(chunkOffsets []uint64) []byte {
 	return buf.Bytes()
 }
 
-// TestFinding1_StcoOffsetRewriting verifies that SanitizeMP4 correctly adjusts
+// TestChunkOffset_StcoRewriting verifies that SanitizeMP4 correctly adjusts
 // stco chunk offsets when moov is relocated before mdat.
 //
 // Test plan:
@@ -194,7 +194,7 @@ func buildMoovWithCo64(chunkOffsets []uint64) []byte {
 //
 // Java oracle: Mp4SanitizerTest.java:L64–L73 (testMinimalMp4 structure);
 // ISO BMFF §8.7.5 chunk-offset box.
-func TestFinding1_StcoOffsetRewriting(t *testing.T) {
+func TestChunkOffset_StcoRewriting(t *testing.T) {
 	// Sample payload: 8 bytes, two 4-byte "chunks" at positions 0 and 4.
 	payload := []byte{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88}
 
@@ -267,11 +267,11 @@ func TestFinding1_StcoOffsetRewriting(t *testing.T) {
 	}
 }
 
-// TestFinding1_Co64OffsetRewriting verifies that SanitizeMP4 correctly adjusts
+// TestChunkOffset_Co64Rewriting verifies that SanitizeMP4 correctly adjusts
 // co64 (64-bit) chunk offsets when moov is relocated before mdat.
 //
 // ISO BMFF §8.7.5 co64 (Chunk Large Offset Box).
-func TestFinding1_Co64OffsetRewriting(t *testing.T) {
+func TestChunkOffset_Co64Rewriting(t *testing.T) {
 	payload := []byte{0xAA, 0xBB, 0xCC, 0xDD}
 
 	// ftyp=20, mdat_header=8, payload=4 → mdat payload starts at 28.
@@ -322,7 +322,7 @@ func TestFinding1_Co64OffsetRewriting(t *testing.T) {
 	}
 }
 
-// TestFinding1_StcoToCoPromotion verifies that stco->co64 promotion occurs
+// TestChunkOffset_StcoToCo64Promotion verifies that stco->co64 promotion occurs
 // when the chunk offset + relocation delta would overflow uint32.
 //
 // Layout analysis:
@@ -338,8 +338,8 @@ func TestFinding1_Co64OffsetRewriting(t *testing.T) {
 // new mdat start = 20 + 64 = 84; delta = 84 - 20 = 64.
 // nearMax = 0xFFFFFFF0: 0xFFFFFFF0 + 64 = 4294967344 > math.MaxUint32 -> promotion.
 //
-// ISO BMFF §8.7.5; Finding #1 stco->co64 promotion cycle.
-func TestFinding1_StcoToCoPromotion(t *testing.T) {
+// ISO BMFF §8.7.5; stco->co64 promotion cycle.
+func TestChunkOffset_StcoToCo64Promotion(t *testing.T) {
 	// nearMax + delta(60) = 0xFFFFFFF0 + 60 = 4294967344 > 4294967295 (MaxUint32)
 	nearMax := uint32(0xFFFFFFF0)
 	chunkOffsets := []uint32{nearMax}
@@ -394,12 +394,12 @@ func TestFinding1_StcoToCoPromotion(t *testing.T) {
 	}
 }
 
-// TestFinding1_NoOffsetRewritingForFaststartLayout verifies that when moov
+// TestChunkOffset_NoRewritingForFaststartLayout verifies that when moov
 // already precedes mdat (faststart), no offset rewriting occurs and Metadata
 // is nil.
 //
 // Java oracle: Mp4SanitizerTest.java:L52–L61 (testNoopMinimalMp4).
-func TestFinding1_NoOffsetRewritingForFaststartLayout(t *testing.T) {
+func TestChunkOffset_NoRewritingForFaststartLayout(t *testing.T) {
 	// Build moov-first (faststart) with stco entries.
 	ftyp := javaFtyp() // 20 bytes
 
@@ -434,10 +434,9 @@ func TestFinding1_NoOffsetRewritingForFaststartLayout(t *testing.T) {
 	}
 }
 
-// TestCompoundedMdat_MoovAfterMdat_StcoOffsetRewriting is a regression test for
-// the moov-after-mdat branch of sanitizeMP4Compounded.  The original code
-// concatenated raw ftyp||moov bytes without adjusting stco/co64 entries, leaving
-// absolute chunk offsets stale after moov is relocated before mdat.
+// TestCompoundedMdat_MoovAfterMdat_StcoOffsetRewriting verifies that the
+// moov-after-mdat branch of sanitizeMP4Compounded adjusts stco/co64 entries
+// when moov is relocated before mdat, so absolute chunk offsets stay valid.
 //
 // Layout under test:
 //
@@ -543,11 +542,11 @@ func TestCompoundedMdat_MoovAfterMdat_StcoOffsetRewriting(t *testing.T) {
 	}
 }
 
-// TestFinding1_EmptyStco verifies that an empty stco (entry_count=0) is handled
+// TestChunkOffset_EmptyStco verifies that an empty stco (entry_count=0) is handled
 // correctly — no offset adjustments, no panic.
 //
 // Java oracle: Mp4SanitizerTest.java:L126–L157 (moov has entry_count=0 stco).
-func TestFinding1_EmptyStco(t *testing.T) {
+func TestChunkOffset_EmptyStco(t *testing.T) {
 	// Java oracle moov has an empty stco; use ftyp+mdat+moov layout to trigger rewrite.
 	input := append(javaFtyp(), append(javaMdat(), javaMoov()...)...)
 
@@ -576,12 +575,11 @@ func TestFinding1_EmptyStco(t *testing.T) {
 	}
 }
 
-// TestFinding2_InfiniteLoopGuard verifies that SanitizeMP4WithCompoundedMdat
-// rejects cumulativeMdatBoxSize < 8, which previously caused an infinite loop.
+// TestCompoundedMdat_SizeBelowBoxHeaderRejected verifies that SanitizeMP4WithCompoundedMdat
+// rejects cumulativeMdatBoxSize < 8, a size that would never advance the parse.
 //
 // Java oracle: Mp4Sanitizer.java:L83–L115 (sanitizeFileWithCompoundedMdatBoxes).
-// Finding #2.
-func TestFinding2_InfiniteLoopGuard(t *testing.T) {
+func TestCompoundedMdat_SizeBelowBoxHeaderRejected(t *testing.T) {
 	input := append(javaFtyp(), javaMoov()...)
 	for _, size := range []int{-1, 0, 1, 7} {
 		_, err := SanitizeMP4WithCompoundedMdat(input, size)
@@ -596,12 +594,10 @@ func TestFinding2_InfiniteLoopGuard(t *testing.T) {
 	}
 }
 
-// TestFinding3_CompoundedPathFailClosedOnParseError verifies that the compounded-mdat
+// TestCompoundedMdat_FailClosedOnParseError verifies that the compounded-mdat
 // path returns a MediaValidationError when the moov bytes cannot be parsed.
-//
-// Finding #3: the old code only ran dref validation when parse succeeded;
-// now it is fail-closed.
-func TestFinding3_CompoundedPathFailClosedOnParseError(t *testing.T) {
+// dref validation must run even when the moov cannot be parsed.
+func TestCompoundedMdat_FailClosedOnParseError(t *testing.T) {
 	// Build a "moov" whose content is garbage (it will fail mp4ff parsing).
 	garbledMoov := make([]byte, 16)
 	binary.BigEndian.PutUint32(garbledMoov[0:4], 16) // correct size

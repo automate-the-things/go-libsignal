@@ -875,7 +875,7 @@ func TestWebpsan_VP8XCanvasPixelOverflow(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Coverage-gap tests for internal paths not reached by the ported cases.
+// Tests for internal paths not reached by the ported cases.
 // ---------------------------------------------------------------------------
 
 // TestWebpsan_VP8LInvalidSignature verifies that a VP8L chunk with a wrong

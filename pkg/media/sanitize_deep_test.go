@@ -489,17 +489,16 @@ func TestValidateWebP_DeepParse_ValidExtended(t *testing.T) {
 
 // TestValidateWebP_DeepParse_RIFFDeclaredSizeMismatch verifies that WebP
 // data where the declared RIFF size is smaller than the actual file length is
-// REJECTED (Finding #7: trailing bytes after declared RIFF payload are disallowed
+// REJECTED (trailing bytes after declared RIFF payload are disallowed
 // under webpsan's strict, fail-closed posture).
 func TestValidateWebP_DeepParse_RIFFDeclaredSizeMismatch(t *testing.T) {
 	data := buildValidWebP()
 	// Append extra padding bytes beyond the declared RIFF boundary.
 	extended := append(data, 0x00, 0x00, 0x00, 0x00)
 
-	// Finding #7: webpsan rejects trailing bytes after the declared RIFF payload
-	// to prevent concatenated-file attacks and malformed-file ingestion.
+	// webpsan rejects trailing bytes after the declared RIFF payload.
 	if err := ValidateWebP(extended); err == nil {
-		t.Error("expected error for WebP with trailing bytes after declared RIFF payload (Finding #7)")
+		t.Error("expected error for WebP with trailing bytes after declared RIFF payload")
 	}
 }
 
