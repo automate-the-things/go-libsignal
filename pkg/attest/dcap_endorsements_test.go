@@ -190,16 +190,6 @@ func TestExtractUint16Field_WithSpaces(t *testing.T) {
 	}
 }
 
-func TestToCamelCase(t *testing.T) {
-	// The function currently returns the input as-is
-	if got := toCamelCase("test"); got != "test" {
-		t.Errorf("toCamelCase(%q) = %q, want %q", "test", got, "test")
-	}
-	if got := toCamelCase(""); got != "" {
-		t.Errorf("toCamelCase(%q) = %q, want %q", "", got, "")
-	}
-}
-
 func TestParseEnclaveIdentityJSON_HappyPath(t *testing.T) {
 	json := `{
 		"enclaveIdentity": {
@@ -1170,33 +1160,6 @@ func TestValidateTCBType_FieldNotPresent(t *testing.T) {
 	json := `{"fmspc":"000000000000"}`
 	if err := validateTCBType(json); err != nil {
 		t.Fatalf("unexpected error when tcbType not present: %v", err)
-	}
-}
-
-// --- QE TCB level parsing tests ---
-
-func TestParseQETcbLevels_HappyPath(t *testing.T) {
-	json := `{"tcbLevels":[{"tcb":{"isvsvn":5},"tcbStatus":"UpToDate"},{"tcb":{"isvsvn":3},"tcbStatus":"OutOfDate"}]}`
-	levels := parseQETcbLevels(json)
-	if len(levels) != 2 {
-		t.Fatalf("expected 2 levels, got %d", len(levels))
-	}
-	if levels[0].isvsvn != 5 {
-		t.Errorf("levels[0].isvsvn = %d, want 5", levels[0].isvsvn)
-	}
-	if levels[0].tcbStatus != "UpToDate" {
-		t.Errorf("levels[0].tcbStatus = %q, want %q", levels[0].tcbStatus, "UpToDate")
-	}
-	if levels[1].isvsvn != 3 {
-		t.Errorf("levels[1].isvsvn = %d, want 3", levels[1].isvsvn)
-	}
-}
-
-func TestParseQETcbLevels_Empty(t *testing.T) {
-	json := `{"other":"value"}`
-	levels := parseQETcbLevels(json)
-	if len(levels) != 0 {
-		t.Errorf("expected 0 levels, got %d", len(levels))
 	}
 }
 

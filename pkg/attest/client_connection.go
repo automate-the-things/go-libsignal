@@ -5,8 +5,8 @@
 // Noise protocol sessions used in Signal's attestation-based enclave
 // communication.
 //
-// Once a noise handshake has already completed (using the constant pattern
-// provided below), messages can be encrypted into one or more noise transport
+// Once a noise handshake has already completed (NoisePatternHFS for
+// post-quantum connections, NoisePattern for pre-quantum ones), messages can be encrypted into one or more noise transport
 // messages for sending with ClientConnection.Send. Likewise a single received
 // message consisting internally of one or more noise transport messages can be
 // decrypted with ClientConnection.Recv.

@@ -71,7 +71,7 @@ type qeTcbLevel struct {
 	tcbStatus string
 }
 
-// tcbStatus returns the TCB status for the given ISVSVN.
+// tcbStatusForISVSVN returns the TCB status for the given ISVSVN.
 // It finds the first level where the given ISVSVN >= the level's ISVSVN.
 func (e *enclaveIdentity) tcbStatusForISVSVN(isvsvn uint16) (string, error) {
 	for _, level := range e.tcbLevels {
@@ -420,12 +420,7 @@ func extractHexField(json string, fieldName string) ([]byte, error) {
 	key := fmt.Sprintf(`"%s"`, fieldName)
 	idx := strings.Index(json, key)
 	if idx < 0 {
-		// Try camelCase variant
-		key = fmt.Sprintf(`"%s"`, toCamelCase(fieldName))
-		idx = strings.Index(json, key)
-		if idx < 0 {
-			return nil, &JSONFieldError{Field: fieldName, Detail: "field not found"}
-		}
+		return nil, &JSONFieldError{Field: fieldName, Detail: "field not found"}
 	}
 
 	// Skip past the key and colon
@@ -518,12 +513,6 @@ func extractUint16FieldSafe(jsonStr string, fieldName string) (uint16, error) {
 		return 0, nil
 	}
 	return uint16(val), nil
-}
-
-func toCamelCase(s string) string {
-	// Simple camelCase: just return as-is since our field names
-	// are already in the expected format
-	return s
 }
 
 // parseCRL parses a DER-encoded CRL.
@@ -662,69 +651,6 @@ func extractRawJSONValue(jsonStr string, fieldName string) string {
 		return ""
 	}
 	return string(val)
-}
-
-// parseQETcbLevels parses the tcbLevels array from QE identity JSON.
-// Each entry has "tcb": {"isvsvn": N} and "tcbStatus": "..."
-func parseQETcbLevels(jsonStr string) []qeTcbLevel {
-	idx := strings.Index(jsonStr, `"tcbLevels"`)
-	if idx < 0 {
-		return nil
-	}
-
-	rest := jsonStr[idx:]
-	bracketIdx := strings.IndexByte(rest, '[')
-	if bracketIdx < 0 {
-		return nil
-	}
-	rest = rest[bracketIdx:]
-
-	// Find matching closing bracket.
-	depth := 0
-	endIdx := -1
-	for i, ch := range rest {
-		if ch == '[' {
-			depth++
-		} else if ch == ']' {
-			depth--
-			if depth == 0 {
-				endIdx = i + 1
-				break
-			}
-		}
-	}
-	if endIdx < 0 {
-		return nil
-	}
-
-	arrayStr := rest[:endIdx]
-
-	// Split into individual level objects.
-	var levels []qeTcbLevel
-	objStart := -1
-	objDepth := 0
-	for i, ch := range arrayStr {
-		switch ch {
-		case '{':
-			if objDepth == 0 {
-				objStart = i
-			}
-			objDepth++
-		case '}':
-			objDepth--
-			if objDepth == 0 && objStart >= 0 {
-				levelStr := arrayStr[objStart : i+1]
-				level := qeTcbLevel{
-					isvsvn:    extractUint16Field(levelStr, "isvsvn"),
-					tcbStatus: extractStringField(levelStr, "tcbStatus"),
-				}
-				levels = append(levels, level)
-				objStart = -1
-			}
-		}
-	}
-
-	return levels
 }
 
 // validateTCBType checks that the tcbType field in TCB info JSON is 0. (AT-W2)

@@ -65,7 +65,8 @@ func ClaimsFromCustomClaims(customClaims map[string][]byte) (*Claims, error) {
 	}, nil
 }
 
-// ClaimsFromAttestationData creates Claims from an AttestationData protobuf.
+// ClaimsFromAttestationData creates Claims from the public key and
+// raft group config already read from an AttestationData message.
 func ClaimsFromAttestationData(publicKey []byte, groupConfig *RaftConfig) (*Claims, error) {
 	if groupConfig == nil {
 		return nil, newAttestationDataError("RaftGroupConfig is missing from the AttestationData")
@@ -154,8 +155,10 @@ func decodeRaftGroupConfig(data []byte) (*RaftConfig, error) {
 // Handshake is a noise handshaker that can be used to build a ClientConnection.
 //
 // Callers provide an attestation that must contain the remote enclave's public key.
-// If the attestation is valid, this public key will be used to generate a noise NK
-// handshake (with the caller acting as the initiator) via Handshake.InitialRequest().
+// If the attestation is valid, this public key will be used to generate a noise
+// handshake (with the caller acting as the initiator) via Handshake.InitialRequest():
+// Noise NK for pre-quantum connections, or the hybrid Noise NKhfs with Kyber-1024 for
+// post-quantum ones.
 // When a handshake response is received the handshake can be completed with
 // Handshake.Complete() to build a ClientConnection that can be used to exchange
 // arbitrary encrypted payloads with the remote enclave.

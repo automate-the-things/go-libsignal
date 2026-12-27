@@ -3,6 +3,8 @@
 
 package attest
 
+import "encoding/hex"
+
 // Enclave IDs (MRENCLAVE values) for known Signal enclaves.
 var (
 	EnclaveIDSVR2_2025Q3Prod    = mustDecodeHex("29cd63c87bea751e3bfd0fbd401279192e2e5c99948b4ee9437eafc4968355fb")
@@ -46,7 +48,7 @@ func GetSWAdvisories(mrenclave []byte) []string {
 	return DefaultSWAdvisories
 }
 
-// Raft configurations for known SVR2 enclaves.
+// Raft configurations for known SVR2 and SVRB enclaves.
 var (
 	RaftConfigSVR2_2025Q3Prod = &RaftConfig{
 		MinVotingReplicas:  4,
@@ -120,21 +122,11 @@ var expectedRaftConfigSVR2 = []struct {
 	{EnclaveIDSVR2_2026Q1Prod, RaftConfigSVR2_2026Q1Prod},
 }
 
+// mustDecodeHex decodes a hex constant and panics if it is malformed.
 func mustDecodeHex(s string) []byte {
-	if len(s)%2 != 0 {
-		panic("hex string has odd length")
-	}
-	b := make([]byte, len(s)/2)
-	for i := 0; i < len(b); i++ {
-		hi, err := hexNibble(s[i*2])
-		if err != nil {
-			panic(err)
-		}
-		lo, err := hexNibble(s[i*2+1])
-		if err != nil {
-			panic(err)
-		}
-		b[i] = hi<<4 | lo
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		panic(err)
 	}
 	return b
 }

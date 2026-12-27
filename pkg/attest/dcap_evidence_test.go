@@ -186,7 +186,7 @@ func TestParseCustomClaims_HappyPath(t *testing.T) {
 	buf = append(buf, name...)
 	buf = append(buf, value...)
 
-	claims, err := parseCustomClaims(buf)
+	claims, _, err := parseCustomClaims(buf)
 	if err != nil {
 		t.Fatalf("parseCustomClaims failed: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestParseCustomClaims_MultipleClaims(t *testing.T) {
 	buf = append(buf, name2...)
 	buf = append(buf, val2...)
 
-	claims, err := parseCustomClaims(buf)
+	claims, _, err := parseCustomClaims(buf)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -240,7 +240,7 @@ func TestParseCustomClaims_MultipleClaims(t *testing.T) {
 }
 
 func TestParseCustomClaims_TooShort(t *testing.T) {
-	_, err := parseCustomClaims(make([]byte, 8))
+	_, _, err := parseCustomClaims(make([]byte, 8))
 	if err == nil {
 		t.Fatal("expected error for too-short data")
 	}
@@ -250,7 +250,7 @@ func TestParseCustomClaims_WrongVersion(t *testing.T) {
 	buf := make([]byte, 16)
 	binary.LittleEndian.PutUint64(buf[0:8], 99) // bad version
 	binary.LittleEndian.PutUint64(buf[8:16], 0)
-	_, err := parseCustomClaims(buf)
+	_, _, err := parseCustomClaims(buf)
 	if err == nil {
 		t.Fatal("expected error for wrong version")
 	}
@@ -260,7 +260,7 @@ func TestParseCustomClaims_TooManyClaims(t *testing.T) {
 	buf := make([]byte, 16)
 	binary.LittleEndian.PutUint64(buf[0:8], oeClaimsV1)
 	binary.LittleEndian.PutUint64(buf[8:16], 300) // > 256
-	_, err := parseCustomClaims(buf)
+	_, _, err := parseCustomClaims(buf)
 	if err == nil {
 		t.Fatal("expected error for too many claims")
 	}
@@ -270,7 +270,7 @@ func TestParseCustomClaims_TruncatedEntryHeader(t *testing.T) {
 	buf := make([]byte, 16)
 	binary.LittleEndian.PutUint64(buf[0:8], oeClaimsV1)
 	binary.LittleEndian.PutUint64(buf[8:16], 1) // 1 claim, but no entry data
-	_, err := parseCustomClaims(buf)
+	_, _, err := parseCustomClaims(buf)
 	if err == nil {
 		t.Fatal("expected error for truncated entry header")
 	}
@@ -288,7 +288,7 @@ func TestParseCustomClaims_NameTooLong(t *testing.T) {
 	binary.LittleEndian.PutUint64(b8, 0)
 	buf = append(buf, b8...)
 
-	_, err := parseCustomClaims(buf)
+	_, _, err := parseCustomClaims(buf)
 	if err == nil {
 		t.Fatal("expected error for name too long")
 	}
@@ -306,7 +306,7 @@ func TestParseCustomClaims_ValueTooLong(t *testing.T) {
 	binary.LittleEndian.PutUint64(b8, 2*1024*1024) // value too long (>1MB)
 	buf = append(buf, b8...)
 
-	_, err := parseCustomClaims(buf)
+	_, _, err := parseCustomClaims(buf)
 	if err == nil {
 		t.Fatal("expected error for value too long")
 	}
@@ -325,7 +325,7 @@ func TestParseCustomClaims_TruncatedClaimData(t *testing.T) {
 	buf = append(buf, b8...)
 	buf = append(buf, []byte("he")...) // only 2 bytes, need 15
 
-	_, err := parseCustomClaims(buf)
+	_, _, err := parseCustomClaims(buf)
 	if err == nil {
 		t.Fatal("expected error for truncated claim data")
 	}
@@ -628,20 +628,19 @@ func TestParseEvidence_NoTrailingData(t *testing.T) {
 	}
 }
 
-func TestComputeClaimsSize_Empty(t *testing.T) {
-	buf := make([]byte, 16)
-	binary.LittleEndian.PutUint64(buf[0:8], oeClaimsV1)
-	binary.LittleEndian.PutUint64(buf[8:16], 0) // 0 claims
-	if got := computeClaimsSize(buf); got != 16 {
-		t.Errorf("computeClaimsSize = %d, want 16", got)
-	}
-}
-
-func TestComputeClaimsSize_WithClaims(t *testing.T) {
-	claims := buildMinimalClaims()
-	got := computeClaimsSize(claims)
-	if got != len(claims) {
-		t.Errorf("computeClaimsSize = %d, want %d", got, len(claims))
+func TestParseCustomClaims_ConsumedSize(t *testing.T) {
+	empty := make([]byte, 16)
+	binary.LittleEndian.PutUint64(empty[0:8], oeClaimsV1)
+	withClaims := buildMinimalClaims()
+	for _, buf := range [][]byte{empty, withClaims} {
+		// Trailing bytes are not consumed.
+		_, got, err := parseCustomClaims(append(append([]byte{}, buf...), 0xff))
+		if err != nil {
+			t.Fatalf("parseCustomClaims failed: %v", err)
+		}
+		if got != len(buf) {
+			t.Errorf("consumed = %d, want %d", got, len(buf))
+		}
 	}
 }
 

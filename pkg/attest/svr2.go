@@ -12,12 +12,22 @@ import (
 
 // SVR2LookupGroupID returns the group ID associated with the given mrenclave, if known.
 func SVR2LookupGroupID(mrenclave []byte) (uint64, bool) {
+	config := svr2LookupRaftConfig(mrenclave)
+	if config == nil {
+		return 0, false
+	}
+	return config.GroupID, true
+}
+
+// svr2LookupRaftConfig returns the raft config expected for the given
+// mrenclave, or nil if it is not known.
+func svr2LookupRaftConfig(mrenclave []byte) *RaftConfig {
 	for _, entry := range expectedRaftConfigSVR2 {
 		if bytesEqualSlice(entry.mrenclave, mrenclave) {
-			return entry.config.GroupID, true
+			return entry.config
 		}
 	}
-	return 0, false
+	return nil
 }
 
 // SVR2NewHandshakeWithRaftConfigLookup creates a new SVR2 handshake using a built-in
@@ -28,13 +38,7 @@ func SVR2NewHandshakeWithRaftConfigLookup(
 	attestationMsg []byte,
 	currentTime time.Time,
 ) (*Handshake, error) {
-	var expectedConfig *RaftConfig
-	for _, entry := range expectedRaftConfigSVR2 {
-		if bytesEqualSlice(entry.mrenclave, mrenclave) {
-			expectedConfig = entry.config
-			break
-		}
-	}
+	expectedConfig := svr2LookupRaftConfig(mrenclave)
 	if expectedConfig == nil {
 		return nil, newAttestationDataError(fmt.Sprintf("unknown mrenclave %x", mrenclave))
 	}

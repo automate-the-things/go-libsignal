@@ -119,7 +119,7 @@ type nkhfsSymmetricState struct {
 	n      uint64   // nonce counter for the handshake symmetric key
 }
 
-// initializeSymmetric initializes the symmetric state from the protocol name.
+// newNKhfsSymmetricState initializes the symmetric state from the protocol name.
 // Per the Noise spec: if len(name) <= 32, h = name padded with zeros;
 // otherwise h = HASH(name). In our case the name is >32 bytes, so h = SHA256(name).
 func newNKhfsSymmetricState() *nkhfsSymmetricState {
@@ -443,9 +443,7 @@ func (hs *nkhfsHandshakeState) readMessage2(msg []byte) ([]byte, *NKhfsCipherSta
 // It manages the two-message initiator-side handshake for
 // Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256.
 type NKhfsHandshake struct {
-	state          *nkhfsHandshakeState
-	initialRequest []byte
-	claims         *Claims
+	state *nkhfsHandshakeState
 }
 
 // newNKhfsHandshakeWithClaims creates an NKhfsHandshake from verified claims,
@@ -463,9 +461,7 @@ func newNKhfsHandshakeWithClaims(claims *Claims) (*UnvalidatedHandshake, error) 
 	}
 
 	nkhfs := &NKhfsHandshake{
-		state:          hs,
-		initialRequest: msg1,
-		claims:         claims,
+		state: hs,
 	}
 
 	return &UnvalidatedHandshake{
