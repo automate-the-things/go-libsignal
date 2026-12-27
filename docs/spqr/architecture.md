@@ -64,7 +64,7 @@ inside, with a Braid:
 ## Trust boundaries
 
 - **The PQ message is untrusted.** `Recv` checks its format. It carries no MAC of its own, so the caller must authenticate the whole message before it stores the new state.
-- **A peer cannot force unlimited work or memory.** The forward jump and the number of skipped keys have limits.
+- **A peer cannot force unlimited work or memory.** The forward jump and the number of skipped keys have limits. In a self-session the jump limit is `math.MaxUint32`, and `Params.MaxJump` and `Init` take the limit from the caller.
 - **The stored state holds secrets.** It is plain bytes. The caller must protect it.
 - **Root, chain and skipped keys are in locked memory** while a call runs. See [protected memory](../protected-memory/architecture.md).
 
