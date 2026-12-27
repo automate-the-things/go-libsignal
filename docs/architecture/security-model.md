@@ -37,7 +37,7 @@ Signal Protocol messages are deniable. The symmetric keys used for encryption ar
 
 ### What the library protects against
 
-- **Passive network observers**: All messages use authenticated encryption: AES-CBC + HMAC-SHA256 for Signal messages, AES-CTR + HMAC-SHA256 for sealed sender v1, and AES-256-GCM-SIV for sealed sender v2 and SVR.
+- **Passive network observers**: All messages use authenticated encryption: AES-CBC + HMAC-SHA256 for Signal messages, AES-CBC with an XEdDSA signature for sender key messages, AES-CTR + HMAC-SHA256 for sealed sender v1, and AES-256-GCM-SIV for sealed sender v2 and SVR.
 - **Server compromise**: The server does not receive message plaintext or session keys. Sealed Sender hides the sender identity from the server.
 - **Key compromise (limited)**: Forward secrecy protects past messages whose keys were used and deleted. Keys that are kept for messages not yet received stay in the state. Post-compromise security restores confidentiality after the next interactive exchange.
 - **Quantum adversaries (future)**: PQXDH uses Kyber-1024 for quantum resistance in session establishment. The SPQR chains carry that secret into the message keys. The sessions of `pkg/session` add no new post-quantum secret after setup; see [Post-Compromise Security](#post-compromise-security).
