@@ -1,5 +1,4 @@
-// Package cipher provides symmetric encryption primitives used by the Signal
-// protocol. This file implements Hybrid Public Key Encryption (HPKE) using
+// This file implements Hybrid Public Key Encryption (HPKE) using
 // X25519 + HKDF-SHA256 + AES-256-GCM in Base mode, matching the Rust
 // libsignal implementation.
 //
@@ -15,6 +14,7 @@
 //	0x01 = Base_X25519_HkdfSha256_Aes256Gcm
 //
 // Rust source: rust/crypto/src/hpke.rs — SignalHpkeCiphertextType::Base_X25519_HkdfSha256_Aes256Gcm = 1.
+
 package cipher
 
 import (
@@ -132,6 +132,33 @@ func newKEM() hpke.KEM {
 	return hpke.DHKEM(ecdh.X25519())
 }
 
+// hpkeSealTo encrypts plaintext to pk in Base mode and returns the
+// encapsulated key and the AEAD ciphertext.
+func hpkeSealTo(pk hpke.PublicKey, info, aad, plaintext []byte) (enc, ciphertext []byte, err error) {
+	enc, sender, err := hpke.NewSender(pk, hpke.HKDFSHA256(), hpke.AES256GCM(), info)
+	if err != nil {
+		return nil, nil, ErrHPKESealFailed
+	}
+	ciphertext, err = sender.Seal(aad, plaintext)
+	if err != nil {
+		return nil, nil, ErrHPKESealFailed
+	}
+	return enc, ciphertext, nil
+}
+
+// hpkeOpenWith decrypts an AEAD ciphertext produced by hpkeSealTo.
+func hpkeOpenWith(sk hpke.PrivateKey, enc, info, aad, ciphertext []byte) ([]byte, error) {
+	rec, err := hpke.NewRecipient(enc, sk, hpke.HKDFSHA256(), hpke.AES256GCM(), info)
+	if err != nil {
+		return nil, ErrHPKEOpenFailed
+	}
+	plaintext, err := rec.Open(aad, ciphertext)
+	if err != nil {
+		return nil, ErrHPKEOpenFailed
+	}
+	return plaintext, nil
+}
+
 // hpkeSender holds a parsed recipient public key for sealing.
 type hpkeSender struct {
 	publicKey hpke.PublicKey
@@ -164,14 +191,9 @@ func NewHPKESender(recipientPub []byte) (HPKESender, error) {
 // where enc is the encapsulated key and AEAD_ciphertext is the AES-256-GCM
 // encrypted plaintext with authentication tag.
 func (s *hpkeSender) Seal(info, aad, plaintext []byte) ([]byte, error) {
-	enc, sender, err := hpke.NewSender(s.publicKey, hpke.HKDFSHA256(), hpke.AES256GCM(), info)
+	enc, ct, err := hpkeSealTo(s.publicKey, info, aad, plaintext)
 	if err != nil {
-		return nil, ErrHPKESealFailed
-	}
-
-	ct, err := sender.Seal(aad, plaintext)
-	if err != nil {
-		return nil, ErrHPKESealFailed
+		return nil, err
 	}
 
 	// Build the wire format: type_byte + enc + ciphertext.
@@ -223,17 +245,7 @@ func (r *hpkeReceiver) Open(info, aad, ciphertext []byte) ([]byte, error) {
 	enc := ciphertext[1 : 1+x25519EncapsulatedKeySize]
 	ct := ciphertext[1+x25519EncapsulatedKeySize:]
 
-	rec, err := hpke.NewRecipient(enc, r.privateKey, hpke.HKDFSHA256(), hpke.AES256GCM(), info)
-	if err != nil {
-		return nil, ErrHPKEOpenFailed
-	}
-
-	plaintext, err := rec.Open(aad, ct)
-	if err != nil {
-		return nil, ErrHPKEOpenFailed
-	}
-
-	return plaintext, nil
+	return hpkeOpenWith(r.privateKey, enc, info, aad, ct)
 }
 
 // Zeroize overwrites the stored private key material with zeros. After calling
@@ -260,17 +272,7 @@ func HPKESeal(recipientPub []byte, info, aad, plaintext []byte) (enc, ciphertext
 		return nil, nil, ErrHPKEInvalidPublicKey
 	}
 
-	enc, sender, err := hpke.NewSender(pk, hpke.HKDFSHA256(), hpke.AES256GCM(), info)
-	if err != nil {
-		return nil, nil, ErrHPKESealFailed
-	}
-
-	ct, err := sender.Seal(aad, plaintext)
-	if err != nil {
-		return nil, nil, ErrHPKESealFailed
-	}
-
-	return enc, ct, nil
+	return hpkeSealTo(pk, info, aad, plaintext)
 }
 
 // HPKEOpen is a convenience function that decrypts ciphertext using HPKE
@@ -290,17 +292,7 @@ func HPKEOpen(recipientPriv, enc []byte, info, aad, ciphertext []byte) ([]byte, 
 		return nil, ErrHPKEInvalidPrivateKey
 	}
 
-	rec, err := hpke.NewRecipient(enc, sk, hpke.HKDFSHA256(), hpke.AES256GCM(), info)
-	if err != nil {
-		return nil, ErrHPKEOpenFailed
-	}
-
-	plaintext, err := rec.Open(aad, ciphertext)
-	if err != nil {
-		return nil, ErrHPKEOpenFailed
-	}
-
-	return plaintext, nil
+	return hpkeOpenWith(sk, enc, info, aad, ciphertext)
 }
 
 // HPKEGenerateKeyPair generates a new X25519 key pair for use with HPKE.
