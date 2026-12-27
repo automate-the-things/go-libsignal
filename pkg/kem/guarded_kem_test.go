@@ -436,20 +436,3 @@ func TestGuardedSecretKeyDecapsulateGuardedDestroyed(t *testing.T) {
 		t.Errorf("expected GuardedKeyDestroyedError, got: %v", err)
 	}
 }
-
-func TestZeroizeSlice(t *testing.T) {
-	data := []byte{0x01, 0x02, 0x03, 0x04, 0x05}
-	zeroizeSlice(data)
-
-	for i, b := range data {
-		if b != 0 {
-			t.Errorf("byte at index %d = 0x%02x, want 0x00", i, b)
-		}
-	}
-}
-
-func TestZeroizeSliceEmpty(t *testing.T) {
-	data := []byte{}
-	// Should not panic on empty slice.
-	zeroizeSlice(data)
-}

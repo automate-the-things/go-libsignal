@@ -5,6 +5,7 @@ import (
 
 	"github.com/cloudflare/circl/kem/kyber/kyber1024"
 	"github.com/jeremyhahn/go-libsignal/pkg/crypto/keyops"
+	crypto "github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
 	"github.com/jeremyhahn/go-libsignal/pkg/util/crypto/secret"
 )
 
@@ -34,25 +35,15 @@ func (g *GuardedKyber1024) Generate() (kp *GuardedKeyPair, err error) {
 		}
 	}()
 
-	pk, sk, genErr := guardedKyber1024Scheme.GenerateKeyPair()
+	pkBytes, skBytes, genErr := kyber1024Generate(guardedKyber1024Scheme)
 	if genErr != nil {
-		return nil, &KeyGenError{Algorithm: "kyber1024", Err: genErr}
-	}
-
-	pkBytes, marshalErr := pk.MarshalBinary()
-	if marshalErr != nil {
-		return nil, &MarshalError{Algorithm: "kyber1024", KeyKind: "public", Err: marshalErr}
-	}
-
-	skBytes, marshalErr := sk.MarshalBinary()
-	if marshalErr != nil {
-		return nil, &MarshalError{Algorithm: "kyber1024", KeyKind: "secret", Err: marshalErr}
+		return nil, genErr
 	}
 
 	// Move secret key bytes into guarded memory (zeroizes skBytes).
 	guardedSK, allocErr := NewGuardedSecretKey(KeyTypeKyber1024, skBytes)
 	if allocErr != nil {
-		zeroizeSlice(skBytes)
+		crypto.Zeroize(skBytes)
 		return nil, &GuardedKeyAllocationError{Operation: "guarded kyber1024 key generation failed", Err: allocErr}
 	}
 
@@ -74,24 +65,15 @@ func (g *GuardedKyber1024) Encapsulate(publicKey *PublicKey) (ss *GuardedSharedS
 		}
 	}()
 
-	if publicKey.Type() != KeyTypeKyber1024 {
-		return nil, nil, &KeyTypeMismatchError{Expected: KeyTypeKyber1024, Actual: publicKey.Type()}
-	}
-
-	pk, unmarshalErr := guardedKyber1024Scheme.UnmarshalBinaryPublicKey(publicKey.Data())
-	if unmarshalErr != nil {
-		return nil, nil, &UnmarshalError{Algorithm: "kyber1024", KeyKind: "public", Err: unmarshalErr}
-	}
-
-	ctBytes, ssBytes, encapErr := guardedKyber1024Scheme.Encapsulate(pk)
+	ctBytes, ssBytes, encapErr := kyber1024Encapsulate(guardedKyber1024Scheme, publicKey)
 	if encapErr != nil {
-		return nil, nil, &EncapsulationError{Algorithm: "kyber1024", Err: encapErr}
+		return nil, nil, encapErr
 	}
 
 	// Move shared secret into guarded memory (zeroizes ssBytes).
 	guardedSS, allocErr := NewGuardedSharedSecretFromSlice(ssBytes)
 	if allocErr != nil {
-		zeroizeSlice(ssBytes)
+		crypto.Zeroize(ssBytes)
 		return nil, nil, &GuardedKeyAllocationError{Operation: "guarded kyber1024 encapsulation failed", Err: allocErr}
 	}
 
@@ -112,31 +94,16 @@ func (g *GuardedKyber1024) Decapsulate(secretKey *GuardedSecretKey, ciphertext *
 	if secretKey.IsDestroyed() {
 		return nil, &GuardedKeyDestroyedError{}
 	}
-	if secretKey.Type() != KeyTypeKyber1024 {
-		return nil, &KeyTypeMismatchError{Expected: KeyTypeKyber1024, Actual: secretKey.Type(), KeyKind: "secret key"}
-	}
-	if ciphertext.Type() != KeyTypeKyber1024 {
-		return nil, &KeyTypeMismatchError{Expected: KeyTypeKyber1024, Actual: ciphertext.Type(), KeyKind: "ciphertext"}
-	}
 
-	// Data returns an owned heap copy; the scheme copies it into its own key,
-	// so wipe the copy as soon as unmarshaling is done.
-	skBytes := secretKey.Data()
-	sk, unmarshalErr := guardedKyber1024Scheme.UnmarshalBinaryPrivateKey(skBytes)
-	zeroizeSlice(skBytes)
-	if unmarshalErr != nil {
-		return nil, &UnmarshalError{Algorithm: "kyber1024", KeyKind: "secret", Err: unmarshalErr}
-	}
-
-	ssBytes, decapErr := guardedKyber1024Scheme.Decapsulate(sk, ciphertext.Data())
+	ssBytes, decapErr := kyber1024Decapsulate(guardedKyber1024Scheme, secretKey, ciphertext)
 	if decapErr != nil {
-		return nil, &DecapsulationError{Algorithm: "kyber1024", Err: decapErr}
+		return nil, decapErr
 	}
 
 	// Move shared secret into guarded memory (zeroizes ssBytes).
 	guardedSS, allocErr := NewGuardedSharedSecretFromSlice(ssBytes)
 	if allocErr != nil {
-		zeroizeSlice(ssBytes)
+		crypto.Zeroize(ssBytes)
 		return nil, &GuardedKeyAllocationError{Operation: "guarded kyber1024 decapsulation failed", Err: allocErr}
 	}
 
@@ -179,12 +146,5 @@ func (g *GuardedSecretKey) DecapsulateGuarded(ciphertext []byte) (ss *GuardedSha
 		return NewGuardedKyber1024().Decapsulate(g, ct)
 	default:
 		return nil, &UnsupportedKeyTypeError{KeyType: g.keyType}
-	}
-}
-
-// zeroizeSlice overwrites a byte slice with zeros.
-func zeroizeSlice(b []byte) {
-	for i := range b {
-		b[i] = 0
 	}
 }

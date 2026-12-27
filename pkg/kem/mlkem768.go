@@ -10,8 +10,7 @@ import (
 // It uses Go's standard library crypto/mlkem package for a standards-conformant
 // implementation.
 //
-// Rust source: libsignal/rust/protocol/src/kem.rs — mlkem768 feature
-// (libcrux_ml_kem::mlkem768).
+// Upstream's kem.rs has no ML-KEM-768 variant; see KeyTypeMLKEM768.
 type MLKEM768KEM struct{}
 
 // NewMLKEM768KEM returns a new MLKEM768KEM instance.
