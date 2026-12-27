@@ -3,7 +3,6 @@ package kem
 import (
 	"fmt"
 
-	"github.com/cloudflare/circl/kem/kyber/kyber1024"
 	"github.com/jeremyhahn/go-libsignal/pkg/crypto/keyops"
 	crypto "github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
 	"github.com/jeremyhahn/go-libsignal/pkg/util/crypto/secret"
@@ -11,8 +10,6 @@ import (
 
 // Compile-time interface assertion.
 var _ keyops.Decapsulator = (*GuardedSecretKey)(nil)
-
-var guardedKyber1024Scheme = kyber1024.Scheme()
 
 // GuardedKyber1024 implements Kyber-1024 KEM operations with key material
 // stored in locked memory. Generated secret keys and shared
@@ -35,7 +32,7 @@ func (g *GuardedKyber1024) Generate() (kp *GuardedKeyPair, err error) {
 		}
 	}()
 
-	pkBytes, skBytes, genErr := kyber1024Generate(guardedKyber1024Scheme)
+	pkBytes, skBytes, genErr := kyber1024Generate()
 	if genErr != nil {
 		return nil, genErr
 	}
@@ -65,7 +62,7 @@ func (g *GuardedKyber1024) Encapsulate(publicKey *PublicKey) (ss *GuardedSharedS
 		}
 	}()
 
-	ctBytes, ssBytes, encapErr := kyber1024Encapsulate(guardedKyber1024Scheme, publicKey)
+	ctBytes, ssBytes, encapErr := kyber1024Encapsulate(publicKey)
 	if encapErr != nil {
 		return nil, nil, encapErr
 	}
@@ -95,7 +92,7 @@ func (g *GuardedKyber1024) Decapsulate(secretKey *GuardedSecretKey, ciphertext *
 		return nil, &GuardedKeyDestroyedError{}
 	}
 
-	ssBytes, decapErr := kyber1024Decapsulate(guardedKyber1024Scheme, secretKey, ciphertext)
+	ssBytes, decapErr := kyber1024Decapsulate(secretKey, ciphertext)
 	if decapErr != nil {
 		return nil, decapErr
 	}

@@ -1,7 +1,6 @@
 package kem
 
 import (
-	circlkem "github.com/cloudflare/circl/kem"
 	"github.com/cloudflare/circl/kem/kyber/kyber1024"
 
 	crypto "github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
@@ -11,8 +10,8 @@ var kyber1024Scheme = kyber1024.Scheme()
 
 // kyber1024Generate returns a new serialized key pair. The caller owns sk and
 // must move or wipe it.
-func kyber1024Generate(scheme circlkem.Scheme) (pk, sk []byte, err error) {
-	pub, priv, err := scheme.GenerateKeyPair()
+func kyber1024Generate() (pk, sk []byte, err error) {
+	pub, priv, err := kyber1024Scheme.GenerateKeyPair()
 	if err != nil {
 		return nil, nil, &KeyGenError{Algorithm: "kyber1024", Err: err}
 	}
@@ -29,15 +28,15 @@ func kyber1024Generate(scheme circlkem.Scheme) (pk, sk []byte, err error) {
 
 // kyber1024Encapsulate returns a ciphertext and shared secret for publicKey.
 // The caller owns ss and must move or wipe it.
-func kyber1024Encapsulate(scheme circlkem.Scheme, publicKey *PublicKey) (ct, ss []byte, err error) {
+func kyber1024Encapsulate(publicKey *PublicKey) (ct, ss []byte, err error) {
 	if publicKey.Type() != KeyTypeKyber1024 {
 		return nil, nil, &KeyTypeMismatchError{Expected: KeyTypeKyber1024, Actual: publicKey.Type()}
 	}
-	pk, err := scheme.UnmarshalBinaryPublicKey(publicKey.Data())
+	pk, err := kyber1024Scheme.UnmarshalBinaryPublicKey(publicKey.Data())
 	if err != nil {
 		return nil, nil, &UnmarshalError{Algorithm: "kyber1024", KeyKind: "public", Err: err}
 	}
-	ct, ss, err = scheme.Encapsulate(pk)
+	ct, ss, err = kyber1024Scheme.Encapsulate(pk)
 	if err != nil {
 		return nil, nil, &EncapsulationError{Algorithm: "kyber1024", Err: err}
 	}
@@ -53,7 +52,7 @@ type secretKeyData interface {
 
 // kyber1024Decapsulate recovers the shared secret from ciphertext. The caller
 // owns the result and must move or wipe it.
-func kyber1024Decapsulate(scheme circlkem.Scheme, secretKey secretKeyData, ciphertext *Ciphertext) ([]byte, error) {
+func kyber1024Decapsulate(secretKey secretKeyData, ciphertext *Ciphertext) ([]byte, error) {
 	if secretKey.Type() != KeyTypeKyber1024 {
 		return nil, &KeyTypeMismatchError{Expected: KeyTypeKyber1024, Actual: secretKey.Type(), KeyKind: "secret key"}
 	}
@@ -63,13 +62,13 @@ func kyber1024Decapsulate(scheme circlkem.Scheme, secretKey secretKeyData, ciphe
 
 	// The scheme copies the key bytes, so wipe ours as soon as they are parsed.
 	skBytes := secretKey.Data()
-	sk, err := scheme.UnmarshalBinaryPrivateKey(skBytes)
+	sk, err := kyber1024Scheme.UnmarshalBinaryPrivateKey(skBytes)
 	crypto.Zeroize(skBytes)
 	if err != nil {
 		return nil, &UnmarshalError{Algorithm: "kyber1024", KeyKind: "secret", Err: err}
 	}
 
-	ss, err := scheme.Decapsulate(sk, ciphertext.Data())
+	ss, err := kyber1024Scheme.Decapsulate(sk, ciphertext.Data())
 	if err != nil {
 		return nil, &DecapsulationError{Algorithm: "kyber1024", Err: err}
 	}
@@ -91,7 +90,7 @@ func (k *Kyber1024KEM) KeyType() KeyType {
 
 // Generate creates a new Kyber-1024 key pair.
 func (k *Kyber1024KEM) Generate() (*KeyPair, error) {
-	pkBytes, skBytes, err := kyber1024Generate(kyber1024Scheme)
+	pkBytes, skBytes, err := kyber1024Generate()
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +109,7 @@ func (k *Kyber1024KEM) Generate() (*KeyPair, error) {
 
 // Encapsulate generates a shared secret and ciphertext for the given public key.
 func (k *Kyber1024KEM) Encapsulate(publicKey *PublicKey) (*SharedSecret, *Ciphertext, error) {
-	ct, ssBytes, err := kyber1024Encapsulate(kyber1024Scheme, publicKey)
+	ct, ssBytes, err := kyber1024Encapsulate(publicKey)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -124,7 +123,7 @@ func (k *Kyber1024KEM) Encapsulate(publicKey *PublicKey) (*SharedSecret, *Cipher
 
 // Decapsulate recovers the shared secret from the given ciphertext using the secret key.
 func (k *Kyber1024KEM) Decapsulate(secretKey *SecretKey, ciphertext *Ciphertext) (*SharedSecret, error) {
-	ssBytes, err := kyber1024Decapsulate(kyber1024Scheme, secretKey, ciphertext)
+	ssBytes, err := kyber1024Decapsulate(secretKey, ciphertext)
 	if err != nil {
 		return nil, err
 	}

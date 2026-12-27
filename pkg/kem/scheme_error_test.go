@@ -270,10 +270,10 @@ func TestKyber1024KEMDecapsulateSchemeError(t *testing.T) {
 // --- GuardedKyber1024 error path tests ---
 
 func TestGuardedKyber1024GenerateKeyPairError(t *testing.T) {
-	orig := guardedKyber1024Scheme
-	defer func() { guardedKyber1024Scheme = orig }()
+	orig := kyber1024Scheme
+	defer func() { kyber1024Scheme = orig }()
 
-	guardedKyber1024Scheme = &errScheme{real: orig, generateErr: errInjected}
+	kyber1024Scheme = &errScheme{real: orig, generateErr: errInjected}
 	g := NewGuardedKyber1024()
 	_, err := g.Generate()
 	if err == nil {
@@ -285,10 +285,10 @@ func TestGuardedKyber1024GenerateKeyPairError(t *testing.T) {
 }
 
 func TestGuardedKyber1024GenerateMarshalPublicKeyError(t *testing.T) {
-	orig := guardedKyber1024Scheme
-	defer func() { guardedKyber1024Scheme = orig }()
+	orig := kyber1024Scheme
+	defer func() { kyber1024Scheme = orig }()
 
-	guardedKyber1024Scheme = &errScheme{real: orig, marshalPKErr: errInjected}
+	kyber1024Scheme = &errScheme{real: orig, marshalPKErr: errInjected}
 	g := NewGuardedKyber1024()
 	_, err := g.Generate()
 	if err == nil {
@@ -300,10 +300,10 @@ func TestGuardedKyber1024GenerateMarshalPublicKeyError(t *testing.T) {
 }
 
 func TestGuardedKyber1024GenerateMarshalSecretKeyError(t *testing.T) {
-	orig := guardedKyber1024Scheme
-	defer func() { guardedKyber1024Scheme = orig }()
+	orig := kyber1024Scheme
+	defer func() { kyber1024Scheme = orig }()
 
-	guardedKyber1024Scheme = &errScheme{real: orig, marshalSKErr: errInjected}
+	kyber1024Scheme = &errScheme{real: orig, marshalSKErr: errInjected}
 	g := NewGuardedKyber1024()
 	_, err := g.Generate()
 	if err == nil {
@@ -315,8 +315,8 @@ func TestGuardedKyber1024GenerateMarshalSecretKeyError(t *testing.T) {
 }
 
 func TestGuardedKyber1024EncapsulateSchemeError(t *testing.T) {
-	orig := guardedKyber1024Scheme
-	defer func() { guardedKyber1024Scheme = orig }()
+	orig := kyber1024Scheme
+	defer func() { kyber1024Scheme = orig }()
 
 	g := NewGuardedKyber1024()
 	kp, err := g.Generate()
@@ -325,7 +325,7 @@ func TestGuardedKyber1024EncapsulateSchemeError(t *testing.T) {
 	}
 	defer kp.Destroy()
 
-	guardedKyber1024Scheme = &errScheme{real: orig, encapsulateErr: errInjected}
+	kyber1024Scheme = &errScheme{real: orig, encapsulateErr: errInjected}
 	_, _, err = g.Encapsulate(kp.Public)
 	if err == nil {
 		t.Fatal("Encapsulate() should return error when scheme.Encapsulate fails")
@@ -336,8 +336,8 @@ func TestGuardedKyber1024EncapsulateSchemeError(t *testing.T) {
 }
 
 func TestGuardedKyber1024DecapsulateSchemeDecapError(t *testing.T) {
-	orig := guardedKyber1024Scheme
-	defer func() { guardedKyber1024Scheme = orig }()
+	orig := kyber1024Scheme
+	defer func() { kyber1024Scheme = orig }()
 
 	g := NewGuardedKyber1024()
 	kp, err := g.Generate()
@@ -351,7 +351,7 @@ func TestGuardedKyber1024DecapsulateSchemeDecapError(t *testing.T) {
 		t.Fatalf("Encapsulate() error: %v", err)
 	}
 
-	guardedKyber1024Scheme = &errScheme{real: orig, decapsulateErr: errInjected}
+	kyber1024Scheme = &errScheme{real: orig, decapsulateErr: errInjected}
 	_, err = g.Decapsulate(kp.Secret, ct)
 	if err == nil {
 		t.Fatal("Decapsulate() should return error when scheme.Decapsulate fails")
@@ -362,8 +362,8 @@ func TestGuardedKyber1024DecapsulateSchemeDecapError(t *testing.T) {
 }
 
 func TestGuardedKyber1024DecapsulateUnmarshalSKError(t *testing.T) {
-	orig := guardedKyber1024Scheme
-	defer func() { guardedKyber1024Scheme = orig }()
+	orig := kyber1024Scheme
+	defer func() { kyber1024Scheme = orig }()
 
 	g := NewGuardedKyber1024()
 	kp, err := g.Generate()
@@ -377,7 +377,7 @@ func TestGuardedKyber1024DecapsulateUnmarshalSKError(t *testing.T) {
 		t.Fatalf("Encapsulate() error: %v", err)
 	}
 
-	guardedKyber1024Scheme = &errScheme{real: orig, unmarshalSKErr: errInjected}
+	kyber1024Scheme = &errScheme{real: orig, unmarshalSKErr: errInjected}
 	_, err = g.Decapsulate(kp.Secret, ct)
 	if err == nil {
 		t.Fatal("Decapsulate() should return error when UnmarshalBinaryPrivateKey fails")
@@ -388,8 +388,8 @@ func TestGuardedKyber1024DecapsulateUnmarshalSKError(t *testing.T) {
 }
 
 func TestGuardedKyber1024EncapsulateUnmarshalPKError(t *testing.T) {
-	orig := guardedKyber1024Scheme
-	defer func() { guardedKyber1024Scheme = orig }()
+	orig := kyber1024Scheme
+	defer func() { kyber1024Scheme = orig }()
 
 	g := NewGuardedKyber1024()
 	kp, err := g.Generate()
@@ -398,7 +398,7 @@ func TestGuardedKyber1024EncapsulateUnmarshalPKError(t *testing.T) {
 	}
 	defer kp.Destroy()
 
-	guardedKyber1024Scheme = &errScheme{real: orig, unmarshalPKErr: errInjected}
+	kyber1024Scheme = &errScheme{real: orig, unmarshalPKErr: errInjected}
 	_, _, err = g.Encapsulate(kp.Public)
 	if err == nil {
 		t.Fatal("Encapsulate() should return error when UnmarshalBinaryPublicKey fails")
@@ -411,10 +411,10 @@ func TestGuardedKyber1024EncapsulateUnmarshalPKError(t *testing.T) {
 // --- Panic recovery tests for GuardedKyber1024 defer/recover blocks ---
 
 func TestGuardedKyber1024GeneratePanicRecovery(t *testing.T) {
-	orig := guardedKyber1024Scheme
-	defer func() { guardedKyber1024Scheme = orig }()
+	orig := kyber1024Scheme
+	defer func() { kyber1024Scheme = orig }()
 
-	guardedKyber1024Scheme = &panicScheme{real: orig, panicOnGenerate: true}
+	kyber1024Scheme = &panicScheme{real: orig, panicOnGenerate: true}
 	g := NewGuardedKyber1024()
 	_, err := g.Generate()
 	if err == nil {
@@ -426,8 +426,8 @@ func TestGuardedKyber1024GeneratePanicRecovery(t *testing.T) {
 }
 
 func TestGuardedKyber1024EncapsulatePanicRecovery(t *testing.T) {
-	orig := guardedKyber1024Scheme
-	defer func() { guardedKyber1024Scheme = orig }()
+	orig := kyber1024Scheme
+	defer func() { kyber1024Scheme = orig }()
 
 	g := NewGuardedKyber1024()
 	kp, err := g.Generate()
@@ -436,7 +436,7 @@ func TestGuardedKyber1024EncapsulatePanicRecovery(t *testing.T) {
 	}
 	defer kp.Destroy()
 
-	guardedKyber1024Scheme = &panicScheme{real: orig, panicOnEncap: true}
+	kyber1024Scheme = &panicScheme{real: orig, panicOnEncap: true}
 	_, _, err = g.Encapsulate(kp.Public)
 	if err == nil {
 		t.Fatal("Encapsulate() should return error when panic is recovered")
@@ -447,8 +447,8 @@ func TestGuardedKyber1024EncapsulatePanicRecovery(t *testing.T) {
 }
 
 func TestGuardedKyber1024DecapsulatePanicRecovery(t *testing.T) {
-	orig := guardedKyber1024Scheme
-	defer func() { guardedKyber1024Scheme = orig }()
+	orig := kyber1024Scheme
+	defer func() { kyber1024Scheme = orig }()
 
 	g := NewGuardedKyber1024()
 	kp, err := g.Generate()
@@ -462,7 +462,7 @@ func TestGuardedKyber1024DecapsulatePanicRecovery(t *testing.T) {
 		t.Fatalf("Encapsulate() error: %v", err)
 	}
 
-	guardedKyber1024Scheme = &panicScheme{real: orig, panicOnDecap: true}
+	kyber1024Scheme = &panicScheme{real: orig, panicOnDecap: true}
 	_, err = g.Decapsulate(kp.Secret, ct)
 	if err == nil {
 		t.Fatal("Decapsulate() should return error when panic is recovered")
@@ -473,8 +473,8 @@ func TestGuardedKyber1024DecapsulatePanicRecovery(t *testing.T) {
 }
 
 func TestGuardedSecretKeyDecapsulateGuardedPanicRecovery(t *testing.T) {
-	orig := guardedKyber1024Scheme
-	defer func() { guardedKyber1024Scheme = orig }()
+	orig := kyber1024Scheme
+	defer func() { kyber1024Scheme = orig }()
 
 	g := NewGuardedKyber1024()
 	kp, err := g.Generate()
@@ -488,7 +488,7 @@ func TestGuardedSecretKeyDecapsulateGuardedPanicRecovery(t *testing.T) {
 		t.Fatalf("Encapsulate() error: %v", err)
 	}
 
-	guardedKyber1024Scheme = &panicScheme{real: orig, panicOnDecap: true}
+	kyber1024Scheme = &panicScheme{real: orig, panicOnDecap: true}
 	_, err = kp.Secret.DecapsulateGuarded(ct.Serialize())
 	if err == nil {
 		t.Fatal("DecapsulateGuarded() should return error when panic is recovered")
