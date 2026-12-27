@@ -71,7 +71,8 @@ func (cs *NKhfsCipherState) Encrypt(ad, plaintext []byte) ([]byte, error) {
 
 // Decrypt decrypts ciphertext using ChaCha20-Poly1305 with the current nonce,
 // using ad as additional data. The nonce is incremented after each successful call.
-// Returns NKhfsNonceExhaustedError if the nonce counter would overflow.
+// Returns NKhfsNonceExhaustedError if the nonce counter would overflow, and
+// *ClientConnectionError if authentication fails.
 func (cs *NKhfsCipherState) Decrypt(ad, ciphertext []byte) ([]byte, error) {
 	if cs.nonce == math.MaxUint64 {
 		return nil, &NKhfsNonceExhaustedError{}
@@ -242,7 +243,10 @@ func noiseHKDF2(ck, ikm []byte) ([]byte, error) {
 }
 
 // x25519DH performs a Diffie-Hellman key exchange using Curve25519.
-// Returns NKhfsDHError if the result is the all-zero point (low-order point attack).
+// It returns the error from curve25519.X25519 for an input of the wrong
+// length or a low-order public key (all-zero result); the NKhfsDHError check
+// is a second guard for the all-zero result. The caller must zeroize the
+// returned shared secret.
 func x25519DH(privateKey, publicKey []byte) ([]byte, error) {
 	result, err := curve25519.X25519(privateKey, publicKey)
 	if err != nil {

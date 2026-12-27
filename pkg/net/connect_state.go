@@ -11,6 +11,8 @@ import (
 )
 
 // ConnectConfig contains configuration for connection state management.
+// ConnectState stores it, but no code in this module applies these limits
+// yet: a caller that needs them must enforce them itself.
 type ConnectConfig struct {
 	// ConnectTimeout is the maximum time allowed for each connection attempt.
 	ConnectTimeout time.Duration
@@ -60,8 +62,9 @@ type ConnectionResources struct {
 }
 
 // ConnectState manages the state for establishing connections to Signal
-// services. It holds the connection configuration and tracks the recent
-// outcomes of each route for route selection.
+// services. It holds the connection configuration and records the recent
+// outcome of each route. Nothing in this package reads the recorded outcomes
+// yet, so they do not affect route selection.
 type ConnectState struct {
 	mu     sync.Mutex
 	config ConnectConfig

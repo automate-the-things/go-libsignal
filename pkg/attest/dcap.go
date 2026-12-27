@@ -42,6 +42,9 @@ var intelQEVendorID = [16]byte{
 //   - expectedMREnclave: the expected MRENCLAVE value
 //   - acceptableSWAdvisories: SW advisory IDs known to be mitigated
 //   - currentTime: time for validity checking (should include skew adjustment)
+//
+// expectedMREnclave must not be nil. Every failure is returned as an
+// *AttestationError.
 func VerifyRemoteAttestation(
 	evidenceBytes []byte,
 	endorsementBytes []byte,
@@ -77,8 +80,9 @@ func VerifyRemoteAttestation(
 	return attestation.claims, nil
 }
 
-// AttestationMetrics extracts attestation metrics from evidence and endorsements.
-// Returns metrics including QE report fields when parseable.
+// AttestationMetrics extracts attestation metrics from the evidence; it does
+// not read endorsementBytes. The map holds the QE report fields when the
+// evidence parses and is empty otherwise; the error is always nil.
 func AttestationMetrics(evidenceBytes []byte, endorsementBytes []byte) (map[string]int64, error) {
 	metrics := make(map[string]int64)
 
