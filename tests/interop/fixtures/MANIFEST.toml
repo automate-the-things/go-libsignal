@@ -382,9 +382,9 @@ purpose = "Hand-extracted SVR4 OPRF KAT from rust/svrb/src/lib.rs::test::output_
 path = "protocol/group_id_from_distribution_id.json"
 upstream = "protocol/src/group_cipher.rs"
 upstream_kind = "computed"
-sha256 = "5b163d94f863896f4583be6b41474bec6c82b8b59d5b202868d554f2b68a4198"
+sha256 = "57e6d6591522f5f2f14ec3aab319b0673e8939f63f1d7b612414c7f4ffdf466d"
 size = 973
-purpose = "Distribution-ID to group-ID transform parity. Verifies that Go's distributionIDToGroupID produces the standard hyphenated UUID string (identical to Rust Uuid::Display) from a 16-byte distribution ID. Three fixed inputs cover the representative, all-zeros, and all-0xFF cases."
+purpose = "Distribution-ID to group-ID transform parity. Verifies that Go's DistributionIDToGroupID produces the standard hyphenated UUID string (identical to Rust Uuid::Display) from a 16-byte distribution ID. Three fixed inputs cover the representative, all-zeros, and all-0xFF cases."
 
 [[fixture]]
 path = "wire/sealed_sender_v1.json"

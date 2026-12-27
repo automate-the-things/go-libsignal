@@ -27,7 +27,7 @@ var testDistributionID = [16]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
 // testGroupID returns the UUID-formatted group ID that Decrypt derives
 // from testDistributionID.
 func testGroupID() string {
-	return distributionIDToGroupID(testDistributionID)
+	return DistributionIDToGroupID(testDistributionID)
 }
 
 func TestNewGroupCipher(t *testing.T) {
@@ -1071,7 +1071,7 @@ func TestDecryptUsesDistributionIDFromMessage(t *testing.T) {
 
 	distA := [16]byte{0xAA, 0xBB, 0xCC, 0xDD, 0x11, 0x22, 0x33, 0x44,
 		0x55, 0x66, 0x77, 0x88, 0x99, 0x00, 0xAA, 0xBB}
-	groupIDA := distributionIDToGroupID(distA)
+	groupIDA := DistributionIDToGroupID(distA)
 
 	aliceAddress := protocol.NewSignalAddress("alice", 1)
 	senderKeyNameA := protocol.NewSenderKeyName(groupIDA, aliceAddress)
@@ -1139,7 +1139,7 @@ func TestDecryptNoRecordForDistributionID(t *testing.T) {
 
 	distA := [16]byte{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
 		0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00}
-	groupIDA := distributionIDToGroupID(distA)
+	groupIDA := DistributionIDToGroupID(distA)
 
 	aliceAddress := protocol.NewSignalAddress("alice", 1)
 	senderKeyNameA := protocol.NewSenderKeyName(groupIDA, aliceAddress)
@@ -1162,7 +1162,7 @@ func TestDecryptNoRecordForDistributionID(t *testing.T) {
 	// Bob: has a session for distribution B (different from A) but NOT for A.
 	distB := [16]byte{0xFF, 0xEE, 0xDD, 0xCC, 0xBB, 0xAA, 0x99, 0x88,
 		0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0x00}
-	groupIDB := distributionIDToGroupID(distB)
+	groupIDB := DistributionIDToGroupID(distB)
 	senderKeyNameB := protocol.NewSenderKeyName(groupIDB, aliceAddress)
 
 	bobStore := newInMemorySenderKeyStore()
@@ -1218,9 +1218,9 @@ func TestDistributionIDToGroupID(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := distributionIDToGroupID(tt.id)
+			got := DistributionIDToGroupID(tt.id)
 			if got != tt.want {
-				t.Errorf("distributionIDToGroupID() = %q, want %q", got, tt.want)
+				t.Errorf("DistributionIDToGroupID() = %q, want %q", got, tt.want)
 			}
 		})
 	}

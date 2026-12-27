@@ -124,7 +124,7 @@ func (c *GroupCipher) Decrypt(senderKeyMessage *protocol.SenderKeyMessage) ([]by
 	// matching the Rust reference which uses skm.distribution_id() for
 	// load_sender_key rather than an externally-provided identifier.
 	distributionID := senderKeyMessage.DistributionID()
-	groupID := distributionIDToGroupID(distributionID)
+	groupID := DistributionIDToGroupID(distributionID)
 	lookupName := protocol.NewSenderKeyName(groupID, c.senderKeyID.Sender())
 
 	keyRecord, err := c.senderKeyStore.LoadSenderKey(lookupName)
@@ -203,8 +203,8 @@ func (c *GroupCipher) verifySignature(signingPubKey ecc.ECPublicKeyable,
 func (c *GroupCipher) getSenderKey(senderKeyState *record.SenderKeyState, iteration uint32) (*ratchet.SenderMessageKey, error) {
 	senderChainKey := senderKeyState.SenderChainKey()
 	if senderChainKey.Iteration() > iteration {
-		if senderKeyState.HasSenderMessageKey(iteration) {
-			return senderKeyState.RemoveSenderMessageKey(iteration), nil
+		if key := senderKeyState.RemoveSenderMessageKey(iteration); key != nil {
+			return key, nil
 		}
 		return nil, newOldCounterError(senderChainKey.Iteration(), iteration)
 	}
@@ -251,10 +251,4 @@ func (c *GroupCipher) getSenderKey(senderKeyState *record.SenderKeyState, iterat
 func DistributionIDToGroupID(id [16]byte) string {
 	h := hex.EncodeToString(id[:])
 	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:32]
-}
-
-// distributionIDToGroupID is the package-internal alias used by Decrypt and
-// Encrypt so callers within this package are not affected by the rename.
-func distributionIDToGroupID(id [16]byte) string {
-	return DistributionIDToGroupID(id)
 }

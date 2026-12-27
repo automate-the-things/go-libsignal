@@ -15,17 +15,17 @@ const maxMessageKeys = 2000
 const maxSenderKeyStates = 5
 
 // SenderKeyStateSerializer is an interface for serializing and deserializing
-// a Signal State into bytes. An implementation of this interface should be
+// a sender key state into bytes. An implementation of this interface should be
 // used to encode/decode the object into JSON, Protobuffers, etc.
 type SenderKeyStateSerializer interface {
 	Serialize(state *SenderKeyStateStructure) ([]byte, error)
 	Deserialize(serialized []byte) (*SenderKeyStateStructure, error)
 }
 
-// NewSenderKeyStateFromBytes will return a Signal State from the given
+// NewSenderKeyStateFromBytes will return a sender key state from the given
 // bytes using the given serializer.
 func NewSenderKeyStateFromBytes(serialized []byte, serializer SenderKeyStateSerializer) (*SenderKeyState, error) {
-	// Use the given serializer to decode the signal message.
+	// Use the given serializer to decode the sender key state.
 	stateStructure, err := serializer.Deserialize(serialized)
 	if err != nil {
 		return nil, err
@@ -58,19 +58,11 @@ func NewSenderKeyState(messageVersion uint32, keyID uint32, iteration uint32, ch
 func NewSenderKeyStateFromPublicKey(messageVersion uint32, keyID uint32, iteration uint32, chainKey []byte,
 	signatureKey ecc.ECPublicKeyable, serializer SenderKeyStateSerializer) *SenderKeyState {
 
-	keyPair := ecc.NewECKeyPair(signatureKey, nil)
-
-	return &SenderKeyState{
-		keys:           make([]*ratchet.SenderMessageKey, 0, maxMessageKeys/2),
-		keyID:          keyID,
-		messageVersion: messageVersion,
-		senderChainKey: ratchet.NewSenderChainKey(iteration, chainKey),
-		signingKeyPair: keyPair,
-		serializer:     serializer,
-	}
+	return NewSenderKeyState(messageVersion, keyID, iteration, chainKey,
+		ecc.NewECKeyPair(signatureKey, nil), serializer)
 }
 
-// NewSenderKeyStateFromStructure will return a new session state with the
+// NewSenderKeyStateFromStructure will return a new sender key state with the
 // given state structure. This structure is given back from an
 // implementation of the sender key state serializer.
 func NewSenderKeyStateFromStructure(structure *SenderKeyStateStructure,

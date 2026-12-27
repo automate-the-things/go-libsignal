@@ -75,7 +75,7 @@ func (e *Error) Error() string {
 	case errInvalidSenderKeySession:
 		return "groups: invalid sender key session (nil chain key)"
 	case errSignatureVerification:
-		return "groups: sender key state failed signature verification"
+		return "groups: sender key message failed signature verification"
 	case errTooManyFutureMessages:
 		return "groups: over 25000 messages into the future"
 	case errOldCounter:

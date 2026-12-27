@@ -1,7 +1,7 @@
 {
   "source": "rust/protocol/src/group_cipher.rs:16-73",
   "rust_rev": "98915c442d",
-  "purpose": "Distribution ID (UUID) to group-ID string transform parity. The Go distributionIDToGroupID produces the standard hyphenated UUID string identical to Rust Uuid::Display from the same 16 bytes.",
+  "purpose": "Distribution ID (UUID) to group-ID string transform parity. The Go DistributionIDToGroupID produces the standard hyphenated UUID string identical to Rust Uuid::Display from the same 16 bytes.",
   "vectors": [
     {
       "name": "fixed_uuid_1",

@@ -10,11 +10,11 @@ import (
 // SenderKey objects into bytes. An implementation of this interface should be
 // used to encode/decode the object into JSON, Protobuffers, etc.
 type SenderKeySerializer interface {
-	Serialize(preKey *SenderKeyStructure) ([]byte, error)
+	Serialize(senderKey *SenderKeyStructure) ([]byte, error)
 	Deserialize(serialized []byte) (*SenderKeyStructure, error)
 }
 
-// NewSenderKeyFromBytes will return a prekey record from the given bytes using the given serializer.
+// NewSenderKeyFromBytes will return a sender key record from the given bytes using the given serializer.
 func NewSenderKeyFromBytes(serialized []byte, serializer SenderKeySerializer,
 	stateSerializer SenderKeyStateSerializer) (*SenderKey, error) {
 
@@ -57,7 +57,7 @@ func NewSenderKeyFromStruct(structure *SenderKeyStructure, serializer SenderKeyS
 		}
 	}
 
-	// Build and return our session.
+	// Build and return our record.
 	senderKey := &SenderKey{
 		senderKeyStates: senderKeyStates,
 		serializer:      serializer,
@@ -85,8 +85,7 @@ type SenderKeyStructure struct {
 	SenderKeyStates []*SenderKeyStateStructure
 }
 
-// SenderKey record is a structure for storing pre keys inside
-// a SenderKeyStore.
+// SenderKey is a record of sender key states, as stored in a SenderKeyStore.
 type SenderKey struct {
 	senderKeyStates []*SenderKeyState
 	serializer      SenderKeySerializer
@@ -114,8 +113,7 @@ func (k *SenderKey) GetSenderKeyStateByID(keyID uint32) (*SenderKeyState, error)
 	return nil, ErrNoSenderKeyForID
 }
 
-// IsEmpty will return false if there is more than one state in this
-// senderkey record.
+// IsEmpty reports whether this sender key record holds no states.
 func (k *SenderKey) IsEmpty() bool {
 	return len(k.senderKeyStates) == 0
 }
