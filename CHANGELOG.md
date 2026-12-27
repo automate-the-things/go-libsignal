@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `record.Session.Destroy` and `SenderKey.Destroy` in `pkg/groups/state/record`
+  release the guarded memory of a record. Both are safe to call twice and on
+  nil. The library never releases a record that a store handed out or was
+  given. A store that hands out copies releases each copy at the next load for
+  the same address or name, and releases the entry it replaces. The caller
+  releases `DeferredActions.SessionRecord` when the store keeps its own copy.
+  The README and the examples show such stores.
+
 ### Security
 
 - Bumped `golang.org/x/net` from v0.62.0 to v0.64.0 in the `tools/` module
