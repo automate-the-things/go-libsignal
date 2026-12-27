@@ -32,7 +32,9 @@ type NumericFingerprintGenerator struct {
 }
 
 // NewNumericFingerprintGenerator creates a generator with the given iteration
-// count. Use DefaultIterations (5200) for standard Signal Protocol behavior.
+// count, which must be between 2 and 1,000,000 inclusive; otherwise it
+// returns an *InvalidIterationCountError. Use DefaultIterations (5200) for
+// standard Signal Protocol behavior.
 func NewNumericFingerprintGenerator(iterations uint32) (*NumericFingerprintGenerator, error) {
 	if err := checkIterations(iterations); err != nil {
 		return nil, err
@@ -82,7 +84,8 @@ func (g *NumericFingerprintGenerator) CreateFor(
 // CreateForMultiple generates a Fingerprint for multiple identity keys per
 // party. This is used when a party has multiple identity keys (e.g., across
 // devices). The keys are sorted by serialized form and concatenated before
-// hashing, so their input order does not matter.
+// hashing, so their input order does not matter. Each party needs at least
+// one key; otherwise it returns a *ParsingError.
 func (g *NumericFingerprintGenerator) CreateForMultiple(
 	version uint32,
 	localStableID []byte,
