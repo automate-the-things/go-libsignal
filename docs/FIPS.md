@@ -247,8 +247,8 @@ ending it, at the cost of a new dependency for a weaker guarantee than an import
 edge already gives.
 
 The register is a table of module-relative package directories and the
-primitives reachable from each. **42 of the module's 71 packages** are listed;
-the other 29 are absent, and their absence asserts something stronger than an
+primitives reachable from each. **42 of the module's 72 packages** are listed;
+the other 30 are absent, and their absence asserts something stronger than an
 exemption — that no package holding a registered primitive is reachable from
 them at all. (A primitive written out in this repository is not registered, so
 absence says nothing about one.) The counts are of directories that hold non-test
@@ -258,7 +258,7 @@ Go source, which is what the audit reads:
 sed -n '/^var reachRegister/,/^}/p' tests/fipsaudit/fipsaudit_test.go \
   | grep -cE '^[[:space:]]+"[^"]+":'                                    # 42
 git ls-files '*.go' | grep -v '_test\.go$' | xargs -n1 dirname \
-  | sort -u | wc -l                                                     # 71
+  | sort -u | wc -l                                                     # 72
 ```
 
 A new import edge into a registered package fails
@@ -394,7 +394,7 @@ removes from the gate:
 
 ```
 git grep -lE '^//go:build .*!fips140only' -- '*_test.go' \
-  | xargs grep -cE '^func (Test|Fuzz)[^a-z]'    # one count per file, 1,185 in all
+  | xargs grep -cE '^func (Test|Fuzz)[^a-z]'    # one count per file, 1,202 in all
 ```
 
 Not every test in a file trips the module; many header comments say how many
@@ -423,11 +423,11 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 | `noise_nkhfs_server_test.go` | 5 | X25519 | the Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256 pattern requires it (Noise Protocol Framework rev 34) |
 | `noise_nkhfs_test.go` | 17 | X25519 and ChaCha20-Poly1305 | the Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256 pattern names both (Noise Protocol Framework rev 34) |
 
-#### `pkg/cipher` — 35 exempt tests
+#### `pkg/cipher` — 36 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `aesgcm_test.go` | 10 | AES-256-GCM under a caller-supplied nonce | the API under test takes the nonce from its caller, as rust/crypto/src/aes_gcm.rs does, so it cannot be replaced by the module-generated nonce of NewGCMWithRandomNonce |
+| `aesgcm_test.go` | 11 | AES-256-GCM under a caller-supplied nonce | the API under test takes the nonce from its caller, as rust/crypto/src/aes_gcm.rs does, so it cannot be replaced by the module-generated nonce of NewGCMWithRandomNonce |
 | `hpke_test.go` | 25 | X25519 | RFC 9180 fixes DHKEM(X25519, HKDF-SHA256) for the Base_X25519_HkdfSha256_Aes256Gcm suite this package implements (rust/crypto/src/hpke.rs) |
 
 #### `pkg/ecc` — 150 exempt tests
@@ -435,10 +435,11 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
 | `curve_test.go` | 62 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `coverage_boost_test.go` | 21 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `guarded_key_test.go` | 31 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `ec_key_pair_test.go` | 2 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `guarded_key_test.go` | 32 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `sign_curve25519_test.go` | 6 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `vxeddsa_consistency_test.go` | 3 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `vxeddsa_test.go` | 23 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `vxeddsa_test.go` | 35 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `vxeddsa_vectors_test.go` | 10 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 
 #### `pkg/groups` — 55 exempt tests
@@ -492,14 +493,13 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `decryption_error_message_test.go` | 14 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `decryption_error_message_test.go` | 15 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `plaintext_content_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `pre_key_signal_message_test.go` | 12 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `sender_key_distribution_message_test.go` | 6 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `sender_key_message_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `signal_message_test.go` | 19 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `sender_key_distribution_message_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `sender_key_message_test.go` | 9 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `signal_message_test.go` | 22 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `addresses_test.go` | 16 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `protocol_coverage_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `skdm_release_test.go` | 2 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 
 #### `pkg/ratchet` — 36 exempt tests
