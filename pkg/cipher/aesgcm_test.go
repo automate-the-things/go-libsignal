@@ -231,3 +231,23 @@ func TestAES256GCMDecryption_EmptyFeedThenVerify(t *testing.T) {
 		t.Errorf("expected empty plaintext, got %d bytes", len(got))
 	}
 }
+
+// TestVerifyTag_InvalidTagLength checks that a short tag is reported as a tag
+// error and not as a nonce error.
+func TestVerifyTag_InvalidTagLength(t *testing.T) {
+	d, err := NewAES256GCMDecryption(make([]byte, 32), make([]byte, AESGCMNonceSize), nil)
+	if err != nil {
+		t.Fatalf("NewAES256GCMDecryption: %v", err)
+	}
+	_, err = d.VerifyTag(make([]byte, 8))
+	var tagErr *InvalidTagLengthError
+	if !errors.As(err, &tagErr) {
+		t.Fatalf("expected *InvalidTagLengthError, got %T: %v", err, err)
+	}
+	if tagErr.Got != 8 || tagErr.Expected != AESGCMTagSize {
+		t.Errorf("got %+v", tagErr)
+	}
+	if errors.Is(err, &ErrInvalidNonceLength{}) {
+		t.Error("a tag length error must not match ErrInvalidNonceLength")
+	}
+}

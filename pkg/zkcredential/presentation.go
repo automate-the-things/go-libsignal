@@ -413,8 +413,10 @@ func (v *PresentationProofVerifier) AddRevealedAttribute(attr RevealedAttribute)
 	v.core.addAttribute([]*ristretto255.Element{attr.AsPoint()}, nil)
 }
 
+// finalizePublicAttrs derives the public attribute point from a copy of the
+// hash state, so a verifier gives the same point on every call.
 func (v *PresentationProofVerifier) finalizePublicAttrs() {
-	v.core.attrPoints[0] = v.publicAttrs.MustGetPoint()
+	v.core.attrPoints[0] = v.publicAttrs.Clone().MustGetPoint()
 }
 
 // Verify verifies the presentation proof against the given key pair.

@@ -3,11 +3,13 @@ package logger
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 )
 
-// DefaultLogger is used if no logger has been set up.
+// defaultLogger is used if no logger has been set up.
 type defaultLogger struct {
+	mu         sync.Mutex // guards namespaces
 	namespaces []string
 }
 
@@ -30,6 +32,8 @@ func (d *defaultLogger) log(level, caller, msg string) {
 // shouldLog determines whether or not the given caller should
 // be allowed to log messages.
 func (d *defaultLogger) shouldLog(caller string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	shouldLog := false
 	d.ensureNamespaces()
 	for _, namespace := range d.namespaces {
@@ -46,6 +50,7 @@ func (d *defaultLogger) shouldLog(caller string) bool {
 
 // ensureNamespaces checks to see if our list of loggable namespaces
 // has been initialized or not. If not, it defaults to log all.
+// The caller holds d.mu when d is shared.
 func (d *defaultLogger) ensureNamespaces() {
 	if d.namespaces == nil {
 		d.namespaces = []string{"all"}
@@ -81,5 +86,7 @@ func (d *defaultLogger) Error(caller, msg string) {
 //	logger.Configure("RootKey.go,Curve.go")
 //	logger.Configure("all")
 func (d *defaultLogger) Configure(settings string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	d.namespaces = strings.Split(settings, ",")
 }

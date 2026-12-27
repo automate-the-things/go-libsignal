@@ -55,8 +55,10 @@ func (b *IssuanceProofBuilder) AddAttribute(attr Attribute) error {
 	return nil
 }
 
+// finalizePublicAttrs derives the public attribute point from a copy of the
+// hash state, so a builder gives the same point on every call.
 func (b *IssuanceProofBuilder) finalizePublicAttrs() {
-	b.attrPoints[0] = b.publicAttrs.MustGetPoint()
+	b.attrPoints[0] = b.publicAttrs.Clone().MustGetPoint()
 }
 
 // getPokshoStatement builds the poksho Statement for issuance proofs.

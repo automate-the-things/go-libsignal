@@ -479,8 +479,8 @@ type PolyDecoder struct {
 	// channels, sorted and deduplicated by x-value.
 	pts [NumPolys]sortedPtSet
 
-	// IsComplete is set to true after the message has been successfully decoded
-	// once, preventing decoded_message from returning a second time.
+	// IsComplete makes DecodedMessage return (nil, false). The caller sets it;
+	// the decoder only carries it, as the Rust decoder does.
 	IsComplete bool
 }
 
@@ -578,8 +578,8 @@ func (d *PolyDecoder) AddChunk(c Chunk) {
 
 // DecodedMessage attempts to reconstruct and return the original message.
 // Returns (msg, true) when sufficient points have been collected, or
-// (nil, false) otherwise. Once the decoder returns a message, subsequent
-// calls always return (nil, false) (is_complete semantics from Rust).
+// (nil, false) otherwise or when IsComplete is set. It does not set
+// IsComplete, so a later call decodes the message again.
 // Mirrors Rust's Decoder::decoded_message.
 func (d *PolyDecoder) DecodedMessage() ([]byte, bool) {
 	if d.IsComplete {

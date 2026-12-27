@@ -234,7 +234,7 @@ func (d *AES256GCMDecryption) Decrypt(buf []byte) {
 // Rust source: rust/crypto/src/aes_gcm.rs:186-191
 func (d *AES256GCMDecryption) VerifyTag(tag []byte) ([]byte, error) {
 	if len(tag) != AESGCMTagSize {
-		return nil, &ErrInvalidNonceLength{Got: len(tag), Expected: AESGCMTagSize}
+		return nil, &InvalidTagLengthError{Got: len(tag), Expected: AESGCMTagSize}
 	}
 
 	block, err := aes.NewCipher(d.key)

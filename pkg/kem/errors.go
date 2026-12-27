@@ -107,6 +107,11 @@ func (e *KeyTypeMismatchError) Error() string {
 	return fmt.Sprintf("kem: key type mismatch: expected 0x%02x, got 0x%02x", e.Expected, e.Actual)
 }
 
+// Is reports whether target is ErrKeyTypeMismatch.
+func (e *KeyTypeMismatchError) Is(target error) bool {
+	return target == ErrKeyTypeMismatch
+}
+
 // GuardedKeyAllocationError indicates a failure allocating guarded key memory.
 type GuardedKeyAllocationError struct {
 	Operation string
@@ -129,6 +134,11 @@ type GuardedKeyDestroyedError struct{}
 
 func (e *GuardedKeyDestroyedError) Error() string {
 	return "kem: guarded key has been destroyed"
+}
+
+// Is reports whether target is ErrGuardedKeyDestroyed.
+func (e *GuardedKeyDestroyedError) Is(target error) bool {
+	return target == ErrGuardedKeyDestroyed
 }
 
 // DeserializeError indicates a failure deserializing a ciphertext.

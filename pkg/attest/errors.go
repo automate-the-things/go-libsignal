@@ -274,12 +274,14 @@ func (e *QETCBLevelNotFoundError) Error() string {
 	return fmt.Sprintf("no matching QE TCB level found for isvsvn %d", e.ISVSVN)
 }
 
-// PostQuantumUnsupportedError indicates that PostQuantum Noise handshakes
-// are not supported in the Go implementation.
+// PostQuantumUnsupportedError was returned before this package supported
+// post-quantum Noise handshakes.
+//
+// Deprecated: nothing returns it; the NKhfs handshake is supported.
 type PostQuantumUnsupportedError struct{}
 
 func (e *PostQuantumUnsupportedError) Error() string {
-	return "PostQuantum Noise handshakes are not supported: Go flynn/noise does not support HFS patterns"
+	return "PostQuantum Noise handshake not supported"
 }
 
 // PCKExtensionParseError indicates that the PCK certificate extension

@@ -455,21 +455,21 @@ func normalizePin(pin string) string {
 
 // transliterateDigits converts non-ASCII Unicode decimal digits to their ASCII
 // equivalents. For any digit rune where unicode.IsDigit returns true but the
-// rune is outside ASCII 0-9, it finds the zero digit of that Unicode block
-// (decimal digit blocks are contiguous runs of 10) and maps it to '0' + offset.
+// rune is outside ASCII 0-9, it maps the rune to '0' plus its value in its set
+// (every decimal digit set is a run of ten code points).
 func transliterateDigits(s string) string {
 	var result []rune
 	for _, r := range s {
 		if r >= '0' && r <= '9' {
 			result = append(result, r)
 		} else if unicode.IsDigit(r) {
-			// Find the zero digit of this block by walking back to the
-			// start of the contiguous digit range.
-			zero := r
-			for unicode.IsDigit(zero - 1) {
-				zero--
+			// Sets can be adjacent, so the offset from the start of the
+			// contiguous range counts modulo ten.
+			start := r
+			for unicode.IsDigit(start - 1) {
+				start--
 			}
-			result = append(result, '0'+(r-zero))
+			result = append(result, '0'+(r-start)%10)
 		} else {
 			result = append(result, r)
 		}

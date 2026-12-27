@@ -194,8 +194,19 @@ func (e *ErrInvalidNonceLength) Is(target error) bool {
 	return ok
 }
 
+// InvalidTagLengthError indicates the provided authentication tag is not the
+// required length.
+type InvalidTagLengthError struct {
+	Got      int
+	Expected int
+}
+
+func (e *InvalidTagLengthError) Error() string {
+	return fmt.Sprintf("cipher: tag must be %d bytes, got %d", e.Expected, e.Got)
+}
+
 // ErrAESCTRInputTooLong indicates the input exceeds the maximum safe length
-// for AES-CTR with a 32-bit counter ((2^32 - 1) * 16 bytes).
+// for AES-CTR with a 32-bit counter (2^32 * 16 bytes).
 type ErrAESCTRInputTooLong struct {
 	Length int64
 	Max    int64

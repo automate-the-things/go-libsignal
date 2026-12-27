@@ -1,8 +1,11 @@
 package zkgroup
 
 import (
+	"bytes"
 	"errors"
 	"testing"
+
+	"github.com/jeremyhahn/go-libsignal/pkg/zkcredential"
 )
 
 func TestDeriveCallLinkSecretParams(t *testing.T) {
@@ -564,6 +567,13 @@ func TestEncodeCreateCallLinkCredentialResponse_LeadingReservedByte(t *testing.T
 	// First byte must be the reserved 0x00.
 	if encoded[0] != 0x00 {
 		t.Errorf("first byte = 0x%02x, want 0x00 (reserved byte missing in P0-9 fix)", encoded[0])
+	}
+
+	// The proof follows in the bincode encoding, with its length prefix.
+	want := append([]byte{0x00}, encoded[1:9]...)
+	want = append(want, zkcredential.EncodeBlindedIssuanceProofBincode(resp.BlindedCredential)...)
+	if !bytes.Equal(encoded, want) {
+		t.Error("response is not reserved byte, timestamp, bincode proof")
 	}
 
 	// Bytes [1:9] must be the timestamp in little-endian.

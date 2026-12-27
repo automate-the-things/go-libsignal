@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 )
 
@@ -138,15 +139,12 @@ func (s *Scrambler) ReplaceServiceID(field []byte) []byte {
 		return field
 	}
 
-	// Check for nil UUID.
-	allZero := true
-	for _, b := range field {
-		if b != 0 {
-			allZero = false
-			break
-		}
+	// A nil UUID stays unchanged, with or without the leading type byte.
+	uuid := field
+	if len(field) == uuidLen+1 {
+		uuid = field[1:]
 	}
-	if allZero && len(field) == uuidLen {
+	if len(uuid) == uuidLen && !slices.ContainsFunc(uuid, func(b byte) bool { return b != 0 }) {
 		return field
 	}
 
