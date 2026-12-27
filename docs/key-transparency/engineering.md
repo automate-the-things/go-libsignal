@@ -35,17 +35,17 @@ Design and boundaries are in [architecture.md](architecture.md).
 Each function exists as a package function, and as a method of `KeyTransparency`. The package functions take the configuration, except `VerifyDistinguished`, which does not need it.
 
 ```go
-update, err := keytrans.VerifySearch(config, request, response, context, forceMonitor, time.Now())
-update, err := keytrans.VerifyMonitor(config, request, response, context, time.Now())
+searchUpdate, err := keytrans.VerifySearch(config, searchRequest, searchResponse, searchContext, forceMonitor, time.Now())
+monitorUpdate, err := keytrans.VerifyMonitor(config, monitorRequest, monitorResponse, monitorContext, time.Now())
 ```
 
 | Function | Behaviour |
 |---|---|
 | `VerifySearch` | returns the new tree head and monitoring data. The method returns a `VerifiedSearchResult` with `Value` and `StateUpdate` |
 | `VerifyMonitor` | needs one proof and stored `MonitoringData` for each key in the request, and a last distinguished tree head in the context |
-| `VerifyDistinguished` | checks the stored last tree head against the distinguished one. The full tree head must have the size of the stored last tree head. Then the roots are equal, or a consistency proof connects them. Without a stored last tree head there is nothing to check, and it returns nil |
+| `VerifyDistinguished` | checks the stored last tree head against the distinguished one. The full tree head must have the size of the stored last tree head. Then the roots are equal, or a consistency proof connects them. Without a stored last tree head, it only checks that the full tree head has a `TreeHead`, and then returns nil |
 
-With `forceMonitor`, a new key is monitored as `Owned`. When a key is already monitored, the index and the first position must stay equal, and the version must not decrease.
+With `forceMonitor`, the key is monitored as `Owned`, also when it is already monitored. When a key is already monitored, the index and the first position must stay equal. The version must be equal to the version stored at the same position. For a new position, it must not be larger than the version at the next stored position on its monitoring path, if there is one.
 
 `VerifiedSearchResult.TreeRoot()` returns the verified root. `AreAllRootsEqual(others...)` tells whether several results come from the same tree.
 
@@ -162,7 +162,7 @@ The tree covers the log positions from `start` to `n`, without `n`. `implicitMov
 |---|---|
 | `implicitRoot(start, n)` | root |
 | `implicitLeft(x, start, n)`, `implicitRight(x, start, n)` | children |
-| `implicitParent(x, n)` | parent inside the range |
+| `implicitParent(x, n)` | parent below `n` |
 | `implicitDirectPath(x, start, n)` | path from `x` to the root |
 | `implicitFrontier(start, n)` | the root and its chain of right children |
 | `monitoringPath(x, start, n)` | the nodes above `x` that monitoring must check |
@@ -186,7 +186,7 @@ When the counter of a node is less than the wanted version, the search goes righ
 |---|---|
 | `*Error` | a required field is missing, the data is bad, or the verification failed; the kind is only in the text |
 | `*LogError` | a malformed proof, a proof that does not match, or invalid input to the log functions |
-| `ErrInvalidCurvePoint` | a point does not decode or has small order |
+| `ErrInvalidCurvePoint` | the VRF public key does not decode or has small order |
 | `ErrInvalidVRFProof` | the VRF proof is not valid |
 | `ErrTryAndIncrementFailed` | no counter gave a point |
 | `ErrMalformedPrefixProof` | a prefix proof does not have the correct form, or a VRF proof does not have 80 bytes |
@@ -194,4 +194,4 @@ When the counter of a node is less than the wanted version, the search goes righ
 | `ErrLeafNodeHasNoChildren`, `ErrRootHasNoParent` | invalid step in a tree |
 | `ErrEmptyChain`, `ErrMalformedChain` | invalid input to the root calculation |
 
-The verification functions put the text of log and prefix errors into an `*Error`. `errors.Is` does not find the original error there.
+The verification functions put the text of log and prefix errors into an `*Error`. `errors.Is` does not find the original error there. `VerifyMonitor` returns `ErrLeafNodeHasNoChildren` unchanged when the tree is not larger than the stored `Pos` of a requested key.

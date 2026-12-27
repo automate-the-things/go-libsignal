@@ -32,7 +32,7 @@ Design and boundaries are in [architecture.md](architecture.md). The backup clie
 | `SVRB` | `Current` and `Previous` endpoints; `CurrentAndPrevious()` returns both, current first |
 | `KeyTrans` | signing key, VRF key and auditor keys |
 
-A `DomainConfig` has a `ConnectionConfig` and fallback IPv4 and IPv6 addresses. A `ConnectionConfig` has the host name, port, root certificates, minimum TLS version, HTTP version, confirmation header and proxy settings. Every endpoint sets TLS 1.3 as the minimum and port 443.
+A `DomainConfig` has a `ConnectionConfig` and fallback IPv4 and IPv6 addresses. A `ConnectionConfig` has the host name, port, root certificates, minimum TLS version, HTTP version, confirmation header and proxy settings. The experimental chat service has no fallback addresses, and only the two chat services have a confirmation header. Every endpoint sets TLS 1.3 as the minimum and port 443.
 
 Each endpoint has two domain-fronting proxies:
 
@@ -95,7 +95,7 @@ The files are embedded from `pkg/net/embeddedcerts/res/`.
 |---|---|
 | `NewEmbeddedCertificatePinner()` | production; returns a `StaticCertificatePinner` with the embedded roots |
 | `StaticCertificatePinner` | roots from the caller, in `SignalCerts` and `ProxyCerts` (DER) |
-| `DefaultCertificatePinner` | rejects every Signal and proxy connection, because its pool is empty |
+| `DefaultCertificatePinner` | rejects every connection to a Signal host or to the Google proxy, because its pool is empty |
 
 `StaticCertificatePinner` also returns an empty pool when its certificates do not parse.
 

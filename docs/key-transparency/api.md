@@ -273,7 +273,7 @@ func (g *ProofGuide) Consume(step func(guide *ProofGuide, id uint64) error) (int
 
 ## Errors
 
-A failed check returns an `*Error`. The log tree functions return a `*LogError`. Both have only the method `Error() string`.
+Most failed checks in the verification functions return an `*Error`. The log tree functions return a `*LogError`. Both have only the method `Error() string`.
 
 The sentinels are for `errors.Is`:
 
@@ -289,4 +289,4 @@ The sentinels are for `errors.Is`:
 | `ErrInvalidGuideState` | `ErrKeytransInvalidGuideState` |
 | `ErrLeafNodeHasNoChildren` | `ErrKeytransLeafNodeHasNoChildren` |
 
-`VerifySearch` and `VerifyMonitor` return the errors of the VRF and of the proof guide unchanged. Errors of the log tree and the prefix tree become text in an `*Error`, so `errors.Is` does not find them. A VRF proof that does not have 80 bytes returns `ErrMalformedPrefixProof`.
+`VerifySearch` returns the errors of the VRF and of the proof guide unchanged. `VerifyMonitor` returns `ErrLeafNodeHasNoChildren` unchanged when the tree is not larger than the stored `Pos` of a requested key. Errors of the log tree and the prefix tree become text in an `*Error`, so `errors.Is` does not find them. A VRF proof that does not have 80 bytes returns `ErrMalformedPrefixProof`.
