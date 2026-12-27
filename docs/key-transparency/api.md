@@ -86,7 +86,7 @@ if err != nil {
 // Use result.Value and store result.StateUpdate.
 ```
 
-The method returns the value and the new state. The package function returns only the new state.
+The method returns the value and the new state. The package function returns only the new state. Both fail when the response has no `Value`.
 
 ```go
 type VerifiedSearchResult struct {
@@ -123,7 +123,7 @@ type MonitorStateUpdate struct {
 }
 ```
 
-The key of both maps is the search key as a string. A request for the search key `distinguished` also needs `Consistency.Last`.
+The key of both maps is the search key as a string. Each requested key needs an entry in `context.Data`. A request for the search key `distinguished` also needs `Consistency.Last`.
 
 ## Verify the distinguished tree head
 
@@ -132,7 +132,7 @@ func (kt *KeyTransparency) VerifyDistinguished(fullTreeHead *FullTreeHead, lastT
 func VerifyDistinguished(fth *FullTreeHead, lastTreeHead *LastTreeHead, lastDistinguishedTreeHead *LastTreeHead) error
 ```
 
-Neither form uses a configuration. When `lastTreeHead` is not nil, `lastDistinguishedTreeHead` is required.
+Neither form uses a configuration. When `lastTreeHead` is nil, only the presence of the tree head is checked. When it is not nil, its tree size must equal the size of the new tree head, and `lastDistinguishedTreeHead` is required.
 
 ## State
 
@@ -186,7 +186,7 @@ func (ad *AccountData) IntoStored(aciSearchKey []byte, e164SearchKey []byte, use
 func AccountDataFromStored(stored *StoredAccountData) (*AccountData, error)
 ```
 
-`StoredTreeHeadToLastTreeHead` returns nil when the tree head is missing or the root does not have 32 bytes. The two conversions of `MonitoringData` share the `Ptrs` map with their input. Use `Clone` first if you change it.
+`StoredTreeHeadToLastTreeHead` returns nil when the tree head is missing or the root does not have 32 bytes. The `StoredTreeHead` from `IntoStored` points into its `LastTreeHead`. The two conversions of `MonitoringData` share the `Ptrs` map with their input. Use `Clone` first if you change it.
 
 ```go
 type StoredTreeHead struct {
@@ -269,11 +269,11 @@ func (g *ProofGuide) Insert(id uint64, ctr uint32)
 func (g *ProofGuide) Consume(step func(guide *ProofGuide, id uint64) error) (int, uint64, bool, error)
 ```
 
-`EvaluateBatchProof` and `EvaluatePrefix` return the root for which the proof is valid. Compare it with a root that you trust. `Consume` returns the index and the log position of the result. The boolean is false when there is no result.
+`EvaluateBatchProof` and `EvaluatePrefix` return the root for which the proof is valid. Compare it with a root that you trust. `VerifyConsistencyProof` needs 0 < m < n. `Consume` returns the index and the log position of the result. The boolean is false when there is no result.
 
 ## Errors
 
-Most failed checks in the verification functions return an `*Error`. The log tree functions return a `*LogError`. Both have only the method `Error() string`.
+Most failed checks in the verification functions return an `*Error`. The log tree functions return a `*LogError` or one of the sentinels `ErrEmptyChain`, `ErrMalformedChain` and `ErrRootHasNoParent`. Both have only the method `Error() string`.
 
 The sentinels are for `errors.Is`:
 
