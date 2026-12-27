@@ -5,7 +5,7 @@
 
 ## Problem
 
-The Double Ratchet gives forward secrecy with elliptic curves (EC). A quantum computer could break that part. A post-quantum (PQ) ratchet alone would rely on newer algorithms only. Each message key must depend on both, so that an attacker must break both.
+The Double Ratchet gives forward secrecy with elliptic curves (EC). A quantum computer could break that part. A post-quantum (PQ) ratchet alone would rely on newer algorithms only. The Triple Ratchet combines both, so that a message key made from both parts stays protected while either one holds.
 
 ## Shape
 
