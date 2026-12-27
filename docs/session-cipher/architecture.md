@@ -21,7 +21,7 @@ Together they give two properties:
 - **Forward secrecy:** a compromised key cannot decrypt past messages.
 - **Break-in recovery:** a compromised key cannot decrypt future messages after a DH ratchet step.
 
-When the SPQR post-quantum ratchet (`pkg/spqr`) is active, its output is mixed into each message key.
+When the SPQR post-quantum ratchet (`pkg/spqr`) is active, its output is mixed into each message key. The session builder starts SPQR [without a Braid](../spqr/architecture.md#with-and-without-a-braid), so it adds no new post-quantum secret after setup.
 
 ## Components
 

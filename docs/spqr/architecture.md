@@ -23,6 +23,8 @@ A state can carry a Braid or not.
 - **With a Braid**, each message also carries one Braid message. When the Braid gives an output key, the ratchet moves to a new epoch. `InitialStateWithBraid` and `InitialStateWithBraidResolved` make such a state.
 - **Chain only**, the ratchet derives keys from the chains of its current epoch. `InitialState` and `InitialStateWithParams` make such a state. `Send` and `Recv` do not change its epoch.
 
+The sessions of `pkg/session` are chain only. After setup, they get no new post-quantum secret, so they have no post-quantum post-compromise security.
+
 Both use the same wire format and the same state format.
 
 ## Why the state is bytes

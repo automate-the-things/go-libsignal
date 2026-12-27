@@ -11,7 +11,7 @@ Two devices must agree on secret keys before they can exchange messages. The rec
 
 The recipient publishes a bundle of public pre-keys on a server. The sender fetches the bundle and computes a shared secret without contact with the recipient. The first messages carry the data that the recipient needs to compute the same secret.
 
-The key agreement is PQXDH. It combines X25519 agreements with a Kyber-1024 encapsulation. The result starts the [Double Ratchet](../session-cipher/architecture.md) and the SPQR post-quantum ratchet.
+The key agreement is PQXDH. It combines X25519 agreements with a Kyber-1024 encapsulation. The result starts the [Double Ratchet](../session-cipher/architecture.md) and the SPQR post-quantum ratchet. SPQR starts [without a Braid](../spqr/architecture.md#with-and-without-a-braid), so it adds no new post-quantum secret after setup.
 
 `session.Builder` does the setup for one remote address, which is a name and a device ID:
 

@@ -28,7 +28,10 @@ A pure-Go implementation of the Signal Protocol, wire-compatible with Rust libsi
 go get github.com/jeremyhahn/go-libsignal@v0.3.2-alpha
 ```
 
-**Go 1.27.5 or later is required**, as set by the `go` directive in `go.mod`.
+The Go version that you need is set by the `go` directive in `go.mod`:
+
+- **The release `v0.3.2-alpha`**, which the command above installs, needs Go 1.27.4 or later.
+- **A checkout of this repository** needs Go 1.27.5 or later.
 
 ## Quickstart
 
@@ -350,7 +353,7 @@ func (k *inMemKyberPreKeyStore) ContainsKyberPreKey(id uint32) (bool, error) {
 | PQXDH key agreement | `pkg/session` | Implemented |
 | X3DH key agreement | `pkg/session` | Not supported: X3DH messages and bundles without a Kyber pre-key are rejected, as in Rust |
 | Double Ratchet | `pkg/ratchet` | Implemented |
-| SPQR (Sparse Post-Quantum Ratchet) | `pkg/spqr` | Implemented |
+| SPQR (Sparse Post-Quantum Ratchet) | `pkg/spqr` | Implemented; `pkg/session` uses it without an ML-KEM Braid, so its sessions have no [post-quantum post-compromise security](docs/architecture/security-model.md#post-compromise-security) |
 | ML-KEM Braid SCKA (11-state machine) | `pkg/mlkembraid` | Implemented |
 | Triple Ratchet (EC + PQ hybrid) | `pkg/tripleratchet` | Implemented |
 | SenderKey group messaging | `pkg/groups` | Implemented |

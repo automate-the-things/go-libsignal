@@ -144,6 +144,8 @@ func (t *BackupForwardSecrecyToken) Bytes() [BackupForwardSecrecyTokenLength]byt
 func (t *BackupForwardSecrecyToken) Zeroize()
 ```
 
+A `BackupForwardSecrecyToken` is held in ordinary memory. `NewBackupForwardSecrecyToken` copies its argument, and `Bytes` returns a copy. Call `Zeroize` on the token and wipe every copy after use.
+
 ## Errors
 
 The errors are structs and are returned as pointers. Match them with `errors.As`. An error with an `Err` field also has `Unwrap`.

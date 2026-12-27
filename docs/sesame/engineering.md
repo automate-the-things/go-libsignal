@@ -54,6 +54,8 @@ By the Sesame specification, a device must not store a `DeviceRecord` for its ow
 
 If the active session has expired and a new one cannot be created, the error matches `ErrSendExpired`. If there was no active session and creation fails, the error matches `ErrNoActiveSession`.
 
+`PrepForEncrypting` takes no snapshot. When session creation fails, it stores the changed record, for example without the stale devices, before it returns the error.
+
 ### Identity keys
 
 When `PrepForEncrypting` gets an identity key for a device that has a record, it compares the key with the key of the active session and with the key of the user record. If either differs, it replaces the entire `UserRecord` with an empty one. This discards all sessions of that user. A nil identity key skips the check.
@@ -131,7 +133,7 @@ Errors that the package creates are `*SesameError` values with a `Kind` field. M
 
 There are two exceptions:
 
-- When an operation fails and the restore of the snapshot also fails, `Send` and `SendWithServerLoop` return a `*RestoreError` with the fields `OriginalErr` and `RestoreErr`. Match it with `errors.As`. It unwraps to the original error.
+- When an operation fails and the restore of the snapshot also fails, `Send` and `SendWithServerLoop` return a `*RestoreError` with the fields `OriginalErr` and `RestoreErr`. Match it with `errors.As`. It unwraps to the original error. The store can then hold a partly changed record. The caller must check the record, and repair or delete it, before the next operation for that user.
 - Errors from a custom `Store` are returned unchanged.
 
 | Kind | Sentinel | Condition |

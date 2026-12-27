@@ -13,13 +13,17 @@ Each message is encrypted with a unique message key derived from a chain key. Af
 
 The Double Ratchet provides per-message forward secrecy through the symmetric ratchet, and periodic forward secrecy through the DH ratchet (new ephemeral EC key pairs on each send turn).
 
-SPQR adds post-quantum forward secrecy. When a Braid round completes, the SPQR advances to a new epoch with fresh chain keys derived from the ML-KEM output. The old root key is destroyed at that point. The chain keys of earlier epochs are destroyed once the ratchet no longer needs them for late messages.
+SPQR adds a second symmetric ratchet, seeded from the PQXDH secret. Each message uses one SPQR key, and the SPQR chain keys are ratcheted forward in the same way.
+
+A ratchet with an ML-KEM Braid also changes epochs. When a Braid round completes, SPQR advances to a new epoch with fresh chain keys derived from the ML-KEM output. The old root key is destroyed at that point. The chain keys of earlier epochs are destroyed once the ratchet no longer needs them for late messages. The sessions of `pkg/session` have no Braid and stay in their first epoch.
 
 ### Post-Compromise Security
 
 If an attacker compromises a session's current keys, the DH ratchet restores security after the next interactive message exchange. Each ratchet step generates a fresh ephemeral key pair, making the attacker's knowledge of old keys useless.
 
-SPQR provides post-compromise security against quantum adversaries. In each Braid round, one party generates a fresh ML-KEM-768 key pair and the other encapsulates to it. The new epoch's keys are derived from the previous root key and that fresh KEM output, so knowledge of the old state alone is not enough to compute them.
+SPQR provides post-compromise security against quantum adversaries only when the ratchet has an ML-KEM Braid. In each Braid round, one party generates a fresh ML-KEM-768 key pair and the other encapsulates to it. The new epoch's keys are derived from the previous root key and that fresh KEM output, so knowledge of the old state alone is not enough to compute them.
+
+The sessions that `session.Builder` sets up have no Braid. Both set-up paths call `spqr.InitialState`, which makes a chain-only state. After setup, SPQR adds no new post-quantum secret to these sessions, so they have no post-quantum post-compromise security. The recovery through the DH ratchet still applies, and it relies on X25519. A caller that needs post-quantum recovery must use a ratchet with a Braid: [`pkg/tripleratchet`](../triple-ratchet/architecture.md), or `pkg/spqr` with `InitialStateWithBraid`. See [with and without a Braid](../spqr/architecture.md#with-and-without-a-braid).
 
 ### Sender Authentication
 
@@ -38,7 +42,7 @@ Signal Protocol messages are deniable. The symmetric keys used for encryption ar
 - **Passive network observers**: All messages use authenticated encryption: AES-CBC + HMAC-SHA256 for Signal messages, AES-CTR + HMAC-SHA256 for sealed sender v1, and AES-256-GCM-SIV for sealed sender v2 and SVR.
 - **Server compromise**: The server does not receive message plaintext or session keys. Sealed Sender hides the sender identity from the server.
 - **Key compromise (limited)**: Forward secrecy protects past messages whose keys were used and deleted. Keys that are kept for messages not yet received stay in the state. Post-compromise security restores confidentiality after the next interactive exchange.
-- **Quantum adversaries (future)**: PQXDH uses Kyber-1024 for quantum resistance in session establishment, and SPQR uses ML-KEM-768 in ongoing messaging.
+- **Quantum adversaries (future)**: PQXDH uses Kyber-1024 for quantum resistance in session establishment. The SPQR chains carry that secret into the message keys. New ML-KEM-768 secrets in ongoing messaging come only from a ratchet with a Braid, which the sessions of `pkg/session` do not have; see [Post-Compromise Security](#post-compromise-security).
 - **Memory forensics**: Private keys are stored in mlock'd memory with guard pages. Destruction zeroizes the memory. Copies in ordinary memory are kept short-lived and are wiped on a best-effort basis; see [Known Limitations](#known-limitations).
 
 ### What the library does not protect against

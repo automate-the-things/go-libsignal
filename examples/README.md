@@ -18,7 +18,7 @@ parent directory. This repository has no `go.work` file.
 
 ### simple-session
 
-Minimal Alice-to-Bob single-message exchange via X3DH (PQXDH) key agreement and Double Ratchet.
+Minimal Alice-to-Bob single-message exchange via PQXDH key agreement and Double Ratchet.
 Bob generates a pre-key bundle, Alice processes it to establish the session and encrypts
 "Hello, Bob!" as a `PreKeySignalMessage`. Bob decrypts it and prints the plaintext.
 
@@ -35,7 +35,7 @@ Alice -> Bob: Hello, Bob!
 
 Alice sends a Sealed Sender V1 message to Bob. A trust-root key pair and server certificate
 are generated in memory. Alice's `SenderCertificate` is signed by the server key. After
-establishing a session via X3DH (PQXDH), Alice encrypts with `SealedSenderEncrypt` and Bob
+establishing a session via PQXDH, Alice encrypts with `SealedSenderEncrypt` and Bob
 decrypts with `SealedSenderDecryptWithKyber`, recovering both the plaintext and Alice's UUID.
 
 ```

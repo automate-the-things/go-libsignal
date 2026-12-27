@@ -94,7 +94,7 @@ HKDF(master_secret, salt=nil, info=KdfInfoPQXDH) -> [RootKey][ChainKey][InitialP
 
 - `DerivedSecretsSize` is 96 bytes (3 x 32).
 - `KdfInfoPQXDH` is `"WhisperText_X25519_SHA-256_CRYSTALS-KYBER-1024"`.
-- `InitialPQRKey` (bytes 64 to 95) seeds the SPQR ratchet.
+- `InitialPQRKey` (bytes 64 to 95) seeds the SPQR ratchet. Both sides call `spqr.InitialState`, which attaches no ML-KEM Braid.
 
 Both constants are in `pkg/keys/root/RootKey.go`.
 

@@ -97,11 +97,13 @@ The 64 bytes of a media key or a thumbnail key are an HMAC key (bytes 0 to 31) a
 |---|---|
 | `BackupForwardSecrecyPassword` | 32 bytes that protect the token in secure value recovery |
 | `BackupForwardSecrecyEncryptionKey` | `CipherKey` (32-byte AES key) and `HMACKey` (32 bytes), both in guarded memory |
-| `BackupForwardSecrecyToken` | 32 bytes (`BackupForwardSecrecyTokenLength`), kept in an enclave |
+| `BackupForwardSecrecyToken` | 32 bytes (`BackupForwardSecrecyTokenLength`), in an ordinary array |
 
 The caller supplies the salt for the password and for the encryption key. The 64-byte HKDF output of the encryption key is allocated in guarded memory, split, and destroyed.
 
-The token is the HKDF salt for the message backup key in the modern backup format. `NewBackupForwardSecrecyToken` creates one from bytes; `Bytes()` and `Zeroize()` read and clear it.
+The token is the HKDF salt for the message backup key in the modern backup format. `NewBackupForwardSecrecyToken` creates one from bytes.
+
+On the server side, [secure value recovery](../svr/architecture.md) protects the token with enclave servers. That protection does not cover the local `BackupForwardSecrecyToken` value, which is an ordinary `[32]byte`, not guarded memory. `NewBackupForwardSecrecyToken` copies the caller's array, and `Bytes()` returns a new copy. `Zeroize()` wipes only the value it is called on. The caller must wipe the token and every copy, including the source array and each result of `Bytes()`, for example with `crypto.ZeroizeArray32`.
 
 ## Errors
 

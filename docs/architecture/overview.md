@@ -57,7 +57,7 @@ Session state machines, ratchet protocols, and persistent storage.
 | `groups/ratchet` | SenderKey chain key / message key derivation |
 | `groups/state/record` | `SenderKey` and `SenderKeyState` records |
 | `groups/state/store` | `SenderKey` store interface |
-| `spqr` | Sparse Post-Quantum Ratchet (epoch-based PQ forward secrecy) |
+| `spqr` | Sparse Post-Quantum Ratchet (PQ key chains; a new epoch needs an ML-KEM Braid, which `session` does not attach) |
 | `mlkembraid` | ML-KEM Braid SCKA (11-state machine for PQ key agreement) |
 | `tripleratchet` | Standalone Triple Ratchet (EC + PQ hybrid, snapshot/restore rollback); `session` uses `spqr` directly instead |
 
@@ -140,7 +140,7 @@ A typical 1:1 messaging session follows this flow:
 
 4. **Subsequent messages** (`session.Cipher.Encrypt/Decrypt`): The Double Ratchet advances chain keys on each message. When a message arrives with a new ratchet key, the receiver performs a DH ratchet step: it generates a new EC key pair and derives new root and chain keys.
 
-5. **PQ ratcheting** (when SPQR is active): The SPQR piggybacks ML-KEM Braid chunks on each message. When a full Braid round completes, the SPQR advances to a new epoch, deriving fresh chain keys from the Braid output.
+5. **PQ ratcheting**: SPQR derives one key for each message, and the session mixes it into the message keys. The session starts SPQR with `spqr.InitialState`, which attaches no ML-KEM Braid. SPQR therefore stays in its first epoch and adds no new post-quantum secret after setup. With a Braid, which `session` does not attach, SPQR carries Braid chunks on each message and advances to a new epoch when a Braid round completes. See [with and without a Braid](../spqr/architecture.md#with-and-without-a-braid).
 
 ## Store Interface Pattern
 

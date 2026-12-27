@@ -55,7 +55,9 @@ To send, the manager makes sure that each device has a valid active session, and
 
 To receive, the manager tries the active session of the device and then its inactive sessions.
 
-If an operation fails partway, the manager restores the record of the user from a snapshot.
+`Send` and `SendWithServerLoop` take a snapshot of the user record before they change it. If they fail partway, they restore the record from the snapshot. The restore can fail too, and then they return a `*RestoreError`. In that case the store can hold a partly changed record, and the caller must check it, and repair or delete it, before the next operation for that user.
+
+The other operations take no snapshot. `PrepForEncrypting` can store a changed record before it returns an error.
 
 ## Trust boundaries
 

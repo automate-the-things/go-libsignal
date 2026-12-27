@@ -80,7 +80,7 @@ The server issues:
 
 ```go
 builder := zkcredential.NewIssuanceProofBuilder(label)
-builder.AddPublicAttribute(somePublicAttr)
+builder.AddPublicAttribute(publicAttr)
 if err := builder.AddAttribute(someHiddenAttr); err != nil {
 	return err // more than 6 hidden points: ErrTooManyHiddenAttributes
 }
@@ -91,7 +91,7 @@ The client verifies:
 
 ```go
 builder := zkcredential.NewIssuanceProofBuilder(label)
-builder.AddPublicAttribute(somePublicAttr)
+builder.AddPublicAttribute(publicAttr)
 if err := builder.AddAttribute(someHiddenAttr); err != nil {
 	return err
 }
@@ -185,6 +185,8 @@ verifier.AddPublicAttribute(publicAttr)
 verifier.AddAttribute(ciphertext, encryptionPublicKey)
 err := verifier.Verify(keyPair, proof)
 ```
+
+The verifier must supply the same public attributes as the issuer, in the same order. The presentation builder has no method for public attributes: the client does not add them.
 
 ## Endorsements
 

@@ -97,18 +97,33 @@ A struct can hold a `Secret` by value. `NewValue` and `FromSecret` make that for
 
 ## System limits
 
-Linux limits locked memory for each process (`RLIMIT_MEMLOCK`). An application with many secrets at one time can need a higher limit:
+Linux limits locked memory for each process (`RLIMIT_MEMLOCK`). An application with many secrets at one time can need a higher limit. Set a bounded limit, and only for the account that runs the service. Locked pages cannot be swapped, so an unlimited process can pin all of the RAM of the host.
 
-```bash
-ulimit -l unlimited
+To size the limit:
+
+1. Find the largest number of secrets that the service holds at one time. Measure it under peak load.
+2. Multiply it by the locked size of one secret. This is at least one page, which is 4 KiB on most systems. `enclave.LockedSize` gives the value for a secret of a given length. Guard pages are not locked and do not count.
+3. Add a margin for short peaks, and for other code in the process that locks memory.
+4. Check that the host keeps enough RAM for everything else.
+
+For example, 10,000 secrets of one 4 KiB page need about 40 MiB. A limit of 64 MiB leaves a margin.
+
+For a service account `signal-app`, put this in `/etc/security/limits.conf`. The values are in KiB, and 65536 is 64 MiB:
+
+```
+signal-app  soft  memlock  65536
+signal-app  hard  memlock  65536
 ```
 
-Or in `/etc/security/limits.conf`:
+This file applies to login sessions. For a systemd service, set the limit in the unit:
 
 ```
-*  hard  memlock  unlimited
-*  soft  memlock  unlimited
+[Service]
+User=signal-app
+LimitMEMLOCK=64M
 ```
+
+`ulimit -l` shows the limit of the current shell in KiB. To keep the library below the system limit, give `SetAllocator` a smaller budget. The test suite needs much more than a typical service: see [CONTRIBUTING.md](../../CONTRIBUTING.md#locked-memory-requirement-rlimit_memlock).
 
 ## Errors
 
