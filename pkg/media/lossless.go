@@ -793,7 +793,7 @@ func readMetaPrefixCodes(r *leBitReader, width, height uint32) (uint16, error) {
 		}
 		return nil
 	}
-	if err := readEntropyCodedImageFull(r, wInBlocks, hInBlocks, 0, fn); err != nil {
+	if err := readEntropyCodedImageFull(r, wInBlocks, hInBlocks, fn); err != nil {
 		return 0, err
 	}
 	return maxCodeGroup, nil
@@ -818,7 +818,6 @@ type colorCallback func(green, red uint8) error
 func readEntropyCodedImageFull(
 	r *leBitReader,
 	width, height uint32,
-	_ uint16, // ignored: colorCacheLen is read from the stream directly below
 	fn colorCallback,
 ) error {
 	// lossless.rs:301: let color_cache = ColorCache::read(reader)
@@ -1028,7 +1027,7 @@ func readTransform(r *leBitReader, width, height uint32) (uint8, uint32, error) 
 			}
 			return nil
 		}
-		if err := readEntropyCodedImageFull(r, wInBlocks, hInBlocks, 0, fn); err != nil {
+		if err := readEntropyCodedImageFull(r, wInBlocks, hInBlocks, fn); err != nil {
 			return 0, 0, err
 		}
 		return ttype, width, nil
@@ -1043,7 +1042,7 @@ func readTransform(r *leBitReader, width, height uint32) (uint8, uint32, error) 
 		blockSize := uint32(1) << blockOrder
 		wInBlocks := divCeil(width, blockSize)
 		hInBlocks := divCeil(height, blockSize)
-		if err := readEntropyCodedImageFull(r, wInBlocks, hInBlocks, 0, nil); err != nil {
+		if err := readEntropyCodedImageFull(r, wInBlocks, hInBlocks, nil); err != nil {
 			return 0, 0, err
 		}
 		return ttype, width, nil
@@ -1060,7 +1059,7 @@ func readTransform(r *leBitReader, width, height uint32) (uint8, uint32, error) 
 		}
 		paletteLen := 1 + lenMinus1 // NonZeroU32
 		// Read the palette as an entropy-coded image of paletteLen×1 pixels.
-		if err := readEntropyCodedImageFull(r, paletteLen, 1, 0, nil); err != nil {
+		if err := readEntropyCodedImageFull(r, paletteLen, 1, nil); err != nil {
 			return 0, 0, err
 		}
 		// Width adjustment: lossless.rs:255-267 — transformed_width for ColorIndexing.
@@ -1136,7 +1135,7 @@ func readLosslessImage(r *leBitReader, width, height uint32) error {
 }
 
 // ---------------------------------------------------------------------------
-// Public API: sanitize VP8L and ALPH image streams
+// Entry points: sanitize VP8L and ALPH image streams
 // ---------------------------------------------------------------------------
 
 // sanitizeVP8LImageData validates the image-stream portion of a VP8L chunk.

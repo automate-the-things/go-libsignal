@@ -943,7 +943,7 @@ func TestReadMetaPrefixCodes_WithMeta(t *testing.T) {
 	w.writeBit(1)     // hasMeta=1
 	w.writeBits(0, 3) // blockOrder3=0 → blockOrder=2, blockSize=4
 	// meta sub-image: 1×1 pixels (divCeil(4,4)=1, divCeil(4,4)=1).
-	// readEntropyCodedImageFull(r, 1, 1, 0, fn):
+	// readEntropyCodedImageFull(r, 1, 1, fn):
 	//   readColorCache: no cache (bit=0).
 	//   readPrefixCodeGroup: 5 simple-default trees.
 	//   Pixel loop: 1 pixel. green=0 (literal), read red, blue, alpha.
@@ -1000,7 +1000,7 @@ func TestReadEntropyCodedImageFull_LiteralWithCallback(t *testing.T) {
 		return nil
 	}
 	r := newLeBitReader(data)
-	err := readEntropyCodedImageFull(r, 1, 1, 0, fn)
+	err := readEntropyCodedImageFull(r, 1, 1, fn)
 	if err != nil {
 		t.Fatalf("readEntropyCodedImageFull literal+callback: %v", err)
 	}
@@ -1029,7 +1029,7 @@ func TestReadEntropyCodedImageFull_GreenDecodeFail(t *testing.T) {
 	data := w.finalize() // exactly 4 bytes
 
 	r := newLeBitReader(data)
-	err := readEntropyCodedImageFull(r, 4, 1, 0, nil)
+	err := readEntropyCodedImageFull(r, 4, 1, nil)
 	if err == nil {
 		t.Fatal("green decode truncation (pixel 3) must fail")
 	}
@@ -1056,7 +1056,7 @@ func TestReadEntropyCodedImageFull_LiteralRedTruncated(t *testing.T) {
 	data := w.finalize()                        // 4 bytes (29 bits + 3 padding)
 
 	r := newLeBitReader(data)
-	err := readEntropyCodedImageFull(r, 4, 1, 0, nil)
+	err := readEntropyCodedImageFull(r, 4, 1, nil)
 	if err == nil {
 		t.Fatal("red decode truncation (pixel 3) must fail")
 	}
@@ -1081,7 +1081,7 @@ func TestReadEntropyCodedImageFull_LiteralBlueTruncated(t *testing.T) {
 	data := w.finalize()                        // 4 bytes
 
 	r := newLeBitReader(data)
-	err := readEntropyCodedImageFull(r, 4, 1, 0, nil)
+	err := readEntropyCodedImageFull(r, 4, 1, nil)
 	if err == nil {
 		t.Fatal("blue decode truncation (pixel 3) must fail")
 	}
@@ -1106,7 +1106,7 @@ func TestReadEntropyCodedImageFull_LiteralAlphaTruncated(t *testing.T) {
 	data := w.finalize()                        // 4 bytes
 
 	r := newLeBitReader(data)
-	err := readEntropyCodedImageFull(r, 4, 1, 0, nil)
+	err := readEntropyCodedImageFull(r, 4, 1, nil)
 	if err == nil {
 		t.Fatal("alpha decode truncation (pixel 3) must fail")
 	}
@@ -1126,7 +1126,7 @@ func TestReadEntropyCodedImageFull_CallbackError(t *testing.T) {
 	sentinel := &ErrLosslessInvalidPredictor{Value: 99}
 	fn := func(_, _ uint8) error { return sentinel }
 	r := newLeBitReader(data)
-	err := readEntropyCodedImageFull(r, 1, 1, 0, fn)
+	err := readEntropyCodedImageFull(r, 1, 1, fn)
 	if err != sentinel {
 		t.Errorf("callback error not propagated: got %v, want %v", err, sentinel)
 	}
@@ -1187,7 +1187,7 @@ func TestReadEntropyCodedImageFull_LZ77ValidBackRef(t *testing.T) {
 	data := w.finalize()
 
 	r := newLeBitReader(data)
-	err := readEntropyCodedImageFull(r, 1, 2, 0, nil)
+	err := readEntropyCodedImageFull(r, 1, 2, nil)
 	if err != nil {
 		t.Errorf("valid LZ77 back-reference must be accepted: %v", err)
 	}
@@ -1233,7 +1233,7 @@ func TestReadEntropyCodedImageFull_LZ77LenExpandError(t *testing.T) {
 	// Then check dist vs pixelIdx. If pixelIdx=0 < dist → ErrLosslessInvalidBackRefDistance.
 	// Either truncation or distance error is acceptable — both exercise the LZ77 path.
 	r := newLeBitReader(data)
-	err := readEntropyCodedImageFull(r, 1, 1, 0, nil)
+	err := readEntropyCodedImageFull(r, 1, 1, nil)
 	if err == nil {
 		t.Fatal("LZ77 at pixelIdx=0 must fail (distance error or truncation)")
 	}
@@ -1264,7 +1264,7 @@ func TestReadEntropyCodedImageFull_LZ77InvalidDistance(t *testing.T) {
 	data := w.finalize()
 
 	r := newLeBitReader(data)
-	err := readEntropyCodedImageFull(r, 1, 1, 0, nil)
+	err := readEntropyCodedImageFull(r, 1, 1, nil)
 	if err == nil {
 		t.Fatal("back-ref dist>pixelIdx must be rejected")
 	}
@@ -1311,7 +1311,7 @@ func TestReadEntropyCodedImageFull_LZ77InvalidLength(t *testing.T) {
 	data := w.finalize()
 
 	r := newLeBitReader(data)
-	err := readEntropyCodedImageFull(r, 1, 2, 0, nil)
+	err := readEntropyCodedImageFull(r, 1, 2, nil)
 	if err == nil {
 		t.Fatal("back-ref length>remaining must be rejected")
 	}
@@ -1390,7 +1390,7 @@ func TestReadEntropyCodedImageFull_LZ77DistCodeExpand(t *testing.T) {
 	data := w.finalize()
 
 	r := newLeBitReader(data)
-	err := readEntropyCodedImageFull(r, 1, 1, 0, nil)
+	err := readEntropyCodedImageFull(r, 1, 1, nil)
 	if err == nil {
 		t.Fatal("pixelIdx=0 < dist must fail")
 	}
@@ -1442,10 +1442,10 @@ func TestReadEntropyCodedImageFull_ColorCacheValidHit(t *testing.T) {
 	data := w.finalize()
 
 	r := newLeBitReader(data)
-	// readEntropyCodedImageFull(r, 1, 1, 0, fn):
+	// readEntropyCodedImageFull(r, 1, 1, fn):
 	// colorCacheLen is read INSIDE readEntropyCodedImageFull from the stream!
 	// So we pass colorCacheLen=0 as the ignored parameter, and it reads color cache from stream.
-	err := readEntropyCodedImageFull(r, 1, 1, 0, nil)
+	err := readEntropyCodedImageFull(r, 1, 1, nil)
 	if err != nil {
 		t.Errorf("valid color-cache hit (index=0) must be accepted: %v", err)
 	}
@@ -1484,7 +1484,7 @@ func TestReadTransform_ColorTransform(t *testing.T) {
 	w.writeBit(1)     // hasTransform=1
 	w.writeBits(1, 2) // type=0b01 (color transform)
 	w.writeBits(0, 3) // blockOrder3=0 → blockSize=4
-	// Sub-image readEntropyCodedImageFull(r, 1, 1, 0, nil):
+	// Sub-image readEntropyCodedImageFull(r, 1, 1, nil):
 	writeNoCache(w)
 	writeFivePrefixCodesAllDefault(w)
 	// 1 pixel: green=0 (single-sym), then red=0, blue=0, alpha=0.
@@ -1529,7 +1529,7 @@ func TestReadTransform_ColorIndexing(t *testing.T) {
 	w.writeBit(1)     // hasTransform=1
 	w.writeBits(3, 2) // type=0b11 (color-indexing)
 	w.writeBits(0, 8) // len-1=0 → paletteLen=1
-	// Palette: readEntropyCodedImageFull(r, 1, 1, 0, nil)
+	// Palette: readEntropyCodedImageFull(r, 1, 1, nil)
 	writeNoCache(w)
 	writeFivePrefixCodesAllDefault(w)
 	// 1 palette pixel: all single-sym, 0 bits.

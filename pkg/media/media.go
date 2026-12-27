@@ -37,9 +37,8 @@ const (
 // webpsan/src/parse/vp8l.rs:42 — `const SIGNATURE: u8 = 0x2F;`
 const vp8lSignature = 0x2F
 
-// Magic byte sequences for JPEG, PNG, and GIF detection used by the
-// back-compat Sanitize shim. These mirror the constants in goextensions to
-// avoid a package-level dependency inversion.
+// Magic byte sequences for JPEG, PNG, and GIF used by DetectMediaType. They
+// repeat the values in goextensions, which does not export them.
 var (
 	shimJPEGMagic   = []byte{0xFF, 0xD8, 0xFF}
 	shimPNGMagic    = []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}
@@ -50,16 +49,12 @@ var (
 // isGoExtensionsType reports whether data starts with a JPEG, PNG, or GIF
 // magic byte sequence, indicating it should be routed to goextensions.
 func isGoExtensionsType(data []byte) bool {
-	if len(data) >= 3 && bytes.HasPrefix(data, shimJPEGMagic) {
+	switch DetectMediaType(data) {
+	case MediaTypeJPEG, MediaTypePNG, MediaTypeGIF:
 		return true
+	default:
+		return false
 	}
-	if len(data) >= 8 && bytes.HasPrefix(data, shimPNGMagic) {
-		return true
-	}
-	if len(data) >= 6 {
-		return bytes.HasPrefix(data, shimGIF87aMagic) || bytes.HasPrefix(data, shimGIF89aMagic)
-	}
-	return false
 }
 
 // MediaType represents a supported media type.
@@ -325,14 +320,9 @@ func Validate(data []byte) (*ValidateResult, error) {
 		return nil, ErrDataTooShort
 	}
 
-	mediaType := DetectMediaType(data)
 	// Validate only handles MP4 and WebP. JPEG, PNG, and GIF are handled by
 	// pkg/media/goextensions.Sanitize; return ErrUnsupportedMediaType for them.
-	if mediaType != MediaTypeMP4 && mediaType != MediaTypeWebP {
-		return nil, ErrUnsupportedMediaType
-	}
-
-	switch mediaType {
+	switch DetectMediaType(data) {
 	case MediaTypeMP4:
 		return sanitizeMP4(data)
 	case MediaTypeWebP:
@@ -421,16 +411,26 @@ func Sanitize(data []byte) (*SanitizeResult, error) {
 	}, nil
 }
 
-// ValidateReader performs streaming validation by reading all data from r and
-// then calling Validate. Input is capped at maxMediaSize (100 MiB); reads
-// exceeding this limit return ErrMediaTooLarge.
-func ValidateReader(r io.Reader) (*ValidateResult, error) {
+// readCapped reads all data from r. A read error, or input over maxMediaSize,
+// returns ErrMediaTooLarge.
+func readCapped(r io.Reader) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(r, int64(maxMediaSize)+1))
 	if err != nil {
 		return nil, &ErrMediaTooLarge{Size: -1}
 	}
 	if len(data) > maxMediaSize {
 		return nil, &ErrMediaTooLarge{Size: len(data)}
+	}
+	return data, nil
+}
+
+// ValidateReader performs streaming validation by reading all data from r and
+// then calling Validate. Input is capped at maxMediaSize (100 MiB); reads
+// exceeding this limit return ErrMediaTooLarge.
+func ValidateReader(r io.Reader) (*ValidateResult, error) {
+	data, err := readCapped(r)
+	if err != nil {
+		return nil, err
 	}
 	return Validate(data)
 }
@@ -443,12 +443,9 @@ func ValidateReader(r io.Reader) (*ValidateResult, error) {
 // Deprecated: for JPEG/PNG/GIF call pkg/media/goextensions.Sanitize directly;
 // for MP4/WebP call ValidateReader. This wrapper auto-routes for back-compat.
 func SanitizeReader(r io.Reader) (*SanitizeResult, error) {
-	data, err := io.ReadAll(io.LimitReader(r, int64(maxMediaSize)+1))
+	data, err := readCapped(r)
 	if err != nil {
-		return nil, &ErrMediaTooLarge{Size: -1}
-	}
-	if len(data) > maxMediaSize {
-		return nil, &ErrMediaTooLarge{Size: len(data)}
+		return nil, err
 	}
 	return Sanitize(data)
 }
@@ -764,18 +761,7 @@ func validateWebPStructure(data []byte) error {
 		// Simple lossless: validate header + full bitstream.
 		// webpsan/src/lib.rs:129–134
 		// Vp8lChunk::parse (header) then sanitize_image_data (image stream).
-		payload := reader.chunkData(ch)
-		if err := validateVP8LHeader(payload); err != nil {
-			return err
-		}
-		w, h, err := vp8lDimensions(payload)
-		if err != nil {
-			return err
-		}
-		if err := sanitizeVP8LImageData(payload, w, h); err != nil {
-			return &MediaValidationError{Detail: "WebP: VP8L image data invalid: " + err.Error()}
-		}
-		if err := reader.skipChunk(ch); err != nil {
+		if err := sanitizeVP8LChunk(reader, ch, nil, "WebP: VP8L image data invalid: "); err != nil {
 			return err
 		}
 
@@ -836,8 +822,8 @@ func validateWebPStructure(data []byte) error {
 // vp8xState holds the parsed VP8X chunk fields used by the extended sanitizer.
 type vp8xState struct {
 	flags        byte
-	canvasWidth  uint32 // actual width (stored+1), 1..16384
-	canvasHeight uint32 // actual height (stored+1), 1..16384
+	canvasWidth  uint32 // actual width (stored+1), 1..16777216
+	canvasHeight uint32 // actual height (stored+1), 1..16777216
 }
 
 // parseVP8XChunk parses the 10-byte VP8X chunk payload.
@@ -896,8 +882,7 @@ func parseVP8XChunk(payload []byte) (vp8xState, error) {
 //	bits 37–39: version (must be 0)
 //
 // Width and height are extracted as (stored+1), each in range 1..16384.
-// The Go implementation validates the signature byte and version field only;
-// full bitstream decode is not feasible without a VP8L codec.
+// This function validates the signature byte and version field only.
 //
 // webpsan/src/parse/vp8l.rs:64–85
 func validateVP8LHeader(payload []byte) error {
@@ -913,7 +898,7 @@ func validateVP8LHeader(payload []byte) error {
 		}
 	}
 
-	// Version field: bits 37-39 (within bytes 4-5), must be 0.
+	// Version field: bits 37-39 (within byte 4), must be 0.
 	// The 5 header bytes encode: sig(8) + width(14) + height(14) + alpha(1) + version(3) = 40 bits.
 	// Version occupies the top 3 bits of byte 4 (bits 37-39 of the 40-bit window).
 	// webpsan/src/parse/vp8l.rs:81–82 — reader.read(3) after alpha bit
@@ -1062,19 +1047,8 @@ func sanitizeWebPStill(reader *webpChunkReader, vp8x vp8xState) error {
 		}
 		// VP8L dims must match canvas dims.
 		// webpsan/src/lib.rs:228–235
-		payload := reader.chunkData(ch)
-		if err := validateVP8LDimsMatchCanvas(payload, vp8x); err != nil {
-			return err
-		}
-		// Full VP8L bitstream validation — vp8l.rs:52-56 sanitize_image_data.
-		w, h, err := vp8lDimensions(payload)
-		if err != nil {
-			return err
-		}
-		if err := sanitizeVP8LImageData(payload, w, h); err != nil {
-			return &MediaValidationError{Detail: "WebP: VP8L image data invalid: " + err.Error()}
-		}
-		if err := reader.skipChunk(ch); err != nil {
+		// Then the full bitstream is validated — vp8l.rs:52-56 sanitize_image_data.
+		if err := sanitizeVP8LChunk(reader, ch, &vp8x, "WebP: VP8L image data invalid: "); err != nil {
 			return err
 		}
 
@@ -1246,19 +1220,8 @@ func sanitizeWebPFrame(frame *webpChunkReader, vp8x vp8xState) error {
 		}
 		// VP8L dims must match canvas.
 		// webpsan/src/lib.rs:294–301
-		payload := frame.chunkData(ch)
-		if err := validateVP8LDimsMatchCanvas(payload, vp8x); err != nil {
-			return err
-		}
-		// Full VP8L bitstream validation — vp8l.rs:52-56 sanitize_image_data.
-		fw, fh, err := vp8lDimensions(payload)
-		if err != nil {
-			return err
-		}
-		if err := sanitizeVP8LImageData(payload, fw, fh); err != nil {
-			return &MediaValidationError{Detail: "WebP: VP8L image data invalid in ANMF: " + err.Error()}
-		}
-		if err := frame.skipChunk(ch); err != nil {
+		// Then the full bitstream is validated — vp8l.rs:52-56 sanitize_image_data.
+		if err := sanitizeVP8LChunk(frame, ch, &vp8x, "WebP: VP8L image data invalid in ANMF: "); err != nil {
 			return err
 		}
 
@@ -1279,6 +1242,28 @@ func sanitizeWebPFrame(frame *webpChunkReader, vp8x vp8xState) error {
 	return nil
 }
 
+// sanitizeVP8LChunk validates the header and the full bitstream of a VP8L chunk,
+// then skips it. If canvas is not nil, the image dimensions must match it.
+// errPrefix starts the message of a bitstream error.
+func sanitizeVP8LChunk(reader *webpChunkReader, ch webpChunk, canvas *vp8xState, errPrefix string) error {
+	payload := reader.chunkData(ch)
+	if canvas != nil {
+		if err := validateVP8LDimsMatchCanvas(payload, *canvas); err != nil {
+			return err
+		}
+	} else if err := validateVP8LHeader(payload); err != nil {
+		return err
+	}
+	w, h, err := vp8lDimensions(payload)
+	if err != nil {
+		return err
+	}
+	if err := sanitizeVP8LImageData(payload, w, h); err != nil {
+		return &MediaValidationError{Detail: errPrefix + err.Error()}
+	}
+	return reader.skipChunk(ch)
+}
+
 // validateVP8LDimsMatchCanvas checks that the VP8L bitstream width/height match
 // the VP8X canvas dimensions.
 //
@@ -1290,8 +1275,8 @@ func sanitizeWebPFrame(frame *webpChunkReader, vp8x vp8xState) error {
 //	bit  36:    alpha_is_used
 //	bits 37–39: version
 //
-// Width-1 spans bits 8-21: bytes 1-2 and 2 low bits of byte 3.
-// Height-1 spans bits 22-35: upper 6 bits of byte 3, all of byte 4, and 2 bits of byte 5.
+// Width-1 spans bits 8-21: byte 1 and the low 6 bits of byte 2.
+// Height-1 spans bits 22-35: the upper 2 bits of byte 2, byte 3, and the low 4 bits of byte 4.
 //
 // webpsan/src/parse/vp8l.rs:67–85
 // webpsan/src/lib.rs:228–235 and 294–301
@@ -1299,29 +1284,10 @@ func validateVP8LDimsMatchCanvas(payload []byte, vp8x vp8xState) error {
 	if err := validateVP8LHeader(payload); err != nil {
 		return err
 	}
-	if len(payload) < 5 {
-		return &MediaValidationError{Detail: "WebP: VP8L chunk too short"}
+	width, height, err := vp8lDimensions(payload)
+	if err != nil {
+		return err
 	}
-
-	// Extract width-1 from bits 8-21 (LE bit order).
-	// Byte layout of the 5 header bytes, reading LE bits:
-	//   payload[0] = bits  0-7  (signature)
-	//   payload[1] = bits  8-15
-	//   payload[2] = bits 16-23
-	//   payload[3] = bits 24-31
-	//   payload[4] = bits 32-39
-	//
-	// width-1  = bits[8..22]  = payload[1] | (payload[2] & 0x3F) << 8
-	// height-1 = bits[22..36] = (payload[2] >> 6) | payload[3] << 2 | (payload[4] & 0x0F) << 10
-	//
-	// This matches the BitReader LE read pattern in vp8l.rs:
-	//   reader.read(14) for width, reader.read(14) for height.
-	widthMinus1 := uint32(payload[1]) | uint32(payload[2]&0x3F)<<8
-	heightMinus1 := uint32(payload[2]>>6) | uint32(payload[3])<<2 | uint32(payload[4]&0x0F)<<10
-
-	width := widthMinus1 + 1
-	height := heightMinus1 + 1
-
 	if width != vp8x.canvasWidth || height != vp8x.canvasHeight {
 		return &MediaValidationError{
 			Detail: "WebP: VP8L dimensions do not match VP8X canvas",
@@ -1345,6 +1311,16 @@ func vp8lDimensions(payload []byte) (width, height uint32, err error) {
 	if len(payload) < 5 {
 		return 0, 0, &MediaValidationError{Detail: "WebP: VP8L chunk too short"}
 	}
+
+	// Byte layout of the 5 header bytes, reading LE bits:
+	//   payload[0] = bits  0-7  (signature)
+	//   payload[1] = bits  8-15
+	//   payload[2] = bits 16-23
+	//   payload[3] = bits 24-31
+	//   payload[4] = bits 32-39
+	//
+	// width-1  = bits[8..22]  = payload[1] | (payload[2] & 0x3F) << 8
+	// height-1 = bits[22..36] = (payload[2] >> 6) | payload[3] << 2 | (payload[4] & 0x0F) << 10
 	widthMinus1 := uint32(payload[1]) | uint32(payload[2]&0x3F)<<8
 	heightMinus1 := uint32(payload[2]>>6) | uint32(payload[3])<<2 | uint32(payload[4]&0x0F)<<10
 	return widthMinus1 + 1, heightMinus1 + 1, nil
