@@ -47,8 +47,13 @@ import (
 //
 // The library releases the copies it makes itself, unless it hands them to
 // the caller. One exception: when StoreSession returns an error, the library
-// takes it that the store kept nothing and releases the record it passed. A
-// store that keeps the record it was given must not then return an error.
+// takes it that the store kept nothing and releases only a record it made
+// itself: the copy that Builder.Process made, which Cipher.DecryptPreKeyMessage
+// passed to StoreSession. The record that LoadSession returned, which
+// Cipher.Encrypt, Cipher.Decrypt, Cipher.DecryptAndGetKey and
+// Builder.ProcessBundle pass, stays the store's, and after an error from
+// DeferredActions.Complete its record stays the caller's. A store that keeps the record it was given must not return an
+// error from StoreSession.
 //
 // Mirrors the Rust libsignal trait SessionStore at
 // rust/protocol/src/storage/traits.rs.
