@@ -153,6 +153,8 @@ The caller implements `store.SenderKey`. `Encrypt`, `Decrypt`, `Create` and `Pro
 
 `Decrypt` changes the loaded record before it decrypts: getting the message key advances the chain, buffers skipped keys or removes a buffered key. If a later step fails, `Decrypt` returns without `StoreSenderKey`. The stored record stays unchanged only if `LoadSenderKey` returns a record that the store does not keep, and `StoreSenderKey` keeps its own copy. `record.SenderKey` has no copy method. A store that keeps records in memory can keep the bytes from `Serialize` and load with `NewSenderKeyFromBytes`, as `examples/group-messaging` does. Buffered keys then go through the storage format described below.
 
+The library never releases a record that `LoadSenderKey` returned or that it passed to `StoreSenderKey`. A store that hands out a record it does not keep, such as one decoded with `NewSenderKeyFromBytes`, calls `Destroy()` on it at the next `LoadSenderKey` for that sender key name, when the call that loaded it has returned. A store that keeps records in memory calls `Destroy()` on an entry it replaces. `Destroy()` releases guarded memory and is safe to call twice and on nil.
+
 Structures that go to and from the serializer hold guarded memory. Their owner must call `Zeroize()`.
 
 The protobuf storage format keeps only the iteration and the seed of a buffered message key. A buffered key that was loaded from this format has no IV and no cipher key, and `GroupCipher` does not derive them again. This is a known gap: an out-of-order message that needs such a key does not decrypt. The [serialization](../serialization/engineering.md) page describes the format and its bounds.

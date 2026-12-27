@@ -74,6 +74,8 @@ None of these sets up the session. In this version, the receiver cannot set up a
 
 `Cipher.DecryptPreKeyMessage` calls `Complete()` itself. The caller must not call it again.
 
+`DeferredActions.SessionRecord` is a copy that `Process` made of the loaded record, and it belongs to the caller. `Complete()` passes it to `StoreSession`. With a store that keeps its own copy, the caller calls `Destroy()` on it when it is done with it, also when it drops the actions without `Complete()`. The store releases the record it handed out to `Process` itself, as described in [the store's record](../session-cipher/engineering.md#the-stores-record).
+
 ## PQXDH
 
 Both sides compute the same values in the same order.

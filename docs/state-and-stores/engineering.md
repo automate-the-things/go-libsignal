@@ -146,6 +146,7 @@ The `*Structure` types hold private keys as `secret.Secret`. The code that creat
 - For an address without a session, `LoadSession` must return a new record from `record.NewSession` when the store is used with `session.Builder` or `session.Cipher`.
 - `StoreSession` persists the record. The library calls it after a successful session setup, encryption or decryption.
 - `LoadSession` returns a detached record, a copy that the store does not keep, and `StoreSession` keeps its own copy. The builder and the cipher change the loaded record before they call `StoreSession`. When they fail, they skip `StoreSession`, and only a detached record leaves the stored session unchanged. See [the store's record](../session-cipher/engineering.md#the-stores-record).
+- The library never releases a record that `LoadSession` returned or that it passed to `StoreSession`. A store that hands out copies calls `Destroy()` on each copy at the next `LoadSession` for that address, and on the entry that `StoreSession` replaces or `DeleteSession` removes. The caller releases `DeferredActions.SessionRecord`. The same rule holds for `store.SenderKey`; see [persistence](../sender-key-groups/engineering.md#persistence).
 - `GetSubDeviceSessions` returns the device IDs with a session, except device 1.
 - The store must be safe for concurrent use if several goroutines use it. The application must also run one operation at a time for each address.
 
