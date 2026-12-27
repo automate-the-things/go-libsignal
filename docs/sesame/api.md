@@ -82,6 +82,68 @@ type ServerResponse struct {
 - `Send` encrypts for the given devices. `SendWithServerLoop` encrypts for all known devices that are not stale, and sends the result. Both skip the local device.
 - The loop does not act on `Accepted`. To fail on a rejection, return an error from the callback.
 - In `PrepForEncrypting`, a nil `identityKey` skips the identity key check.
+- The manager does not store the session state that the `EncryptFunc` produces. See below.
+
+### Keep the encrypted session
+
+`Send` and `SendWithServerLoop` do not keep the change that encryption makes to the session record. The callback stores it itself, before it returns. The reasons are in [who stores the encrypted session](engineering.md#who-stores-the-encrypted-session).
+
+```go
+// recordStore is a store.Session that serves one record and keeps what the
+// cipher stores.
+type recordStore struct{ rec *record.Session }
+
+func (s *recordStore) LoadSession(*protocol.SignalAddress) (*record.Session, error) { return s.rec, nil }
+func (s *recordStore) StoreSession(_ *protocol.SignalAddress, r *record.Session) error {
+    s.rec = r
+    return nil
+}
+func (s *recordStore) GetSubDeviceSessions(string) ([]uint32, error)        { return nil, nil }
+func (s *recordStore) ContainsSession(*protocol.SignalAddress) (bool, error) { return true, nil }
+func (s *recordStore) DeleteSession(*protocol.SignalAddress) error           { return nil }
+func (s *recordStore) DeleteAllSessions() error                              { return nil }
+
+encrypt := func(sw *sesame.SessionWrapper, plaintext []byte) ([]byte, error) {
+    before, err := sw.Session().Serialize()
+    if err != nil {
+        return nil, err
+    }
+    rs := &recordStore{rec: sw.Session()}
+    cipher := session.NewCipherFromSessionWithLocalAddress(nil, localAddress, remoteAddress,
+        rs, preKeyStore, ser.PreKeySignalMessage, ser.SignalMessage)
+    ciphertext, err := cipher.Encrypt(plaintext)
+    if err != nil {
+        return nil, err
+    }
+
+    // Write the new state to the record in the store. Call the store,
+    // never the manager, from a callback.
+    userRecord, err := sesameStore.LoadUserRecord(userID)
+    if err != nil {
+        return nil, err
+    }
+    for _, deviceID := range userRecord.DeviceIDs() {
+        active := userRecord.GetDevice(deviceID).ActiveSession()
+        if active == nil {
+            continue
+        }
+        stored, err := active.Session().Serialize()
+        if err != nil {
+            return nil, err
+        }
+        if bytes.Equal(stored, before) {
+            active.Session().SetState(rs.rec.SessionState())
+            if err := sesameStore.StoreUserRecord(userID, userRecord); err != nil {
+                return nil, err
+            }
+            return ciphertext.Serialize()
+        }
+    }
+    return nil, errors.New("active session not found")
+}
+```
+
+`sesameStore` (the store given to `NewManager`), `userID`, the two addresses, `preKeyStore` and `ser` come from the caller. The cipher in this callback has no identity store, so it makes no trust check; call `cipher.SetIdentityStore` to add one.
 
 ## Receive
 
