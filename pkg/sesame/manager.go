@@ -53,9 +53,9 @@ type Manager struct {
 }
 
 // NewManager creates a new Sesame Manager with the given store, configuration,
-// session creation callback, and local identity. If config is nil, DefaultConfig
-// is used. The localUserID and localDeviceID identify this device; per the Sesame
-// spec, a device must not store a DeviceRecord for its own DeviceID.
+// session creation callback, and options. If config is nil, DefaultConfig is
+// used. Pass WithLocalIdentity to identify this device; per the Sesame spec, a
+// device must not store a DeviceRecord for its own DeviceID.
 func NewManager(store Store, config *Config, createSession CreateSessionFunc, opts ...ManagerOption) *Manager {
 	if config == nil {
 		config = DefaultConfig()
@@ -82,6 +82,21 @@ func WithLocalIdentity(userID string, deviceID uint32) ManagerOption {
 		m.localUserID = userID
 		m.localDeviceID = deviceID
 	}
+}
+
+// loadUnexpiredUserRecord loads the record of userID. A record that is stale
+// past MaxLatency is deleted from the store and returned as nil, like a missing
+// record. The caller must hold m.mu.
+func (m *Manager) loadUnexpiredUserRecord(userID string, now time.Time) (*UserRecord, error) {
+	userRecord, err := m.store.LoadUserRecord(userID)
+	if err != nil {
+		return nil, err
+	}
+	if userRecord != nil && userRecord.IsStaleExpired(m.config, now) {
+		m.store.DeleteUserRecord(userID)
+		return nil, nil
+	}
+	return userRecord, nil
 }
 
 // SetClock overrides the clock function used for timestamp generation.
@@ -156,19 +171,13 @@ func (m *Manager) prepForEncryptingLocked(userID string, deviceID uint32, identi
 	// Per spec: "prep for encrypting" step 1 deletes stale records
 	// unconditionally for sending. The MaxLatency grace period is for
 	// the receive path only.
-	userRecord, err := m.store.LoadUserRecord(userID)
+	userRecord, err := m.loadUnexpiredUserRecord(userID, now)
 	if err != nil {
 		return nil, err
 	}
 	if userRecord != nil {
-		// Delete stale user record past MaxLatency.
-		if userRecord.IsStaleExpired(m.config, now) {
-			m.store.DeleteUserRecord(userID)
-			userRecord = nil
-		} else {
-			// Delete stale devices unconditionally for send path.
-			m.deleteStaleDevicesForSend(userRecord)
-		}
+		// Delete stale devices unconditionally for send path.
+		m.deleteStaleDevicesForSend(userRecord)
 	}
 
 	// Step 2: Create user record if needed.
@@ -308,13 +317,8 @@ func (m *Manager) Send(userID string, deviceIDs []uint32, plaintext []byte, encr
 	results := make(map[uint32][]byte, len(deviceIDs))
 
 	// Step 2: Look up or create user record.
-	userRecord, loadErr := m.store.LoadUserRecord(userID)
-	if loadErr != nil {
+	if _, loadErr := m.loadUnexpiredUserRecord(userID, now); loadErr != nil {
 		return nil, loadErr
-	}
-	if userRecord != nil && userRecord.IsStaleExpired(m.config, now) {
-		m.store.DeleteUserRecord(userID)
-		userRecord = nil
 	}
 
 	// Steps 3-4: PrepForEncrypting and encrypt for each device.
@@ -540,17 +544,12 @@ func (m *Manager) CleanupExpired() error {
 	userIDs := m.store.AllUserIDs()
 
 	for _, userID := range userIDs {
-		userRecord, loadErr := m.store.LoadUserRecord(userID)
+		// Remove stale user past MaxLatency.
+		userRecord, loadErr := m.loadUnexpiredUserRecord(userID, now)
 		if loadErr != nil {
 			return loadErr
 		}
 		if userRecord == nil {
-			continue
-		}
-
-		// Remove stale user past MaxLatency.
-		if userRecord.IsStaleExpired(m.config, now) {
-			m.store.DeleteUserRecord(userID)
 			continue
 		}
 
@@ -639,13 +638,9 @@ func (m *Manager) sendAttempt(
 	now := m.clock()
 
 	// Step 1: Look up UserRecord.
-	userRecord, loadErr := m.store.LoadUserRecord(userID)
+	userRecord, loadErr := m.loadUnexpiredUserRecord(userID, now)
 	if loadErr != nil {
 		return nil, false, loadErr
-	}
-	if userRecord != nil && userRecord.IsStaleExpired(m.config, now) {
-		m.store.DeleteUserRecord(userID)
-		userRecord = nil
 	}
 
 	if userRecord == nil {

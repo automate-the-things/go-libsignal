@@ -71,15 +71,7 @@ func (u *UserRecord) GetDevice(deviceID uint32) *DeviceRecord {
 // The maxDevices parameter limits the total number of devices per user;
 // a value of 0 disables the limit.
 func (u *UserRecord) AddDevice(deviceID uint32, maxDevices int) (*DeviceRecord, error) {
-	if existing, ok := u.devices[deviceID]; ok {
-		return existing, nil
-	}
-	if maxDevices > 0 && len(u.devices) >= maxDevices {
-		return nil, NewMaxDevicesExceededError(u.userID, maxDevices)
-	}
-	device := NewDeviceRecord(deviceID)
-	u.devices[deviceID] = device
-	return device, nil
+	return u.AddDeviceWithIdentity(deviceID, nil, maxDevices)
 }
 
 // AddDeviceWithIdentity creates and adds a new DeviceRecord for the given

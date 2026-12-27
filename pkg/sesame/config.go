@@ -78,7 +78,8 @@ type Config struct {
 
 // DefaultConfig returns a Config with the specification default values:
 // MaxSend=30 days, MaxRecv=90 days, MaxLatency=14 days, MaxInactiveSessions=40,
-// MaxSendRetries=3.
+// MaxSendRetries=3, MaxDevicesPerUser=DefaultMaxDevicesPerUser,
+// MaxUsers=DefaultMaxUsers.
 func DefaultConfig() *Config {
 	return &Config{
 		MaxSend:             DefaultMaxSend,
