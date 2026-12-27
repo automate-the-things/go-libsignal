@@ -304,7 +304,8 @@ type SecretKey struct {
 // Returns an error if the key type is unrecognized or the data length does not
 // match the expected size for the algorithm.
 // Returns ErrKeyTypeKyber768Unsupported for Round-3 Kyber-768 (0x07), which
-// has no backend in go-libsignal.
+// has no backend in go-libsignal. data is copied; the caller zeroizes its own
+// slice.
 func NewSecretKey(keyType KeyType, data []byte) (*SecretKey, error) {
 	if err := validateSecretKeyMaterial(keyType, len(data)); err != nil {
 		return nil, err
@@ -328,7 +329,8 @@ func (k *SecretKey) Zeroize() {
 	crypto.Zeroize(k.data)
 }
 
-// Data returns the raw key material.
+// Data returns a copy of the raw key material, which the caller zeroizes
+// after use.
 func (k *SecretKey) Data() []byte {
 	buf := make([]byte, len(k.data))
 	copy(buf, k.data)
@@ -343,7 +345,7 @@ type KeyPair struct {
 
 // FromPublicAndPrivate deserializes a public key and a raw secret key and
 // assembles them into a KeyPair, verifying that both carry the same algorithm
-// tag.
+// tag. secretData is copied; the caller zeroizes its own slice.
 //
 // Rust reference: KeyPair::from_public_and_private (kem.rs:463-477).
 func FromPublicAndPrivate(publicSerialized []byte, secretData []byte) (*KeyPair, error) {
@@ -418,7 +420,8 @@ func (c *Ciphertext) Data() []byte {
 	return buf
 }
 
-// SharedSecret is the output of encapsulate/decapsulate.
+// SharedSecret is the output of encapsulate/decapsulate. The holder zeroizes
+// it after use.
 type SharedSecret [32]byte
 
 // KEM is the interface for key encapsulation mechanisms.
