@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// TestErrorMessages verifies that each typed error returns the correct message
-// string. This covers all Error() methods that were at 0% coverage.
-
 func TestErrPokshoBadArgsWrongNumberOfScalarArgs_Error(t *testing.T) {
 	// Trigger via Prove with wrong scalar count: statement expects 2 scalars,
 	// but only 1 is provided. sortScalars returns ErrBadArgsWrongNumberOfScalarArgs.
@@ -236,7 +233,7 @@ func TestErrPokshoInvalidInput_Error(t *testing.T) {
 	}
 }
 
-// TestInvalidInputError covers InvalidInputError.Error() and Unwrap().
+// TestInvalidInputError checks InvalidInputError.Error() and Unwrap().
 func TestInvalidInputError(t *testing.T) {
 	// With context.
 	e := &InvalidInputError{Context: "bad bytes"}
@@ -255,7 +252,7 @@ func TestInvalidInputError(t *testing.T) {
 	}
 }
 
-// TestScalarSizeError covers ScalarSizeError.Error() and the itoa helper.
+// TestScalarSizeError checks ScalarSizeError.Error() and the itoa helper.
 func TestScalarSizeError(t *testing.T) {
 	// ScalarFromSliceWide with wrong length triggers ScalarSizeError{64, actual}.
 	_, err := ScalarFromSliceWide(make([]byte, 16))
@@ -290,7 +287,7 @@ func TestScalarSizeError(t *testing.T) {
 	}
 }
 
-// TestScalarNotCanonicalError covers ScalarNotCanonicalError.Error().
+// TestScalarNotCanonicalError checks ScalarNotCanonicalError.Error().
 func TestScalarNotCanonicalError(t *testing.T) {
 	// The group order L in little-endian starts with 0xed. A value >= L triggers
 	// ScalarNotCanonicalError. Use all 0xFF bytes which is >> L.
@@ -309,74 +306,8 @@ func TestScalarNotCanonicalError(t *testing.T) {
 	}
 }
 
-// TestSHO_Zeroize verifies that Zeroize() clears the chaining value and
-// resets the SHO's internal state.
-func TestSHO_Zeroize(t *testing.T) {
-	// Build a SHO with non-zero state by absorbing and squeezing.
-	sho := NewShoHmacSha256("zeroize-test")
-	sho.AbsorbAndRatchet([]byte("sensitive key material"))
-	out1 := sho.SqueezeAndRatchet(32)
-
-	// Verify output is non-zero (sanity check).
-	allZero := true
-	for _, b := range out1 {
-		if b != 0 {
-			allZero = false
-			break
-		}
-	}
-	if allZero {
-		t.Fatal("SHO produced all-zero output before Zeroize (unexpected)")
-	}
-
-	// Zeroize and confirm the chaining value is cleared.
-	sho.Zeroize()
-
-	zeroCV := [hashLen]byte{}
-	if sho.cv != zeroCV {
-		t.Error("Zeroize() did not clear the chaining value")
-	}
-	if sho.hasher != nil {
-		t.Error("Zeroize() did not nil the hasher")
-	}
-	if sho.absorbed != nil {
-		t.Error("Zeroize() did not nil the absorbed buffer")
-	}
-}
-
-// TestSHO_Zeroize_AbsorbingMode ensures that Zeroize() clears state even
-// when the SHO is in ABSORBING mode (hasher and absorbed buffer are active).
-func TestSHO_Zeroize_AbsorbingMode(t *testing.T) {
-	sho := NewShoHmacSha256("zeroize-absorbing")
-	sho.Absorb([]byte("partial data not yet ratcheted"))
-
-	// Confirm we are in absorbing mode.
-	if sho.mode != modeAbsorbing {
-		t.Fatal("SHO should be in absorbing mode")
-	}
-	if sho.hasher == nil {
-		t.Fatal("SHO should have a live hasher in absorbing mode")
-	}
-	if len(sho.absorbed) == 0 {
-		t.Fatal("SHO should have absorbed data")
-	}
-
-	sho.Zeroize()
-
-	zeroCV := [hashLen]byte{}
-	if sho.cv != zeroCV {
-		t.Error("Zeroize() did not clear the chaining value")
-	}
-	if sho.hasher != nil {
-		t.Error("Zeroize() did not nil the hasher")
-	}
-	if sho.absorbed != nil {
-		t.Error("Zeroize() did not nil the absorbed buffer")
-	}
-}
-
-// TestItoa exercises the private itoa helper via ScalarSizeError.Error() to
-// cover the unknown-size branch (returns "?").
+// TestItoa_UnknownSize checks that ScalarSizeError.Error() prints "?" for a
+// size that itoa does not recognise.
 func TestItoa_UnknownSize(t *testing.T) {
 	// Construct a ScalarSizeError with a size that itoa doesn't recognise.
 	e := &ScalarSizeError{Expected: 16, Actual: 8}
@@ -385,5 +316,22 @@ func TestItoa_UnknownSize(t *testing.T) {
 	want := "poksho: scalar input must be ? bytes"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestProofError_WithContext(t *testing.T) {
+	err := &ProofError{Kind: ErrBadArgs, Context: "test context"}
+	if err.Error() != "poksho: bad arguments: test context" {
+		t.Errorf("unexpected error message: %s", err.Error())
+	}
+	if !errors.Is(err, ErrBadArgs) {
+		t.Error("expected Unwrap to return ErrBadArgs")
+	}
+}
+
+func TestProofError_WithoutContext(t *testing.T) {
+	err := &ProofError{Kind: ErrVerificationFailure}
+	if err.Error() != "poksho: verification failure" {
+		t.Errorf("unexpected error message: %s", err.Error())
 	}
 }

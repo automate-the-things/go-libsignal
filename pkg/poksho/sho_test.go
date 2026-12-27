@@ -555,3 +555,69 @@ func TestSqueezeAndRatchet_AbsorbingModeMatchesSqueeze(t *testing.T) {
 		})
 	}
 }
+
+// TestSHO_Zeroize verifies that Zeroize() clears the chaining value and
+// resets the SHO's internal state.
+func TestSHO_Zeroize(t *testing.T) {
+	// Build a SHO with non-zero state by absorbing and squeezing.
+	sho := NewShoHmacSha256("zeroize-test")
+	sho.AbsorbAndRatchet([]byte("sensitive key material"))
+	out1 := sho.SqueezeAndRatchet(32)
+
+	// Verify output is non-zero (sanity check).
+	allZero := true
+	for _, b := range out1 {
+		if b != 0 {
+			allZero = false
+			break
+		}
+	}
+	if allZero {
+		t.Fatal("SHO produced all-zero output before Zeroize (unexpected)")
+	}
+
+	// Zeroize and confirm the chaining value is cleared.
+	sho.Zeroize()
+
+	zeroCV := [hashLen]byte{}
+	if sho.cv != zeroCV {
+		t.Error("Zeroize() did not clear the chaining value")
+	}
+	if sho.hasher != nil {
+		t.Error("Zeroize() did not nil the hasher")
+	}
+	if sho.absorbed != nil {
+		t.Error("Zeroize() did not nil the absorbed buffer")
+	}
+}
+
+// TestSHO_Zeroize_AbsorbingMode ensures that Zeroize() clears state even
+// when the SHO is in ABSORBING mode (hasher and absorbed buffer are active).
+func TestSHO_Zeroize_AbsorbingMode(t *testing.T) {
+	sho := NewShoHmacSha256("zeroize-absorbing")
+	sho.Absorb([]byte("partial data not yet ratcheted"))
+
+	// Confirm we are in absorbing mode.
+	if sho.mode != modeAbsorbing {
+		t.Fatal("SHO should be in absorbing mode")
+	}
+	if sho.hasher == nil {
+		t.Fatal("SHO should have a live hasher in absorbing mode")
+	}
+	if len(sho.absorbed) == 0 {
+		t.Fatal("SHO should have absorbed data")
+	}
+
+	sho.Zeroize()
+
+	zeroCV := [hashLen]byte{}
+	if sho.cv != zeroCV {
+		t.Error("Zeroize() did not clear the chaining value")
+	}
+	if sho.hasher != nil {
+		t.Error("Zeroize() did not nil the hasher")
+	}
+	if sho.absorbed != nil {
+		t.Error("Zeroize() did not nil the absorbed buffer")
+	}
+}
