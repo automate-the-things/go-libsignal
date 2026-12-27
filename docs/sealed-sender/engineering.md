@@ -237,7 +237,7 @@ The functions that build this format always write `0x22`, even if the sent messa
 1. Call `SealedSenderDecryptToUSMC` without a Service ID. A v2 message must be in the received format.
 2. Validate the sender certificate with the trust root and the timestamp. A certificate that is not valid returns `*CertificateError`. An unknown server certificate ID returns `ErrUnknownServerCertificateID`.
 3. Return `ErrSelfSend` if the device ID of the sender is the local one, and its UUID or phone number is also the local one. A phone number counts only if both values are set and not empty.
-4. Decrypt the inner `PREKEY_MESSAGE` or `MESSAGE` with the session cipher, with [address binding](../message-types/engineering.md#address-binding).
+4. Decrypt the inner `PREKEY_MESSAGE` or `MESSAGE` with the session cipher. The cipher gets the local address and the sender's address, so the addresses an inner message carries are checked ([address binding](../message-types/engineering.md#address-binding)). An inner message without addresses is accepted after its MAC check.
 
 `SealedSenderDecryptWithKyber` also takes a Kyber pre-key store, for PQXDH sessions.
 

@@ -45,10 +45,12 @@ The methods of the cipher are entry points to the same procedure:
 3. If SPQR is active and the message carries PQR data, advance it with `spqr.Recv()`. This happens before the MAC is verified, because the message keys depend on the PQR salt.
 4. If the chain is behind the counter of the message, move it forward and store each skipped key.
 5. Derive the message keys for the counter.
-6. Verify the MAC. When both addresses are set, they are part of the check.
+6. Verify the MAC. When the cipher has both addresses, it calls `VerifyMacWithAddresses`, which also compares the addresses in the message with them. That comparison needs addresses on the wire: if the message carries no addresses (field 6), the call succeeds after the MAC check alone. This keeps messages from senders that do not bind addresses readable.
 7. Decrypt the ciphertext with the cipher key and the IV.
 8. Clear the pending pre-key data of the session.
 9. Commit the clone.
+
+A caller that must refuse messages without addresses checks before it decrypts. Deserialize the message, then test `len(msg.Addresses()) == 0` on the `*protocol.SignalMessage`, or on `WhisperMessage()` of a `*protocol.PreKeySignalMessage`, and drop the message if it is empty. The cipher has no option that refuses such messages itself.
 
 ### Clone and commit
 
