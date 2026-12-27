@@ -1,6 +1,6 @@
 # State and stores: engineering
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The overview is in [architecture.md](architecture.md). The Go API is in [api.md](api.md).
@@ -13,7 +13,7 @@ The overview is in [architecture.md](architecture.md). The Go API is in [api.md]
 |---|---|
 | `sessionState` | The current `State` |
 | `previousStates` | Archived states, at most 40 (`archivedStatesMaxLength`) |
-| `fresh` | The record is new and no session was set up yet |
+| `fresh` | The record is new and no session was set up yet. It is not serialized: a record from `NewSessionFromBytes`, `NewSessionFromStructure` or `NewSessionFromState` is never fresh |
 | `serializer` | The `SessionSerializer` for persistence |
 
 `NewSession()` creates a fresh record. During session setup, `MarkEstablished()` clears the flag. If a session is set up again on the same record, the current state is archived first.
@@ -73,7 +73,7 @@ Each receiver chain belongs to one ratchet public key of the sender. `AddReceive
 The keys of skipped messages are stored in their receiver chain:
 
 - `HasMessageKeys(senderEphemeral, counter)` reports if there is a key for a ratchet key and counter.
-- `SetMessageKeys(senderEphemeral, messageKeys)` stores a key. When a chain has more than 2000 keys (`maxMessageKeys`), the oldest is removed.
+- `SetMessageKeys(senderEphemeral, messageKeys)` stores a copy of a key. The caller keeps its own keys. When a chain has more than 2000 keys (`maxMessageKeys`), the oldest is removed.
 - `RemoveMessageKeys(senderEphemeral, counter)` removes a key and returns an independent copy in new locked memory. It returns nil if there is none. If the key has seed material, the copy holds only the seed. The original is destroyed.
 - `TotalSkippedMessageKeys()` counts the keys in all receiver chains. No limit depends on it.
 
@@ -94,15 +94,15 @@ End each clone with exactly one of the two. `CommitClone` uses `CopyFrom(source)
 
 After the sender sets up a session, the state keeps the pre-key data until the remote party answers:
 
-- `SetUnacknowledgedPreKeyMessageWithKyber` stores the data.
+- `SetUnacknowledgedPreKeyMessageWithKyber` stores the data. `SetUnacknowledgedPreKeyMessage` stores it without the Kyber fields.
 - `HasUnacknowledgedPreKeyMessage()` reports if there is any.
-- `UnackPreKeyMessageItems()` returns the data to build a `PreKeySignalMessage`.
-- `ClearUnackPreKeyMessage()` clears it. The cipher calls this after the first successful decryption.
+- `UnackPreKeyMessageItems()` returns the data to build a `PreKeySignalMessage`. Call it only when `HasUnacknowledgedPreKeyMessage()` is true.
+- `ClearUnackPreKeyMessage()` clears it. The cipher calls this after each successful decryption.
 - `UnacknowledgedTimestamp()` returns the time of creation in Unix seconds, or 0 if nothing is pending. The cipher uses it to detect a stale session.
 
 ### Usable for sending
 
-`HasUsableSenderChain(now, req)` on a record or a state reports if the session can be used to send. The flags add requirements:
+`HasUsableSenderChain(now, req)` on a record or a state reports if the session can be used to send. Without a sender chain the result is false. The flags add requirements:
 
 | Flag | Requirement |
 |---|---|
@@ -158,7 +158,7 @@ Trust is normally "trust on first use" (TOFU): the first key of an address is ac
 
 ### Pre-keys
 
-- A store must report a missing pre-key, so that session setup can fail with an error. For Kyber pre-keys, `LoadKyberPreKey` must return an error. `ErrStoreNotFound` is made for this. For one-time and signed pre-keys, a nil record is also accepted.
+- A store must report a missing pre-key, so that session setup can fail with an error. `ErrStoreNotFound` is made for this. For a Kyber pre-key, a nil record without an error makes the builder return `*ErrStoreNotFound` itself. For one-time and signed pre-keys, a nil record is also accepted.
 - `MarkKyberPreKeyUsed` deletes a one-time Kyber pre-key.
 - A last-resort Kyber pre-key is kept. The store remembers each combination of Kyber pre-key ID, signed pre-key ID and base key. When a combination repeats, `MarkKyberPreKeyUsed` returns `ErrLastResortReplay`. The parameters match the Rust signature.
 
@@ -167,7 +167,7 @@ Trust is normally "trust on first use" (TOFU): the first key of an address is ac
 | Error | Package | Condition |
 |---|---|---|
 | `ErrKyberPreKeyTypeMismatch` | `record` | Defined but not returned. A secret key of the wrong length gives `KyberPreKeyDeserializeError` |
-| `KyberPreKeyDeserializeError` | `record` | A Kyber pre-key record cannot be read, or its secret key cannot be copied |
+| `KyberPreKeyDeserializeError` | `record` | A Kyber pre-key record cannot be read, or its secret key cannot be copied, for example in `Serialize` |
 | `RootKeyTypeError` | `record` | `SetRootKey` got an unsupported type |
 | `ReceiverChainNotFoundError` | `record` | `SetMessageKeys` or `SetReceiverChainKey` found no receiver chain for the ratchet key |
 | `SessionCopyError` | `record` | `Session.Copy()` failed |
@@ -176,7 +176,7 @@ Trust is normally "trust on first use" (TOFU): the first key of an address is ac
 | `ErrStoreNotFound` | `store` | A record does not exist. `Op` and `ID` name it |
 | `ErrLastResortReplay` | `store` | A last-resort Kyber pre-key was used twice with the same signed pre-key ID and base key |
 
-The errors in `pkg/state/store` are types for store implementations to return.
+The errors in `pkg/state/store` are types for store implementations to return. The session builder also returns `*ErrStoreNotFound` when `LoadKyberPreKey` gives a nil record without an error.
 
 ## Tests
 
