@@ -1,6 +1,6 @@
 # ZK credentials: architecture
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 ## Problem
@@ -23,7 +23,7 @@ The package offers three tools:
 
 | Kind | Issuing server | Verifying server | Form |
 |---|---|---|---|
-| Public (`PublicAttribute`) | sees it | sees it | Hashed into the proof |
+| Public (`PublicAttribute`) | sees it | sees it | All hashed, with the label, into one point |
 | Hidden (`Attribute`) | sees it, unless issuance is blind | sees only a ciphertext | Two points `(M1, M2)` |
 | Revealed (`RevealedAttribute`) | does not see it, because issuance is blind | sees it | One point |
 
@@ -39,10 +39,10 @@ An **encryption domain** (`Domain`) separates the uses of hidden attributes. Eac
 | `pkg/zkcredential/issuance_blind.go` | Blind issuance |
 | `pkg/zkcredential/presentation.go` | Presentation proofs |
 | `pkg/zkcredential/endorsements.go` | Endorsements and tokens |
-| `pkg/zkcredential/endorsement_serialization.go`, `pkg/zkcredential/bincode.go` | Wire formats |
-| `pkg/zkcredential/room_credential.go` | Example attribute for a chat room ID |
+| `pkg/zkcredential/endorsement_serialization.go`, `pkg/zkcredential/bincode.go` | Wire format of endorsements, and the check of length prefixes. The other encoders are next to their types |
+| `pkg/zkcredential/room_credential.go` | Example attribute and label for a chat room ID |
 | `pkg/zkcredential/sho.go` | Points and scalars from a stateful hash object |
-| `pkg/zkcredential/errors.go`, `pkg/zkcredential/zkcredential.go` | Errors and constants |
+| `pkg/zkcredential/errors.go`, `pkg/zkcredential/zkcredential.go` | Errors, and the randomness length |
 
 The proofs come from [poksho](../poksho/architecture.md). The application credentials are in [zkgroup](../zkgroup/architecture.md).
 
@@ -61,10 +61,10 @@ For blind issuance, the client first blinds the attributes and sends them. After
 - The credential private key is secret to the server. Fresh randomness is critical for each issuance: reusing randomness reveals this key.
 - The client does not trust the server to use the right key. The issuance proof shows that it did.
 - The server does not trust the client. The presentation proof shows that the client has a credential for the values it claims.
-- Decoded bytes are untrusted. The decoders check lengths, points and scalars.
+- Decoded bytes are untrusted. The decoders check lengths, points and scalars. The points of an endorsement response are checked later, by `Receive`.
 
 ## What it does not do
 
-- It does not define the application credentials or their labels.
+- It does not define the application credentials or their labels. The chat room attribute is only an example.
 - It does not check times. An expiration is only an attribute here.
 - It does not prevent a second presentation of the same credential.
