@@ -27,13 +27,20 @@ import (
 // It keeps serialized records, so each load returns a new record. The group
 // cipher changes the loaded record before it stores it, and skips the store
 // when decryption fails; a record that the store kept would already be changed.
+// The store owns the record it decoded: the call that loaded it has returned
+// by the next load for that name, so the store releases it then.
 type memSenderKeyStore struct {
 	ser   *serialize.Serializer
 	store map[string][]byte
+	lent  map[string]*groupRecord.SenderKey // the record the last load handed out
 }
 
 func newMemSenderKeyStore(ser *serialize.Serializer) *memSenderKeyStore {
-	return &memSenderKeyStore{ser: ser, store: make(map[string][]byte)}
+	return &memSenderKeyStore{
+		ser:   ser,
+		store: make(map[string][]byte),
+		lent:  make(map[string]*groupRecord.SenderKey),
+	}
 }
 
 func (s *memSenderKeyStore) StoreSenderKey(name *protocol.SenderKeyName, rec *groupRecord.SenderKey) error {
@@ -46,11 +53,19 @@ func (s *memSenderKeyStore) StoreSenderKey(name *protocol.SenderKeyName, rec *gr
 }
 
 func (s *memSenderKeyStore) LoadSenderKey(name *protocol.SenderKeyName) (*groupRecord.SenderKey, error) {
-	b, ok := s.store[name.GroupID()+name.Sender().String()]
+	key := name.GroupID() + name.Sender().String()
+	s.lent[key].Destroy()
+	delete(s.lent, key)
+	b, ok := s.store[key]
 	if !ok {
 		return nil, nil
 	}
-	return groupRecord.NewSenderKeyFromBytes(b, s.ser.SenderKeyRecord, s.ser.SenderKeyState)
+	r, err := groupRecord.NewSenderKeyFromBytes(b, s.ser.SenderKeyRecord, s.ser.SenderKeyState)
+	if err != nil {
+		return nil, err
+	}
+	s.lent[key] = r
+	return r, nil
 }
 
 func main() {

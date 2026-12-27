@@ -176,8 +176,10 @@ func main() {
 	// DecryptPreKeyMessage stores the session and consumes the pre-keys only
 	// after the message decrypts.
 	bobCipher := session.NewCipherWithLocalAddress(bobBuilder, bobAddress, aliceAddress)
-	plaintext, _, err := bobCipher.DecryptPreKeyMessage(bobBuilder, received)
+	plaintext, deferred, err := bobCipher.DecryptPreKeyMessage(bobBuilder, received)
 	must(err)
+	// The store keeps its own copy of the new session: release the caller's.
+	deferred.SessionRecord.Destroy()
 
 	if !bytes.Equal(plaintext, []byte("Hello, Bob!")) {
 		log.Fatalf("unexpected plaintext: %q", plaintext)
@@ -197,31 +199,50 @@ func must(err error) {
 // ---------------------------------------------------------------------------
 
 type inMemSessionStore struct {
-	sessions   map[string]*record.Session
+	sessions   map[string]*record.Session // the store's own copies
+	lent       map[string]*record.Session // the copy the last LoadSession handed out
 	serializer *serialize.Serializer
 }
 
 func newInMemSessionStore(sr *serialize.Serializer) *inMemSessionStore {
-	return &inMemSessionStore{sessions: make(map[string]*record.Session), serializer: sr}
+	return &inMemSessionStore{
+		sessions:   make(map[string]*record.Session),
+		lent:       make(map[string]*record.Session),
+		serializer: sr,
+	}
 }
 
 // LoadSession returns a copy: the cipher changes the loaded record before it
-// stores it, also in a call that then fails.
+// stores it, also in a call that then fails. The call that loaded the
+// previous copy for this address has returned, so the store releases it now.
 func (s *inMemSessionStore) LoadSession(addr *protocol.SignalAddress) (*record.Session, error) {
-	if r, ok := s.sessions[addr.String()]; ok {
-		return r.Copy()
+	key := addr.String()
+	s.lent[key].Destroy()
+	delete(s.lent, key)
+	var r *record.Session
+	if stored, ok := s.sessions[key]; ok {
+		c, err := stored.Copy()
+		if err != nil {
+			return nil, err
+		}
+		r = c
+	} else {
+		r = record.NewSession(s.serializer.Session, s.serializer.State)
 	}
-	return record.NewSession(s.serializer.Session, s.serializer.State), nil
+	s.lent[key] = r
+	return r, nil
 }
 
 func (s *inMemSessionStore) GetSubDeviceSessions(_ string) ([]uint32, error) { return nil, nil }
 
-// StoreSession keeps its own copy, so the caller's record stays separate.
+// StoreSession keeps its own copy, so the caller's record stays separate, and
+// releases the entry it replaces. The caller may still use its record.
 func (s *inMemSessionStore) StoreSession(addr *protocol.SignalAddress, r *record.Session) error {
 	c, err := r.Copy()
 	if err != nil {
 		return err
 	}
+	s.sessions[addr.String()].Destroy()
 	s.sessions[addr.String()] = c
 	return nil
 }
@@ -232,11 +253,15 @@ func (s *inMemSessionStore) ContainsSession(addr *protocol.SignalAddress) (bool,
 }
 
 func (s *inMemSessionStore) DeleteSession(addr *protocol.SignalAddress) error {
+	s.sessions[addr.String()].Destroy()
 	delete(s.sessions, addr.String())
 	return nil
 }
 
 func (s *inMemSessionStore) DeleteAllSessions() error {
+	for _, r := range s.sessions {
+		r.Destroy()
+	}
 	s.sessions = make(map[string]*record.Session)
 	return nil
 }

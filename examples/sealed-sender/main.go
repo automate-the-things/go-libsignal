@@ -120,39 +120,69 @@ func (s *memSignedPreKeyStore) ContainsSignedPreKey(id uint32) (bool, error) {
 func (s *memSignedPreKeyStore) RemoveSignedPreKey(id uint32) error { delete(s.store, id); return nil }
 
 type memSessionStore struct {
-	sessions   map[string]*record.Session
+	sessions   map[string]*record.Session // the store's own copies
+	lent       map[string]*record.Session // the copy the last LoadSession handed out
 	serializer *serialize.Serializer
 }
 
-func newMemSessionStore(ser *serialize.Serializer) *memSessionStore {
-	return &memSessionStore{sessions: make(map[string]*record.Session), serializer: ser}
-}
-func (s *memSessionStore) LoadSession(addr *protocol.SignalAddress) (*record.Session, error) {
-	if r, ok := s.sessions[addr.String()]; ok {
-		// Return a copy: the cipher changes the loaded record before it
-		// stores it, also in a call that then fails.
-		return r.Copy()
+func newMemSessionStore(sr *serialize.Serializer) *memSessionStore {
+	return &memSessionStore{
+		sessions:   make(map[string]*record.Session),
+		lent:       make(map[string]*record.Session),
+		serializer: sr,
 	}
-	return record.NewSession(s.serializer.Session, s.serializer.State), nil
 }
+
+// LoadSession returns a copy: the cipher changes the loaded record before it
+// stores it, also in a call that then fails. The call that loaded the
+// previous copy for this address has returned, so the store releases it now.
+func (s *memSessionStore) LoadSession(addr *protocol.SignalAddress) (*record.Session, error) {
+	key := addr.String()
+	s.lent[key].Destroy()
+	delete(s.lent, key)
+	var r *record.Session
+	if stored, ok := s.sessions[key]; ok {
+		c, err := stored.Copy()
+		if err != nil {
+			return nil, err
+		}
+		r = c
+	} else {
+		r = record.NewSession(s.serializer.Session, s.serializer.State)
+	}
+	s.lent[key] = r
+	return r, nil
+}
+
 func (s *memSessionStore) GetSubDeviceSessions(_ string) ([]uint32, error) { return nil, nil }
+
+// StoreSession keeps its own copy, so the caller's record stays separate, and
+// releases the entry it replaces. The caller may still use its record.
 func (s *memSessionStore) StoreSession(addr *protocol.SignalAddress, r *record.Session) error {
 	c, err := r.Copy()
 	if err != nil {
 		return err
 	}
+	s.sessions[addr.String()].Destroy()
 	s.sessions[addr.String()] = c
 	return nil
 }
+
 func (s *memSessionStore) ContainsSession(addr *protocol.SignalAddress) (bool, error) {
 	_, ok := s.sessions[addr.String()]
 	return ok, nil
 }
+
 func (s *memSessionStore) DeleteSession(addr *protocol.SignalAddress) error {
+	s.sessions[addr.String()].Destroy()
 	delete(s.sessions, addr.String())
 	return nil
 }
+
 func (s *memSessionStore) DeleteAllSessions() error {
+	for _, r := range s.sessions {
+		r.Destroy()
+	}
 	s.sessions = make(map[string]*record.Session)
 	return nil
 }
