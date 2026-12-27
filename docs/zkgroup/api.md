@@ -1,6 +1,6 @@
 # zkgroup: API
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 This is the Go API of `pkg/zkgroup`. The behavior is in [engineering.md](engineering.md). `RandomnessBytes` is `[32]byte` and must come from `crypto/rand`, new for each call.
@@ -24,6 +24,7 @@ func CheckAuthCredentialRedemptionTime(redemptionTime Timestamp, currentTime Tim
 
 ```go
 var randomness zkgroup.RandomnessBytes
+defer clear(randomness[:])
 if _, err := rand.Read(randomness[:]); err != nil {
 	return err
 }
@@ -33,6 +34,8 @@ if err != nil {
 }
 publicParams := params.GetPublicParams()
 ```
+
+The same randomness always gives the same secret parameters, so the example erases it on every path.
 
 ## Groups
 
@@ -82,7 +85,8 @@ The verify function does not know the current time. Call `CheckAuthCredentialRed
 | `AuthCredentialWithPniZkc` | Credential that binds ACI, PNI and redemption time |
 | `AuthCredentialWithPniZkcResponse` | Issuance response of the server |
 | `AuthCredentialWithPniZkcPresentation` | Presentation of the client |
-| `AuthCredentialWithPni` | Wrapper with a version tag |
+| `AuthCredentialWithPni`, `AuthCredentialWithPniResponse` | Credential and response with a version tag |
+| `AuthCredentialWithPniVersion` | The version tag. The only value is `AuthCredentialWithPniVersionZkc` (3) |
 | `AnyAuthCredentialPresentation` | Parsed presentation with its version byte |
 
 ## Profile keys
@@ -122,6 +126,8 @@ func (p *AnyProfileKeyCredentialPresentation) ToStructurallyValidV1PresentationB
 ```
 
 `ExpiringProfileKeyCredential` has the getters `GetExpirationTime` and `ACI`. `ExpiringProfileKeyCredentialPresentation` has `GetUUIDCiphertext`, `GetProfileKeyCiphertext` and `GetExpirationTime`.
+
+`AnyProfileKeyCredentialPresentation` sets one of its fields `V1`, `V2`, `V3` and `V4`, as its `Version` says. The types `ProfileKeyCredentialPresentationV1` and `ProfileKeyCredentialPresentationV2` have only the getters `GetUUIDCiphertext` and `GetProfileKeyCiphertext`. The package parses these two versions but cannot verify them.
 
 `SerializeExpiringProfileKeyCredentialPresentation` does not check `version`. Pass `PresentationVersion3` or `PresentationVersion4`, the same as when the presentation was made.
 
@@ -284,6 +290,18 @@ func Deserialize(data []byte) ([]byte, error)
 
 `IsDayAligned` is true if the seconds are a multiple of 86400. `SaturatingSecondsSince` returns 0 if `before` is after the timestamp.
 
+| Name | Meaning |
+|---|---|
+| `ServiceIDType` | Kind of a `ServiceID`: `ServiceIDTypeACI` (0) or `ServiceIDTypePNI` (1) |
+| `ProfileKeyVersionBytes`, `AESKeyBytes` | 32-byte arrays |
+| `ProfileKeyVersionEncodedBytes` | 64 bytes, the hexadecimal text of a profile key version |
+| `SignatureBytes`, `NotarySignatureBytes` | 64-byte arrays. `Sign` returns a slice, not these types |
+| `PresentationVersionByte1` to `PresentationVersionByte4` | The values of `PresentationVersion1` to `PresentationVersion4` as typed `byte` constants |
+
+`pkg/zkgroup/constants.go` also exports the lengths of the serialized types of the Rust library, for example `UUIDCiphertextLen`, and three attribute counts, for example `NumAuthCredAttributes`. The package has no serializer for some of these types.
+
+Each error variable of the package has an exported type with the same name and the suffix `Type`, for example `ErrVerificationFailureType`. Compare with the variable, not with the type.
+
 ## Building blocks
 
 `pkg/zkgroup/crypto.go` also exports the parts that the credentials are made of. Most callers do not need them.
@@ -321,3 +339,7 @@ func CalcTimestampM(ts Timestamp) *ristretto255.Scalar
 ```
 
 `UIDEncryptionDomain` and `ProfileKeyEncryptionDomain` name the two encryption domains. Each has the methods `ID() string` and `Ga() [2]*ristretto255.Element`. `ReceiptCredentialPresentation.GetReceiptStruct` returns the revealed values as a `*ReceiptStruct`.
+
+`UIDEncryptionKeyPair`, `UIDEncryptionPublicKey` and `UIDEncryptionCiphertext` are aliases of `KeyPair`, `PublicKey` and `Ciphertext` in `pkg/zkcredential`. The three `ProfileKeyEncryption` names are aliases of the same types.
+
+`UIDStructLen` (80) is the length of a serialized `UIDStruct`. `LegacyCredentialConfig` holds the storage length and the attribute count of a credential key pair. The six `Legacy...CredentialConfig` variables hold the values that `GenerateServerSecretParams` uses.
