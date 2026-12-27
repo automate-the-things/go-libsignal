@@ -24,21 +24,48 @@ import (
 )
 
 // memSenderKeyStore is an in-memory implementation of groups/state/store.SenderKey.
+// It keeps serialized records, so each load returns a new record. The group
+// cipher changes the loaded record before it stores it, and skips the store
+// when decryption fails; a record that the store kept would already be changed.
+// The store owns the record it decoded: the call that loaded it has returned
+// by the next load for that name, so the store releases it then.
 type memSenderKeyStore struct {
-	store map[string]*groupRecord.SenderKey
+	ser   *serialize.Serializer
+	store map[string][]byte
+	lent  map[string]*groupRecord.SenderKey // the record the last load handed out
 }
 
-func newMemSenderKeyStore() *memSenderKeyStore {
-	return &memSenderKeyStore{store: make(map[string]*groupRecord.SenderKey)}
+func newMemSenderKeyStore(ser *serialize.Serializer) *memSenderKeyStore {
+	return &memSenderKeyStore{
+		ser:   ser,
+		store: make(map[string][]byte),
+		lent:  make(map[string]*groupRecord.SenderKey),
+	}
 }
 
 func (s *memSenderKeyStore) StoreSenderKey(name *protocol.SenderKeyName, rec *groupRecord.SenderKey) error {
-	s.store[name.GroupID()+name.Sender().String()] = rec
+	b, err := rec.Serialize()
+	if err != nil {
+		return err
+	}
+	s.store[name.GroupID()+name.Sender().String()] = b
 	return nil
 }
 
 func (s *memSenderKeyStore) LoadSenderKey(name *protocol.SenderKeyName) (*groupRecord.SenderKey, error) {
-	return s.store[name.GroupID()+name.Sender().String()], nil
+	key := name.GroupID() + name.Sender().String()
+	s.lent[key].Destroy()
+	delete(s.lent, key)
+	b, ok := s.store[key]
+	if !ok {
+		return nil, nil
+	}
+	r, err := groupRecord.NewSenderKeyFromBytes(b, s.ser.SenderKeyRecord, s.ser.SenderKeyState)
+	if err != nil {
+		return nil, err
+	}
+	s.lent[key] = r
+	return r, nil
 }
 
 func main() {
@@ -58,7 +85,7 @@ func main() {
 	aliceSKName := protocol.NewSenderKeyName(groupID, aliceAddress)
 
 	// Alice's store and builder.
-	aliceStore := newMemSenderKeyStore()
+	aliceStore := newMemSenderKeyStore(ser)
 	aliceBuilder := groups.NewGroupSessionBuilder(aliceStore, ser)
 
 	// Create the group session: generates signing key + chain key, stores them,
@@ -76,7 +103,7 @@ func main() {
 	}
 
 	// Bob processes Alice's SKDM.
-	bobStore := newMemSenderKeyStore()
+	bobStore := newMemSenderKeyStore(ser)
 	bobBuilder := groups.NewGroupSessionBuilder(bobStore, ser)
 	receivedSkdmBob, err := protocol.NewSenderKeyDistributionMessageFromBytes(skdmBytes, ser.SenderKeyDistributionMessage)
 	if err != nil {
@@ -88,7 +115,7 @@ func main() {
 	}
 
 	// Charlie processes Alice's SKDM.
-	charlieStore := newMemSenderKeyStore()
+	charlieStore := newMemSenderKeyStore(ser)
 	charlieBuilder := groups.NewGroupSessionBuilder(charlieStore, ser)
 	receivedSkdmCharlie, err := protocol.NewSenderKeyDistributionMessageFromBytes(skdmBytes, ser.SenderKeyDistributionMessage)
 	if err != nil {

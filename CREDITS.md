@@ -1,5 +1,8 @@
 # Credits
 
+> **Status: REFERENCE**
+> People and projects that go-libsignal builds on.
+
 ## Signal Protocol Design
 
 - [Moxie Marlinspike](https://signal.org) -- Signal Protocol, Double Ratchet, X3DH, Sealed Sender

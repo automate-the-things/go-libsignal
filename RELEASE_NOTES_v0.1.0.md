@@ -1,5 +1,7 @@
 # go-libsignal v0.1.0
 
+> **Status: ARCHIVE — historical record. Do NOT build from this document.**
+
 Initial release of **go-libsignal** — a complete, pure-Go implementation of the Signal Protocol that is byte-wire-compatible with the official Rust libsignal library.
 
 **Upstream pin:** `98915c442d814cd420f4e1a15630ade0d48e66ae` (Rust libsignal v0.92.2)

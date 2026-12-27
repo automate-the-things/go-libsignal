@@ -110,7 +110,11 @@ type Builder struct {
 // which defers save_identity, mark_kyber_pre_key_used, remove_pre_key,
 // and store_session until after decrypt succeeds.
 type DeferredActions struct {
-	// SessionRecord is the newly established session record.
+	// SessionRecord is the newly established session record, a copy that
+	// Process made of the loaded record. It belongs to the caller. Complete
+	// passes it to StoreSession; with a store that keeps its own copy, the
+	// caller releases it with Destroy when it is done with it. If the caller
+	// drops the actions without Complete, it releases it too.
 	SessionRecord *record.Session
 
 	// UnsignedPreKeyID is the one-time pre-key ID to remove, or nil.
@@ -135,14 +139,22 @@ type DeferredActions struct {
 // as used, and removes the one-time pre-key. The caller must invoke this
 // only after the inner SignalMessage decryption succeeds.
 func (d *DeferredActions) Complete() error {
+	_, err := d.complete()
+	return err
+}
+
+// complete runs the deferred actions and reports whether StoreSession
+// accepted the session record. A store that returns an error from
+// StoreSession has not kept the record.
+func (d *DeferredActions) complete() (stored bool, err error) {
 	// Store the updated session record.
 	if err := d.builder.sessionStore.StoreSession(d.builder.remoteAddress, d.SessionRecord); err != nil {
-		return err
+		return false, err
 	}
 
 	// Save the identity key to our identity store.
 	if _, err := d.builder.identityKeyStore.SaveIdentity(d.builder.remoteAddress, d.TheirIdentityKey); err != nil {
-		return err
+		return true, err
 	}
 
 	// Mark Kyber pre-key as used if present.
@@ -150,7 +162,7 @@ func (d *DeferredActions) Complete() error {
 		if err := d.builder.kyberPreKeyStore.MarkKyberPreKeyUsed(
 			d.KyberPreKeyID.Value, d.signedPreKeyID, d.baseKey,
 		); err != nil {
-			return err
+			return true, err
 		}
 	}
 
@@ -158,11 +170,11 @@ func (d *DeferredActions) Complete() error {
 	if d.UnsignedPreKeyID != nil {
 		logger.Debug("Removing preKey from our prekey store: ", d.UnsignedPreKeyID.Value)
 		if err := d.builder.preKeyStore.RemovePreKey(d.UnsignedPreKeyID.Value); err != nil {
-			return err
+			return true, err
 		}
 	}
 
-	return nil
+	return true, nil
 }
 
 // Process builds a new session from a session record and pre key signal
@@ -191,6 +203,16 @@ func (b *Builder) Process(message *protocol.PreKeySignalMessage) (*DeferredActio
 		return nil, err
 	}
 
+	// The copy belongs to this call until it is handed to the caller in the
+	// DeferredActions. Every error exit releases its guarded memory. The
+	// loaded record stays with the store.
+	handedOver := false
+	defer func() {
+		if !handedOver {
+			sessionRecord.Destroy()
+		}
+	}()
+
 	// Check to see if the keys are trusted.
 	theirIdentityKey := message.IdentityKey()
 	trusted, err := b.identityKeyStore.IsTrustedIdentity(b.remoteAddress, theirIdentityKey, store.DirectionReceiving)
@@ -206,6 +228,8 @@ func (b *Builder) Process(message *protocol.PreKeySignalMessage) (*DeferredActio
 	if err != nil {
 		return nil, err
 	}
+
+	handedOver = true
 
 	return &DeferredActions{
 		SessionRecord:    sessionRecord,
@@ -295,6 +319,10 @@ func (b *Builder) processV3(sessionRecord *record.Session,
 		kyberPreKeyRecord, kyberErr := b.kyberPreKeyStore.LoadKyberPreKey(message.KyberPreKeyID().Value)
 		if kyberErr != nil {
 			return nil, nil, kyberErr
+		}
+		if kyberPreKeyRecord == nil {
+			logger.Error("Kyber pre-key store returned a nil record")
+			return nil, nil, &store.ErrStoreNotFound{Op: "LoadKyberPreKey", ID: message.KyberPreKeyID().Value}
 		}
 		guardedKP, guardErr := kyberPreKeyRecord.GuardedKeyPair()
 		if guardErr != nil {

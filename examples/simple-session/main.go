@@ -5,8 +5,9 @@
 //  1. Generate identity key pairs and pre-key bundles for Alice and Bob.
 //  2. Alice builds a session by processing Bob's pre-key bundle (X3DH).
 //  3. Alice encrypts "Hello, Bob!" producing a PreKeySignalMessage.
-//  4. Bob processes the PreKeySignalMessage to establish his side of the session.
-//  5. Bob decrypts and recovers the plaintext.
+//  4. Bob decrypts the PreKeySignalMessage with DecryptPreKeyMessage, which
+//     stores his side of the session and consumes the pre-keys only after the
+//     message decrypts.
 //
 // Run: GOWORK=off go run ./examples/simple-session/
 package main
@@ -68,7 +69,17 @@ func (s *memPreKeyStore) ContainsPreKey(id uint32) (bool, error) {
 	_, ok := s.store[id]
 	return ok, nil
 }
-func (s *memPreKeyStore) RemovePreKey(id uint32) error { delete(s.store, id); return nil }
+
+// RemovePreKey deletes a consumed one-time pre-key and releases its locked
+// private key.
+func (s *memPreKeyStore) RemovePreKey(id uint32) error {
+	r := s.store[id]
+	delete(s.store, id)
+	if r != nil {
+		r.KeyPair().ZeroizePrivateKey()
+	}
+	return nil
+}
 
 type memSignedPreKeyStore struct {
 	store map[uint32]*record.SignedPreKey
@@ -98,54 +109,102 @@ func (s *memSignedPreKeyStore) ContainsSignedPreKey(id uint32) (bool, error) {
 func (s *memSignedPreKeyStore) RemoveSignedPreKey(id uint32) error { delete(s.store, id); return nil }
 
 type memSessionStore struct {
-	sessions   map[string]*record.Session
+	sessions   map[string]*record.Session // the store's own copies
+	lent       map[string]*record.Session // the copy the last LoadSession handed out
 	serializer *serialize.Serializer
 }
 
-func newMemSessionStore(ser *serialize.Serializer) *memSessionStore {
-	return &memSessionStore{sessions: make(map[string]*record.Session), serializer: ser}
-}
-func (s *memSessionStore) LoadSession(addr *protocol.SignalAddress) (*record.Session, error) {
-	if r, ok := s.sessions[addr.String()]; ok {
-		return r, nil
+func newMemSessionStore(sr *serialize.Serializer) *memSessionStore {
+	return &memSessionStore{
+		sessions:   make(map[string]*record.Session),
+		lent:       make(map[string]*record.Session),
+		serializer: sr,
 	}
-	return record.NewSession(s.serializer.Session, s.serializer.State), nil
 }
+
+// LoadSession returns a copy: the cipher changes the loaded record before it
+// stores it, also in a call that then fails. The call that loaded the
+// previous copy for this address has returned, so the store releases it now.
+func (s *memSessionStore) LoadSession(addr *protocol.SignalAddress) (*record.Session, error) {
+	key := addr.String()
+	s.lent[key].Destroy()
+	delete(s.lent, key)
+	var r *record.Session
+	if stored, ok := s.sessions[key]; ok {
+		c, err := stored.Copy()
+		if err != nil {
+			return nil, err
+		}
+		r = c
+	} else {
+		r = record.NewSession(s.serializer.Session, s.serializer.State)
+	}
+	s.lent[key] = r
+	return r, nil
+}
+
 func (s *memSessionStore) GetSubDeviceSessions(_ string) ([]uint32, error) { return nil, nil }
+
+// StoreSession keeps its own copy, so the caller's record stays separate, and
+// releases the entry it replaces. The caller may still use its record.
 func (s *memSessionStore) StoreSession(addr *protocol.SignalAddress, r *record.Session) error {
-	s.sessions[addr.String()] = r
+	c, err := r.Copy()
+	if err != nil {
+		return err
+	}
+	s.sessions[addr.String()].Destroy()
+	s.sessions[addr.String()] = c
 	return nil
 }
+
 func (s *memSessionStore) ContainsSession(addr *protocol.SignalAddress) (bool, error) {
 	_, ok := s.sessions[addr.String()]
 	return ok, nil
 }
+
 func (s *memSessionStore) DeleteSession(addr *protocol.SignalAddress) error {
+	s.sessions[addr.String()].Destroy()
 	delete(s.sessions, addr.String())
 	return nil
 }
+
 func (s *memSessionStore) DeleteAllSessions() error {
+	for _, r := range s.sessions {
+		r.Destroy()
+	}
 	s.sessions = make(map[string]*record.Session)
 	return nil
 }
 
 type memKyberPreKeyStore struct {
-	store  map[uint32]*record.KyberPreKey
-	marked map[uint32]bool
+	store map[uint32]*record.KyberPreKey
 }
 
 func newMemKyberPreKeyStore() *memKyberPreKeyStore {
-	return &memKyberPreKeyStore{store: make(map[uint32]*record.KyberPreKey), marked: make(map[uint32]bool)}
+	return &memKyberPreKeyStore{store: make(map[uint32]*record.KyberPreKey)}
 }
+
+// LoadKyberPreKey reports a missing key with store.ErrStoreNotFound.
 func (s *memKyberPreKeyStore) LoadKyberPreKey(id uint32) (*record.KyberPreKey, error) {
-	return s.store[id], nil
+	r, ok := s.store[id]
+	if !ok {
+		return nil, &store.ErrStoreNotFound{Op: "LoadKyberPreKey", ID: id}
+	}
+	return r, nil
 }
 func (s *memKyberPreKeyStore) StoreKyberPreKey(id uint32, r *record.KyberPreKey) error {
 	s.store[id] = r
 	return nil
 }
+
+// MarkKyberPreKeyUsed treats every key as one-time: it deletes the record and
+// releases its locked private key.
 func (s *memKyberPreKeyStore) MarkKyberPreKeyUsed(id uint32, _ uint32, _ ecc.ECPublicKeyable) error {
-	s.marked[id] = true
+	r := s.store[id]
+	delete(s.store, id)
+	if r != nil {
+		r.Destroy()
+	}
 	return nil
 }
 func (s *memKyberPreKeyStore) ContainsKyberPreKey(id uint32) (bool, error) {
@@ -174,7 +233,9 @@ func main() {
 		log.Fatalf("generate Alice identity: %v", err)
 	}
 	aliceRegID := keyhelper.GenerateRegistrationID()
-	aliceAddress := protocol.NewSignalAddress("alice", 1)
+	// Address binding needs Service IDs and device IDs from 1 to 127. With
+	// other names the messages carry no addresses.
+	aliceAddress := protocol.NewSignalAddress("00000000-0000-4000-8000-00000000000a", 1)
 
 	// Generate Bob's key material.
 	bobIdentityKP, err := keyhelper.GenerateIdentityKeyPair()
@@ -182,7 +243,7 @@ func main() {
 		log.Fatalf("generate Bob identity: %v", err)
 	}
 	bobRegID := keyhelper.GenerateRegistrationID()
-	bobAddress := protocol.NewSignalAddress("bob", 1)
+	bobAddress := protocol.NewSignalAddress("00000000-0000-4000-8000-00000000000b", 1)
 
 	bobPreKeys, err := keyhelper.GeneratePreKeys(0, 1, ser.PreKeyRecord)
 	if err != nil {
@@ -250,9 +311,9 @@ func main() {
 	}
 
 	// Alice encrypts "Hello, Bob!". Passing Alice's own address as localAddress
-	// activates address binding (SignalMessage field 6), which is what Rust
-	// libsignal always does when the local address is known; the two-argument
-	// NewCipher leaves the message unbound and open to address substitution.
+	// activates address binding: the SignalMessage carries the sender and
+	// recipient addresses (field 6). The deprecated two-argument NewCipher
+	// sets no local address, so its messages carry no addresses.
 	aliceCipher := session.NewCipherWithLocalAddress(aliceBuilder, aliceAddress, bobAddress)
 	ciphertext, err := aliceCipher.Encrypt([]byte("Hello, Bob!"))
 	if err != nil {
@@ -271,27 +332,28 @@ func main() {
 		log.Fatalf("deserialize PreKeySignalMessage: %v", err)
 	}
 
-	// Bob's builder processes the PreKeySignalMessage to establish the session.
+	// The cipher accepts a message without addresses after the MAC check
+	// alone, so a receiver that requires the binding checks for it first.
+	if len(preKeyMsg.WhisperMessage().Addresses()) == 0 {
+		log.Fatalf("message carries no addresses")
+	}
+
+	// Bob's builder sets up the session from the PreKeySignalMessage.
 	bobBuilder := session.NewBuilderWithKyber(
 		bobSessionStore, bobPreKeyStore, bobSignedPreKeyStore,
 		bobIdentityStore, bobKyberStore, aliceAddress, ser,
 	)
-	deferred, err := bobBuilder.Process(preKeyMsg)
-	if err != nil {
-		log.Fatalf("Bob Process: %v", err)
-	}
-	if deferred != nil {
-		if err := deferred.Complete(); err != nil {
-			log.Fatalf("Bob deferred.Complete: %v", err)
-		}
-	}
 
-	// Bob decrypts, likewise bound to his own address.
+	// Bob decrypts, likewise bound to his own address. DecryptPreKeyMessage
+	// stores the session and consumes the pre-keys only after the message
+	// decrypts, so a message that fails to decrypt leaves them in place.
 	bobCipher := session.NewCipherWithLocalAddress(bobBuilder, bobAddress, aliceAddress)
-	plaintext, err := bobCipher.Decrypt(preKeyMsg.WhisperMessage())
+	plaintext, deferred, err := bobCipher.DecryptPreKeyMessage(bobBuilder, preKeyMsg)
 	if err != nil {
-		log.Fatalf("Bob Decrypt: %v", err)
+		log.Fatalf("Bob DecryptPreKeyMessage: %v", err)
 	}
+	// The store keeps its own copy of the new session: release the caller's.
+	deferred.SessionRecord.Destroy()
 
 	fmt.Printf("Alice -> Bob: %s\n", plaintext)
 }
