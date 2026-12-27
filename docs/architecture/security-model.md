@@ -198,7 +198,7 @@ The package also has a verification path for HSM enclaves (`hsm_enclave.go`). It
 The `pkg/keytrans` package verifies that the entries published to the key directory are consistent and append-only:
 
 - **VRF (Verifiable Random Function)**: Maps search keys (ACI, E.164 number, username hash) to deterministic, verifiable directory positions with ECVRF-EDWARDS25519-SHA512-TAI (RFC 9381)
-- **Merkle tree verification**: Proves inclusion of identity keys in the global tree
+- **Merkle tree verification**: Checks, with prefix tree and log tree inclusion proofs, that the entry found for a search key is in the log, and that its value matches the entry's commitment
 - **Tree heads**: Checks the signatures, timestamps and auditor heads of the tree, and the consistency proofs between tree sizes
 - **Monitoring**: Detects unauthorized key changes by verifying later states of the tree against the stored monitoring data
 
