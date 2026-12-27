@@ -10,7 +10,7 @@
 
 package tests
 
-// session_extras_test.go extends session_test.go with additional scenarios
+// session_bundle_and_duplicate_test.go extends session_test.go with additional scenarios
 // ported from rust/protocol/tests/session.rs at commit 98915c442d.
 //
 // Scenarios already covered by session_test.go:
