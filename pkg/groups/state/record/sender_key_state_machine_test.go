@@ -12,7 +12,7 @@ package record
 
 // sender_key_state_machine_test.go — ports the remaining Rust sender-key state
 // machine tests from rust/protocol/src/sender_keys.rs:461-629 that are not
-// already covered by coverage_boost_test.go.
+// already covered by add_state_and_errors_test.go.
 //
 // Ported Rust tests (by Rust source line):
 //   add_single_state             sender_keys.rs:461   → TestRust_AddSingleState
@@ -20,7 +20,7 @@ package record
 //   iteration                    sender_keys.rs:605   → TestRust_SenderChainKeyIteration
 //   when_sender_chain_key_…      sender_keys.rs:629   → TestRust_SenderChainKeyIterationOverflow
 //
-// The following Rust tests are already ported in coverage_boost_test.go:
+// The following Rust tests are already ported in add_state_and_errors_test.go:
 //   when_exceed_maximum_states_then_oldest_is_ejected (495) → TestAddSenderKeyState_ExceedsMaxOldestEjected
 //   when_second_state_with_same_pk_and_chain_id_…_keeps_first_data (537) → TestAddSenderKeyState_ReinsertExisting
 //   when_second_state_with_different_pk_but_same_chain_id_…_replaced (553) → TestAddSenderKeyState_DifferentSigningKey
