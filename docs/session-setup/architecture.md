@@ -9,7 +9,7 @@ Two devices must agree on secret keys before they can exchange messages. The rec
 
 ## Shape
 
-The recipient publishes a bundle of public pre-keys on a server. The sender fetches the bundle and computes a shared secret without contact with the recipient. The first messages carry the data that the recipient needs to compute the same secret.
+The recipient publishes a bundle of public pre-keys on a server. The sender fetches the bundle and computes a shared secret without contact with the recipient. The first messages carry the data that the recipient needs to compute the same secret. In this version the bundle must include a one-time pre-key: the recipient cannot set up a session from a message without one. See [the one-time pre-key lookup](engineering.md#the-one-time-pre-key-lookup).
 
 The key agreement is PQXDH. It combines X25519 agreements with a Kyber-1024 encapsulation. The result starts the [Double Ratchet](../session-cipher/architecture.md) and the SPQR post-quantum ratchet. SPQR starts [without a Braid](../spqr/architecture.md#with-and-without-a-braid), so it adds no new post-quantum secret after setup.
 
