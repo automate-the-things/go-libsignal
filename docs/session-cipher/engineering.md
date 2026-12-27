@@ -16,7 +16,7 @@ The overview is in [architecture.md](architecture.md). The Go API is in [api.md]
    - Check the age of the session, if it has a timestamp. If it is older than 30 days (`maxUnacknowledgedSessionAge`), return `ErrStaleSession`.
    - Wrap the `SignalMessage` in a `PreKeySignalMessage` with the pending pre-key data.
 7. Advance the sender chain key with `NextKey()`.
-8. If an identity store is configured, verify trust with `IsTrustedIdentity(address, key, DirectionSending)`. If the key is trusted, call `SaveIdentity`. If not, the session with the advanced chain key is discarded and never stored.
+8. If an identity store is configured, verify trust with `IsTrustedIdentity(address, key, DirectionSending)`. If the key is trusted, call `SaveIdentity`. If not, return `ErrUntrustedIdentity`. The cipher does not store the session with the advanced chain key.
 9. Store the updated session record.
 
 ## Decrypt
@@ -26,7 +26,7 @@ The methods of the cipher are entry points to the same procedure:
 | Method | Session | Trust check and store |
 |---|---|---|
 | `Decrypt`, `DecryptAndGetKey` | Stored session | Yes |
-| `DecryptPreKeyMessage` | New session from the message | Yes, through the builder and `DeferredActions` |
+| `DecryptPreKeyMessage` | Session from the message, new or already set up | Yes, through the builder and `DeferredActions` |
 | `DecryptWithRecord`, `DecryptWithRecordPreKey` | Record from the caller | No |
 | `DecryptWithState` | One state from the caller | No |
 
@@ -40,9 +40,9 @@ The methods of the cipher are entry points to the same procedure:
 
 `DecryptWithState` decrypts with one session state. It works on a clone:
 
-1. Look for a stored skipped message key for the sender's ratchet key and counter. If there is one, use it. If it has seed material and the message carries PQR data, advance SPQR with `spqr.Recv()` and derive the keys again with the PQR salt.
+1. Look for a stored skipped message key for the sender's ratchet key and counter. If there is one, use it. If it has seed material, SPQR is active and the message carries PQR data, advance SPQR with `spqr.Recv()` and derive the keys again with the PQR salt.
 2. If the state has no receiver chain for the sender's ratchet key, perform a [DH ratchet step](#dh-ratchet).
-3. If SPQR is active, advance it with `spqr.Recv()`. This happens before the MAC is verified, because the message keys depend on the PQR salt.
+3. If SPQR is active and the message carries PQR data, advance it with `spqr.Recv()`. This happens before the MAC is verified, because the message keys depend on the PQR salt.
 4. If the chain is behind the counter of the message, move it forward and store each skipped key.
 5. Derive the message keys for the counter.
 6. Verify the MAC. When both addresses are set, they are part of the check.
@@ -80,7 +80,7 @@ A record holds the current state and [previous states](../state-and-stores/engin
 
 These checks run when an identity store is configured:
 
-- **Encrypt:** after the chain key is advanced and before `StoreSession`. If the check fails, the advanced session is discarded.
+- **Encrypt:** after the chain key is advanced and before `StoreSession`. If the check fails, the cipher does not store the advanced session.
 - **Decrypt** (`Decrypt` and `DecryptAndGetKey`): after decryption and before `StoreSession`. If the check fails, the plaintext is not returned.
 - **Pre-key messages** (`DecryptPreKeyMessage`): `Builder.Process` checks trust with the identity store of the builder, before decryption.
 
@@ -123,9 +123,9 @@ The seeds `0x01` and `0x02` are `messageKeySeed` and `chainKeySeed`.
 
 **With SPQR.** `MessageKeysWithSalt(pqrSalt)` uses the PQR key as the HKDF salt. `MessageKeys()` uses no salt. The salt binds the message keys to the state of the post-quantum ratchet.
 
-A skipped message has no PQR data yet. For it, `MessageKeysWithSeed()` keeps the HMAC output as seed material next to the derived keys. When the message arrives, `DeriveMessageKeysFromSeed()` derives the keys again with the right salt.
+The PQR data of a skipped message is not known yet. When the message that moves the chain has a PQR salt, `MessageKeysWithSeed()` derives the keys of the skipped messages. It keeps the HMAC output as seed material next to the derived keys. When the message arrives, `DeriveMessageKeysFromSeed()` derives the keys again with the right salt.
 
-The package returns `ErrEmptyChainKey`, `ErrEmptySeed` or `ErrDestroyedChainKey` when its input cannot give a key.
+The message key functions return `ErrEmptyChainKey`, `ErrEmptySeed` or `ErrDestroyedChainKey` when their input cannot give a key. `NextKey()` returns no error and panics instead.
 
 ## Limits
 
@@ -135,7 +135,7 @@ The package returns `ErrEmptyChainKey`, `ErrEmptySeed` or `ErrDestroyedChainKey`
 | `maxMessageKeys` | 2000 | Skipped message keys kept per receiver chain | `pkg/state/record/SessionState.go` |
 | `maxReceiverChains` | 5 | Receiver chains kept per session state | `pkg/state/record/SessionState.go` |
 
-- **Forward jump:** if the counter of a message is more than `maxFutureMessages` ahead of the chain index, the cipher returns `ErrTooFarIntoFuture`. A session with the local identity has no such limit, because messages between linked devices can have large gaps.
+- **Forward jump:** if the counter of a message is more than `maxFutureMessages` ahead of the chain index, `DecryptWithState` returns `ErrTooFarIntoFuture`. A session with the local identity has no such limit, because messages between linked devices can have large gaps.
 - **Skipped keys:** when the chain moves forward, `SetMessageKeys()` stores each skipped key. Above `maxMessageKeys`, the oldest key is removed. There is no limit across chains other than the product of the two limits.
 - **Duplicates:** if the chain index is past the counter and no key is stored for the counter, the key was already used. The cipher returns `ErrDuplicateMessage`. It does the same when SPQR reports a duplicate under these conditions.
 
@@ -155,15 +155,15 @@ Lifecycle:
 
 ## Errors
 
-Errors that `pkg/session` creates are of type `session.Error`. Match them with `errors.Is` and these sentinels. Errors from the stores and from other packages, such as `ratchet`, `kem`, `spqr` and `protocol`, are returned unchanged. The errors of pre-key processing are in [session setup: engineering](../session-setup/engineering.md#errors).
+Errors that `pkg/session` creates are of type `session.Error`. Match them with `errors.Is` and these sentinels. Errors from the stores and from other packages, such as `ratchet`, `kem`, `spqr` and `protocol`, are returned unchanged, with one exception: the methods that decrypt with a record return only `ErrDuplicateMessage` and `protocol.ErrAddressMismatch` from the decryption of a state, and replace all other errors with `ErrNoValidSessions`. These methods are `Decrypt`, `DecryptAndGetKey`, `DecryptPreKeyMessage`, `DecryptWithRecord` and `DecryptWithRecordPreKey`. The errors of pre-key processing are in [session setup: engineering](../session-setup/engineering.md#errors).
 
 | Sentinel | Condition |
 |---|---|
-| `ErrNoSession` | There is no session for the address |
+| `ErrNoSession` | `Decrypt` or `DecryptAndGetKey` found no session for the address |
 | `ErrNoValidSessions` | No session state could decrypt the message |
-| `ErrUninitializedSession` | The session state has no sender chain |
-| `ErrWrongMessageVersion` | The message version is not the session version |
-| `ErrTooFarIntoFuture` | The counter is more than `maxFutureMessages` ahead of the chain |
+| `ErrUninitializedSession` | `DecryptWithState` got a session state without a sender chain |
+| `ErrWrongMessageVersion` | `DecryptWithState` got a message whose version is not the session version |
+| `ErrTooFarIntoFuture` | `DecryptWithState` got a message whose counter is more than `maxFutureMessages` ahead of the chain |
 | `ErrDuplicateMessage` | The message key was already used |
 | `ErrUntrustedIdentity` | The remote identity key failed the trust check |
 | `ErrStaleSession` | The unacknowledged session is older than 30 days |

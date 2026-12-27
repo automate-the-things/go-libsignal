@@ -34,7 +34,7 @@ A `Cipher` is not safe for concurrent use. Synchronize access for the same addre
 func (d *Cipher) Encrypt(plaintext []byte) (protocol.CiphertextMessage, error)
 ```
 
-`Encrypt` needs an established session. It returns a `PreKeySignalMessage` until the first reply is decrypted, and a `SignalMessage` after that.
+`Encrypt` needs an established session. If this side set up the session from a bundle, it returns a `PreKeySignalMessage` until the first reply is decrypted. Otherwise it returns a `SignalMessage`.
 
 ```go
 cipher := session.NewCipherWithLocalAddress(builder, aliceAddress, bobAddress)
