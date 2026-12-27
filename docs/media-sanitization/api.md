@@ -118,7 +118,7 @@ Some errors are sentinels. Match them with `errors.Is`.
 
 | Sentinel | Package | Condition |
 |---|---|---|
-| `ErrDataTooShort` | both | the input is too short to detect a type |
+| `ErrDataTooShort` | both | the input is shorter than 3 bytes |
 | `ErrUnsupportedMediaType` | both | the package does not handle the type |
 | `ErrInvalidWebP` | `media` | the WebP input is shorter than its 12-byte header |
 | `ErrInvalidMP4` | `media` | no function returns it |
@@ -157,7 +157,7 @@ type ErrExternalDataReference struct{}
 type ErrMissingMdat struct{}
 ```
 
-Most structural failures are a `*MediaValidationError`. `ErrMediaTooLarge` comes from the reader functions. Its `Size` is -1 when the reader itself failed.
+`Brand` is the major brand of the file. `ErrDiscontiguousMdat` means that the file has more than one `mdat` box. Most structural failures are a `*MediaValidationError`. `ErrMediaTooLarge` comes from the reader functions. Its `Size` is -1 when the reader itself failed.
 
 ```go
 var validationErr *media.MediaValidationError

@@ -111,6 +111,8 @@ A file that starts with `SBACKUP` and has another version byte gives `*ErrInvali
 
 `VarintDelimitedReader` checks the varint first, so a frame that is too large gives `*ErrVarintOverflow` and not `*FrameTooLargeError`. It reads a frame in steps and does not allocate the declared length at once. A frame that ends too early gives `*ErrReadingDelimitedMessage` with `io.ErrUnexpectedEOF`.
 
+The encryption has no size check. `PadGzippedBucketed` calculates with a 32-bit length, so a file is not correct if its compressed frames have more than 4,294,967,295 bytes together. The caller must keep the frames of one file below this size.
+
 `ReadNext` returns nil without an error at the end of the input. `WriteVarintDelimited` is the opposite operation.
 
 ## BackupReader
@@ -145,7 +147,7 @@ A `FoundUnknownField` has the index of the frame, and the tag of the field in `V
 | Function | Behaviour |
 |---|---|
 | `GzipCompress(data)` | compresses |
-| `PadGzippedBucketed(data)` | adds zero bytes up to `PaddedLength` |
+| `PadGzippedBucketed(data)` | adds zero bytes up to `PaddedLength`; the data must not have more than 4,294,967,295 bytes |
 | `AESCBCEncryptExport(key, iv, plaintext)` | AES-256-CBC with a 32-byte key and a 16-byte IV, through `pkg/cipher` |
 | `HMACChecksum(hmacKey, iv, encryptedContents)` | HMAC-SHA-256 over `iv \|\| encryptedContents` |
 
@@ -157,13 +159,13 @@ A `FoundUnknownField` has the index of the frame, and the tag of the field in `V
 
 | Data | Replacement |
 |---|---|
-| Phone numbers | in sequence from +15555550100; equal numbers stay equal |
+| Phone numbers | in sequence from +15555550100; equal numbers stay equal. The phone number in a shared contact is replaced as a string |
 | Service IDs, UUIDs | random version 4 UUIDs; a prefix byte is kept; the nil UUID stays |
 | Usernames | `user.01`, `user.02` and so on |
-| Strings | letters and digits, same length |
+| Strings | letters and digits, same length in bytes |
 | Keys and other bytes | random bytes, same length |
 | Content types | the major type, then `unknown`: `image/jpeg` becomes `image/unknown` |
-| Message text | `https://signal.org: Why use Signal?` |
+| Message text | `https://signal.org: Why use Signal?`, cut or repeated to the same length in bytes; the placeholders of mentions stay |
 | Emoji | U+274C |
 | URLs | `https://signal.org`; avatars get a path on `https://cdn.signal.org` |
 
