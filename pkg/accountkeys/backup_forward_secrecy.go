@@ -76,8 +76,9 @@ func (k *BackupKey) Bytes() [BackupKeyLength]byte {
 }
 
 // expandInto fills out with HKDF-SHA256 output keyed by the backup key, read
-// inside the enclave borrow. It returns secret.ErrSecretDestroyed if the key has
-// been destroyed.
+// inside WithBytes. It returns secret.ErrSecretDestroyed if the key has been
+// destroyed, and *ErrInvalidBackupKey if the key is not BackupKeyLength bytes,
+// as for a nil or zero-value BackupKey. On either error out is not written.
 func (k *BackupKey) expandInto(out, salt, info []byte) error {
 	var data *secret.Secret
 	if k != nil {
@@ -307,8 +308,9 @@ func (k *BackupKey) DeriveForwardSecrecyEncryptionKey(salt []byte) (BackupForwar
 	}, nil
 }
 
-// BackupForwardSecrecyToken is an additional token stored in a secure enclave
-// to provide forward secrecy for backups.
+// BackupForwardSecrecyToken is the 32-byte forward secrecy token value that
+// goes into message backup key derivation, where its bytes are the HKDF salt.
+// Call Zeroize when the token is no longer needed.
 type BackupForwardSecrecyToken struct {
 	data [BackupForwardSecrecyTokenLength]byte
 }

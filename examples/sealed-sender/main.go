@@ -4,7 +4,7 @@
 //  1. Generate a trust root key pair (simulates the Signal server root of trust).
 //  2. Generate a server certificate signed by the trust root.
 //  3. Generate identity keys for Alice (sender) and Bob (recipient).
-//  4. Alice establishes a session with Bob via X3DH (ProcessBundle).
+//  4. Alice establishes a session with Bob via PQXDH (ProcessBundle).
 //  5. Create a SenderCertificate for Alice, signed by the server key.
 //  6. Alice encrypts using SealedSenderEncrypt — Alice's (the sender's) identity is hidden from the server.
 //  7. Bob decrypts using SealedSenderDecryptWithKyber and recovers the plaintext + sender UUID.
@@ -368,7 +368,7 @@ func newDemo(aliceSessions, bobSessions store.Session) (*demo, error) {
 		return nil, fmt.Errorf("store Bob kyber pre-key: %w", err)
 	}
 
-	// Alice establishes session with Bob via X3DH (PQXDH).
+	// Alice establishes session with Bob via PQXDH.
 	aliceBuilder := session.NewBuilderWithKyber(
 		alice.sessions, alice.preKeys, alice.signedPreKeys,
 		alice.identity, alice.kyber, bob.address, ser,
@@ -393,8 +393,8 @@ func newDemo(aliceSessions, bobSessions store.Session) (*demo, error) {
 }
 
 // seal runs steps 5 and 6: the server signs a sender certificate for from,
-// and from seals plaintext to to. The recipient's identity is hidden from the
-// server.
+// and from seals plaintext to to. The sender certificate goes inside the
+// encrypted message, so the sender's identity is hidden from the server.
 func (d *demo) seal(from, to *party, plaintext []byte) ([]byte, error) {
 	senderCert, err := sealed.NewSenderCertificate(
 		from.uuid,

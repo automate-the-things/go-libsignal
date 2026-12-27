@@ -7,7 +7,8 @@ import (
 // MessageKey store is an interface describing the optional local storage
 // of message keys.
 type MessageKey interface {
-	// Load a local message key by id
+	// LoadMessageKey loads a local message key by id. It returns nil when no
+	// message key with that id is stored.
 	LoadMessageKey(keyID uint32) *message.Keys
 
 	// Store a local message key

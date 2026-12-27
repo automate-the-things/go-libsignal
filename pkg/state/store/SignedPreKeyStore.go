@@ -16,7 +16,8 @@ type SignedPreKey interface {
 	// LoadSignedPreKey loads a local SignedPreKeyRecord, returning (nil, nil) if not found.
 	LoadSignedPreKey(signedPreKeyID uint32) (*record.SignedPreKey, error)
 
-	// LoadSignedPreKeys loads all local SignedPreKeyRecords.
+	// LoadSignedPreKeys loads all local SignedPreKeyRecords. An empty store
+	// returns an empty or nil slice and a nil error.
 	LoadSignedPreKeys() ([]*record.SignedPreKey, error)
 
 	// StoreSignedPreKey persists a local SignedPreKeyRecord.
