@@ -210,9 +210,6 @@ func decodeUsernameData(data []byte) (string, error) {
 	var username string
 	i := 0
 	for i < len(data) {
-		if i >= len(data) {
-			break
-		}
 		tag := data[i]
 		i++
 
