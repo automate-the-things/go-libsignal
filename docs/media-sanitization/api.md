@@ -69,18 +69,23 @@ type SanitizedMetadata struct {
 
 `SanitizeWebP` only checks the file. It returns no new bytes.
 
-`SanitizeMP4` returns the parts of a playable file. `DataOffset` and `DataLength` give the media data in the original input. `Metadata` is nil when `moov` is already before `mdat`. In that case, use the input as it is. Otherwise, put the two parts together:
+`SanitizeMP4` checks the file and returns what is needed to reorder it. `DataOffset` and `DataLength` give the `mdat` box in the original input.
+
+- When `moov` comes after `mdat`, `Metadata` holds new `ftyp` and `moov` boxes with the chunk offsets moved. `Metadata` followed by the `mdat` box is a file with only these three boxes.
+- When `moov` already comes before `mdat`, `Metadata` is nil. This means only that no reordering is needed. The input can still hold other top-level boxes, such as `free` or `udta`, and `SanitizeMP4` does not remove them.
 
 ```go
 meta, err := media.SanitizeMP4(input)
 if err != nil {
     return err
 }
-output := input
+output := input // nil Metadata: no reordering needed, other boxes stay
 if meta.Metadata != nil {
     output = append(meta.Metadata, input[meta.DataOffset:meta.DataOffset+meta.DataLength]...)
 }
 ```
+
+A caller that needs an output with only `ftyp`, `moov` and `mdat` in all cases uses `Validate` and its `Validated` bytes. `Validate` also rewrites `ftyp` and `moov` when no reordering is needed.
 
 `SanitizeMP4WithCompoundedMdat` is for a file whose `mdat` box has size 0. `cumulativeMdatBoxSize` is the number of bytes from the start of the first `mdat` header to the end of the media data. It must be at least 8.
 
