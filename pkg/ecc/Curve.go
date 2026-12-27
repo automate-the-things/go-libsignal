@@ -108,7 +108,6 @@ func GenerateKeyPair() (*ECKeyPair, error) {
 	// Put data into our keypair struct
 	djbECPub := NewDjbECPublicKey(public)
 	// Use GuardedECPrivateKey for locked-memory-protected storage.
-	// NewGuardedECPrivateKey zeroizes the source array (move semantics).
 	guardedPriv, gErr := NewGuardedECPrivateKey(private)
 	if gErr != nil {
 		return nil, gErr
@@ -125,6 +124,8 @@ func GenerateKeyPair() (*ECKeyPair, error) {
 // (rust/core/src/curve/curve25519.rs:172).
 //
 // Rust source: rust/core/src/curve.rs:350-360.
+//
+// privBytes is copied into guarded memory; the caller zeroizes its own array.
 func KeyPairFromBytes(pubBytes []byte, privBytes [32]byte) (*ECKeyPair, error) {
 	pub, err := DecodePoint(pubBytes, 0)
 	if err != nil {

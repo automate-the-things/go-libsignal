@@ -67,6 +67,9 @@ func (g *GuardedECKeyPair) ZeroizePrivateKey() {
 // private key stored in locked memory.
 //
 // The key is generated and clamped in the same way as in GenerateKeyPair.
+//
+// Returns ErrGeneratingKeyMaterial if the random source fails, or
+// ErrGuardedKeyAllocation if the guarded memory cannot be allocated.
 func GenerateGuardedKeyPair() (kp *GuardedECKeyPair, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -80,7 +83,7 @@ func GenerateGuardedKeyPair() (kp *GuardedECKeyPair, err error) {
 		return nil, &ErrGeneratingKeyMaterial{Err: readErr}
 	}
 
-	// Move the private key into guarded memory (zeroizes the source array).
+	// Copy the private key into guarded memory.
 	guardedPriv, allocErr := secret.NewSecret32(private)
 	if allocErr != nil {
 		crypto.Zeroize(private[:])

@@ -28,7 +28,8 @@ func (e *ECKeyPair) PrivateKey() ECPrivateKeyable {
 
 // ZeroizePrivateKey overwrites the private key material with zeros.
 // Per the X3DH/PQXDH spec, ephemeral private keys must be deleted
-// after the shared secret is calculated.
+// after the shared secret is calculated. Only GuardedECPrivateKey and
+// DjbECPrivateKey are zeroized; another implementation is left unchanged.
 func (e *ECKeyPair) ZeroizePrivateKey() {
 	if e.privateKey == nil {
 		return

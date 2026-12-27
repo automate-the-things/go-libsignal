@@ -36,7 +36,8 @@ type GuardedECPrivateKey struct {
 //
 // Rust source: rust/core/src/curve/curve25519.rs:170-175; rust/core/src/curve.rs:246-247.
 //
-// The source array is zeroized after the data is moved into guarded memory.
+// data is received by value: the copy is wiped when it moves into guarded
+// memory, but the caller's array is not, and the caller zeroizes it.
 func NewGuardedECPrivateKey(data [32]byte) (k *GuardedECPrivateKey, err error) {
 	defer func() {
 		if r := recover(); r != nil {

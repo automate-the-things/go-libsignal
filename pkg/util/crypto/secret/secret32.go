@@ -29,7 +29,8 @@ func NewSecret32(data [32]byte) (*Secret32, error) {
 
 // NewSecret32FromSlice creates a Secret32 from a byte slice, validating that
 // the length is exactly 32 bytes. The source slice is zeroized as part of the
-// move into locked memory.
+// move into locked memory, also when the allocation fails; a slice of the
+// wrong length is returned untouched, and the caller zeroizes it.
 //
 // Returns ErrNilInput if data is nil, or ErrSecretSizeMismatch if the length
 // is not 32.
