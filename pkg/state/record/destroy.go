@@ -43,6 +43,24 @@ func destroyState(state *State) {
 	state.pqRatchetState.Destroy()
 }
 
+// Destroy releases the guarded memory of the record: the current state and
+// every archived state. Call it on a record you own and will not use again,
+// such as a copy a store handed out once the call that loaded it has returned,
+// or the entry a store replaces in StoreSession. Never call it on a record a
+// store still holds. After Destroy the record has no states. It is safe to
+// call more than once and on a nil record.
+func (r *Session) Destroy() {
+	if r == nil {
+		return
+	}
+	destroyState(r.sessionState)
+	for _, previousState := range r.previousStates {
+		destroyState(previousState)
+	}
+	r.sessionState = nil
+	r.previousStates = nil
+}
+
 // destroyChain releases the guarded material held by a ratchet chain
 // that failed to finish construction: the sender ratchet private key, the
 // chain key, and every message key cached on the chain.

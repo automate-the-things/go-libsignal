@@ -149,6 +149,22 @@ func destroySenderKeyState(state *SenderKeyState) {
 	}
 }
 
+// Destroy releases the guarded memory of every state in the record: the
+// signing private key, the chain key and the buffered message keys. Call it on
+// a record you own and will not use again, such as a record a store decoded
+// for one call once that call has returned, or the entry a store replaces.
+// Never call it on a record a store still holds. After Destroy the record is
+// empty. It is safe to call more than once and on a nil record.
+func (k *SenderKey) Destroy() {
+	if k == nil {
+		return
+	}
+	for _, state := range k.senderKeyStates {
+		destroySenderKeyState(state)
+	}
+	k.senderKeyStates = nil
+}
+
 // SenderKeyStateStructure is a serializeable structure of SenderKeyState. The
 // signing private key is held in guarded memory. Unlike a chain or message key
 // it is long-lived — it authenticates every SenderKeyMessage in the group — so

@@ -330,7 +330,9 @@ func (d *Cipher) Decrypt(ciphertextMessage *protocol.SignalMessage) ([]byte, err
 //     save identity, mark Kyber pre-key used, remove one-time pre-key)
 //
 // If decryption fails, pre-keys are preserved because the deferred
-// operations are never committed.
+// operations are never committed, and the session record Process made is
+// released. On success the returned DeferredActions holds the record that was
+// passed to StoreSession; see DeferredActions.SessionRecord for who releases it.
 func (d *Cipher) DecryptPreKeyMessage(builder *Builder, preKeyMessage *protocol.PreKeySignalMessage) ([]byte, *DeferredActions, error) {
 	deferred, err := builder.Process(preKeyMessage)
 	if err != nil {
@@ -342,10 +344,17 @@ func (d *Cipher) DecryptPreKeyMessage(builder *Builder, preKeyMessage *protocol.
 		msgKeys.Zeroize()
 	}
 	if err != nil {
+		// The record Process made was never stored or handed out.
+		deferred.SessionRecord.Destroy()
 		return nil, nil, err
 	}
 
-	if err := deferred.Complete(); err != nil {
+	if stored, err := deferred.complete(); err != nil {
+		// A store that refused the record has not kept it. A record the
+		// store accepted is the store's to keep or copy.
+		if !stored {
+			deferred.SessionRecord.Destroy()
+		}
 		return nil, nil, err
 	}
 

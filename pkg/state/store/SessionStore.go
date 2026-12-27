@@ -13,6 +13,17 @@ import (
 // error from Load methods means "not found"; a nil record with a non-nil
 // error means an I/O failure occurred.
 //
+// Who releases a record: the library never releases a record that
+// LoadSession returned or that it passed to StoreSession, because it cannot
+// tell a record the store keeps from a copy. A store that keeps records in
+// memory should hand out a copy (Copy) in LoadSession and keep its own copy in
+// StoreSession, so that a failed call leaves the stored session unchanged.
+// Such a store owns both: it calls Destroy on the entry that StoreSession
+// replaces or DeleteSession removes, and on each copy it handed out once the
+// call that loaded it has returned. Calls for one address run one at a time,
+// so the next LoadSession for that address is a safe point. The library
+// releases the copies it makes itself, unless it hands them to the caller.
+//
 // Mirrors the Rust libsignal trait SessionStore at
 // rust/protocol/src/storage/traits.rs.
 type Session interface {
