@@ -118,13 +118,19 @@ func newMemSessionStore(ser *serialize.Serializer) *memSessionStore {
 }
 func (s *memSessionStore) LoadSession(addr *protocol.SignalAddress) (*record.Session, error) {
 	if r, ok := s.sessions[addr.String()]; ok {
-		return r, nil
+		// Return a copy: the cipher changes the loaded record before it
+		// stores it, also in a call that then fails.
+		return r.Copy()
 	}
 	return record.NewSession(s.serializer.Session, s.serializer.State), nil
 }
 func (s *memSessionStore) GetSubDeviceSessions(_ string) ([]uint32, error) { return nil, nil }
 func (s *memSessionStore) StoreSession(addr *protocol.SignalAddress, r *record.Session) error {
-	s.sessions[addr.String()] = r
+	c, err := r.Copy()
+	if err != nil {
+		return err
+	}
+	s.sessions[addr.String()] = c
 	return nil
 }
 func (s *memSessionStore) ContainsSession(addr *protocol.SignalAddress) (bool, error) {

@@ -205,19 +205,24 @@ func newInMemSessionStore(sr *serialize.Serializer) *inMemSessionStore {
 	return &inMemSessionStore{sessions: make(map[string]*record.Session), serializer: sr}
 }
 
+// LoadSession returns a copy: the cipher changes the loaded record before it
+// stores it, also in a call that then fails.
 func (s *inMemSessionStore) LoadSession(addr *protocol.SignalAddress) (*record.Session, error) {
 	if r, ok := s.sessions[addr.String()]; ok {
-		return r, nil
+		return r.Copy()
 	}
-	r := record.NewSession(s.serializer.Session, s.serializer.State)
-	s.sessions[addr.String()] = r
-	return r, nil
+	return record.NewSession(s.serializer.Session, s.serializer.State), nil
 }
 
 func (s *inMemSessionStore) GetSubDeviceSessions(_ string) ([]uint32, error) { return nil, nil }
 
+// StoreSession keeps its own copy, so the caller's record stays separate.
 func (s *inMemSessionStore) StoreSession(addr *protocol.SignalAddress, r *record.Session) error {
-	s.sessions[addr.String()] = r
+	c, err := r.Copy()
+	if err != nil {
+		return err
+	}
+	s.sessions[addr.String()] = c
 	return nil
 }
 

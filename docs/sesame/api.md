@@ -89,8 +89,9 @@ type ServerResponse struct {
 `Send` and `SendWithServerLoop` do not keep the change that encryption makes to the session record. The callback stores it itself, before it returns. The reasons are in [who stores the encrypted session](engineering.md#who-stores-the-encrypted-session).
 
 ```go
-// recordStore is a store.Session that serves one record and keeps what the
-// cipher stores.
+// recordStore is a store.Session that serves the record of the wrapper and
+// keeps what the cipher stores. It shares that record on purpose: if Encrypt
+// fails, the callback returns the error and Send restores its snapshot.
 type recordStore struct{ rec *record.Session }
 
 func (s *recordStore) LoadSession(*protocol.SignalAddress) (*record.Session, error) { return s.rec, nil }
