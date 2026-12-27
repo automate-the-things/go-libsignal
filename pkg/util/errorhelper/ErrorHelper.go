@@ -26,7 +26,8 @@ func (m *MultiError) HasErrors() bool {
 	return len(m.errors) > 0
 }
 
-// Error will print the first error is encountered.
+// Error returns the message of the first error added, or an empty string
+// when none was added.
 func (m *MultiError) Error() string {
 	if !m.HasErrors() {
 		return ""
