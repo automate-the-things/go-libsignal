@@ -106,7 +106,9 @@ and computed fixtures with the upstream files they were derived from.
 
 No script regenerates these. For each extracted or computed fixture, read the upstream file named in
 the manifest and compare it with the old pin. Update the fixture by hand if its values changed, and
-update `upstream_must_contain` if the upstream text moved or was reworded.
+update `upstream_must_contain` if the upstream text moved or was reworded. This includes the
+presentation bytes in `zkgroup/presentations.go`, which are extracted from
+`zkgroup/tests/integration_tests.rs`: compare each byte string there with the upstream test.
 
 A synthetic fixture has an empty `upstream`, so there is no file to compare. Check that it still
 does what its `purpose` says and that the Go code still returns the error named there.
@@ -128,7 +130,6 @@ never reads them, so review each one by hand against upstream:
 - `attest/sgx_x509_extension.der`
 - `keytrans/vrf_negative_proofs.json`
 - `usernames/proof_known_answers.json`
-- `zkgroup/presentations_test.go`
 - `zkgroup/profile_key_commitment_known_answers.json`
 
 Run the check again:

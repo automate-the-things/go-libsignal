@@ -28,7 +28,7 @@ The encoder does not only cut the data. It treats the data as points on polynomi
 
 ML-KEM gives a ciphertext in two parts. The first part depends only on the header. The second part needs the full vector.
 
-- `IncrementalMLKEM768KEM` does the split encapsulation. It uses the internal incremental ML-KEM-768 code of the package. Its header matches the incremental API of the Rust reference. Prefer it.
+- `IncrementalMLKEM768KEM` does the split encapsulation. It uses the internal incremental ML-KEM-768 code of the package. Its header matches the incremental API of the Rust reference. Prefer it for a Braid that stays in memory and is never read back from bytes. `DeserializeBraid` always attaches `MLKEM768IncrementalKEM`, so a Braid that is stored and read back, including the snapshot that the [Triple Ratchet](../triple-ratchet/architecture.md) restores after a failed `Decrypt`, must use `MLKEM768IncrementalKEM`.
 - `MLKEM768IncrementalKEM` uses the standard library through the [KEM package](../kem/architecture.md). The standard library has no split encapsulation, so this type does all the work when the vector is complete. It is not compatible with the Rust wire format.
 
 Both sides of a session must use the same one, because the headers differ.

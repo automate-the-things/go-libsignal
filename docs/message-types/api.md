@@ -117,7 +117,11 @@ func (n *SenderKeyName) GroupID() string
 func (n *SenderKeyName) Sender() *SignalAddress
 ```
 
-Use `ServiceId.String()` as the address name. Messages between two such addresses with device IDs 1 to 127 are bound to the addresses, if the session cipher was given the local address. Use `NewSignalAddressStrict` for a device ID from untrusted input.
+Use `ServiceId.String()` as the address name. Use `NewSignalAddressStrict` for a device ID from untrusted input.
+
+A `SignalMessage` carries the sender and recipient addresses (field 6) only when the cipher that encrypts it has a local address, both names are Service IDs, and both device IDs are from 1 to 127. Only these constructors set the local address: `session.NewCipherWithLocalAddress`, `session.NewCipherWithIdentityAndLocalAddress` and `session.NewCipherFromSessionWithLocalAddress`, all with a non-nil local address. The [session facade](../session-facade/api.md) sets it when both addresses are canonical Service IDs, and Sealed Sender always passes it. The deprecated `session.NewCipher`, `session.NewCipherWithIdentity` and `session.NewCipherFromSession` set none, so their messages carry no addresses.
+
+On receipt, for compatibility with senders that do not bind addresses, a message without field 6 is accepted after its MAC is verified. The addresses are checked only when the message carries them. `SignalMessage.Addresses()` returns nil for such a message.
 
 ## Timestamps
 

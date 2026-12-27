@@ -32,6 +32,8 @@ func NewBob(ecCipher ECCipher, sharedSecret []byte, kemImpl mlkembraid.Increment
 
 A nil `ecCipher` or `kemImpl`, an empty `sharedSecret` or a `chunkSize` that is not positive returns `*ErrInvalidInput`. The constructors do not erase `sharedSecret`; the caller erases it.
 
+Pass `mlkembraid.NewMLKEM768IncrementalKEM()` as `kemImpl`. When `Decrypt` fails, it restores the Braid from a snapshot with `mlkembraid.DeserializeBraid`, which always attaches `MLKEM768IncrementalKEM`. With another KEM implementation, such as `IncrementalMLKEM768KEM`, the restore does not bring that implementation back. See [snapshot and restore](engineering.md#snapshot-and-restore).
+
 A `TripleRatchet` is not safe for concurrent use.
 
 ## Encrypt and decrypt
@@ -40,6 +42,10 @@ A `TripleRatchet` is not safe for concurrent use.
 func (tr *TripleRatchet) Encrypt(plaintext []byte) ([]byte, error)
 func (tr *TripleRatchet) Decrypt(compositeMessage []byte) ([]byte, error)
 ```
+
+A `TripleRatchet` has no serialized form, and the package stores nothing. Its PQ and Braid state live only in the value, so the caller keeps the same value for the whole session. The EC state lives in the `ECCipher` that the caller supplies. If the caller stores that state, it stores it after `Encrypt` returns and before it sends the message, and after `Decrypt` succeeds and before it uses the plaintext.
+
+`Encrypt` changes the EC state, the Braid and the send counter before it returns, and it takes no snapshot. When it returns an error after `SendKey`, those changes stay. `Decrypt` keeps its changes only when it succeeds; see [decrypt](engineering.md#decrypt).
 
 ## Hybrid keys
 

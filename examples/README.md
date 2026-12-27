@@ -6,6 +6,14 @@
 Runnable end-to-end examples demonstrating the Signal Protocol in Go.
 Each example is a single self-contained `main.go` that uses freshly generated keys on every run.
 
+`simple-session` and `sealed-sender` keep their keys in small in-memory stores that
+follow the [store contracts](../docs/state-and-stores/engineering.md#pre-keys). Every pre-key
+is treated as one-time. When Bob's session setup consumes a pre-key, the store deletes the
+record and releases its locked private key: `RemovePreKey` for the one-time EC pre-key,
+`MarkKyberPreKeyUsed` for the Kyber pre-key. `LoadKyberPreKey` reports a missing or consumed
+key with `store.ErrStoreNotFound`. These stores are for the examples only. A real application
+keeps its keys in persistent, encrypted storage.
+
 ## Prerequisites
 
 - Go 1.27.5 or later, as `go.mod` requires.
@@ -20,7 +28,8 @@ parent directory. This repository has no `go.work` file.
 
 Minimal Alice-to-Bob single-message exchange via PQXDH key agreement and Double Ratchet.
 Bob generates a pre-key bundle, Alice processes it to establish the session and encrypts
-"Hello, Bob!" as a `PreKeySignalMessage`. Bob decrypts it and prints the plaintext.
+"Hello, Bob!" as a `PreKeySignalMessage`. Bob decrypts it with `DecryptPreKeyMessage`, which
+consumes his pre-keys only after the message decrypts, and prints the plaintext.
 
 ```
 GOWORK=off go run ./examples/simple-session/

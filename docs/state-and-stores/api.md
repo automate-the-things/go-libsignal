@@ -112,7 +112,7 @@ func (r *Session) ArchiveCurrentState()
 func (r *Session) HasUsableSenderChain(now time.Time, req SessionUsabilityRequirements) (bool, error)
 ```
 
-A store calls `Serialize` to save a record and `NewSessionFromBytes` to load it.
+A store calls `Serialize` to save a record and `NewSessionFromBytes` to load it. A store that keeps records in memory calls `Copy` on load and on store instead, so that it never hands out the record it keeps. See [store contracts](engineering.md#sessions).
 
 To stop using a session, call `ArchiveCurrentState` and store the record. The archived state can still decrypt messages.
 
@@ -168,7 +168,9 @@ func (k *KyberPreKey) GuardedKeyPair() (*kem.GuardedKeyPair, error)
 func (k *KyberPreKey) Destroy()
 ```
 
-Each record has `ID` and `Serialize`. `PreKey.ID()` returns `*optional.Uint32`; the other two return `uint32`. `KeyPair()` of `PreKey` and `SignedPreKey` returns the record's own key pair, not a copy. `KyberPreKey` also has `PublicKey()` and `Signature()`. `SignedPreKey` and `KyberPreKey` also implement `GenericSignedPreKey`, which has `ID`, `Timestamp` in milliseconds, `SignatureBytes`, `SerializedPublicKey` and `Serialize`.
+Each record has `ID` and `Serialize`. `PreKey.ID()` returns `*optional.Uint32`; the other two return `uint32`. `KeyPair()` of `PreKey` and `SignedPreKey` returns the record's own key pair, not a copy. `KyberPreKey` also has `PublicKey()` and `Signature()`. `SignedPreKey` and `KyberPreKey` also implement `GenericSignedPreKey`, which has `ID`, `Timestamp`, `SignatureBytes`, `SerializedPublicKey` and `Serialize`.
+
+`Timestamp` returns the value given to the constructor, unchanged. The records do not convert or check it. `keyhelper.GenerateSignedPreKey` and `keyhelper.GenerateKyberPreKey` set it to `time.Now().Unix()`, which is seconds since the Unix epoch.
 
 `NewKyberPreKey` takes ownership of the key pair and copies the signature. The caller of `GuardedKeyPair` must call `Destroy()` on the result.
 

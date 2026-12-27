@@ -3,7 +3,7 @@
 > **Status: NORMATIVE** · Scope: backup and restore of a secret behind a PIN or password, with several enclave servers · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
-Secure value recovery (SVR) lets a user recover a secret with a PIN. The servers limit the number of guesses, so a short PIN is safe enough. Version 4 of the protocol splits the secret across several servers with an oblivious pseudorandom function (OPRF) over Ristretto255. No single server learns the PIN or the secret.
+Secure value recovery (SVR) lets a user recover a secret with a PIN. The servers limit the number of guesses, so a short PIN is safe enough. Version 4 of the protocol splits the secret across several servers with an oblivious pseudorandom function (OPRF) over Ristretto255. When the shares go to two or more independent servers, no single server learns the PIN or the secret.
 
 The feature has two layers:
 
@@ -50,7 +50,7 @@ A wrong password uses one try. The error tells the caller how many tries remain.
 
 ## Trust boundaries
 
-- One server alone learns nothing about the password. All servers together could test guesses, which is why each one must run in an attested enclave that enforces the limit.
+- One server alone learns nothing about the password only when there are two or more servers run by independent operators. `NewOPRFBackup4` accepts a single server ID, and that server then receives the whole OPRF key and the whole encryption secret. Do not send all the shares to one operator. All servers together could test guesses, which is why each one must run in an attested enclave that enforces the limit.
 - Every server must take part in a backup and in a restore. If one connection fails, the operation fails. Only the removal of a backup continues with the servers that can be reached.
 - The limit on tries exists only on the servers.
 

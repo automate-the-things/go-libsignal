@@ -24,21 +24,33 @@ import (
 )
 
 // memSenderKeyStore is an in-memory implementation of groups/state/store.SenderKey.
+// It keeps serialized records, so each load returns a new record. The group
+// cipher changes the loaded record before it stores it, and skips the store
+// when decryption fails; a record that the store kept would already be changed.
 type memSenderKeyStore struct {
-	store map[string]*groupRecord.SenderKey
+	ser   *serialize.Serializer
+	store map[string][]byte
 }
 
-func newMemSenderKeyStore() *memSenderKeyStore {
-	return &memSenderKeyStore{store: make(map[string]*groupRecord.SenderKey)}
+func newMemSenderKeyStore(ser *serialize.Serializer) *memSenderKeyStore {
+	return &memSenderKeyStore{ser: ser, store: make(map[string][]byte)}
 }
 
 func (s *memSenderKeyStore) StoreSenderKey(name *protocol.SenderKeyName, rec *groupRecord.SenderKey) error {
-	s.store[name.GroupID()+name.Sender().String()] = rec
+	b, err := rec.Serialize()
+	if err != nil {
+		return err
+	}
+	s.store[name.GroupID()+name.Sender().String()] = b
 	return nil
 }
 
 func (s *memSenderKeyStore) LoadSenderKey(name *protocol.SenderKeyName) (*groupRecord.SenderKey, error) {
-	return s.store[name.GroupID()+name.Sender().String()], nil
+	b, ok := s.store[name.GroupID()+name.Sender().String()]
+	if !ok {
+		return nil, nil
+	}
+	return groupRecord.NewSenderKeyFromBytes(b, s.ser.SenderKeyRecord, s.ser.SenderKeyState)
 }
 
 func main() {
@@ -58,7 +70,7 @@ func main() {
 	aliceSKName := protocol.NewSenderKeyName(groupID, aliceAddress)
 
 	// Alice's store and builder.
-	aliceStore := newMemSenderKeyStore()
+	aliceStore := newMemSenderKeyStore(ser)
 	aliceBuilder := groups.NewGroupSessionBuilder(aliceStore, ser)
 
 	// Create the group session: generates signing key + chain key, stores them,
@@ -76,7 +88,7 @@ func main() {
 	}
 
 	// Bob processes Alice's SKDM.
-	bobStore := newMemSenderKeyStore()
+	bobStore := newMemSenderKeyStore(ser)
 	bobBuilder := groups.NewGroupSessionBuilder(bobStore, ser)
 	receivedSkdmBob, err := protocol.NewSenderKeyDistributionMessageFromBytes(skdmBytes, ser.SenderKeyDistributionMessage)
 	if err != nil {
@@ -88,7 +100,7 @@ func main() {
 	}
 
 	// Charlie processes Alice's SKDM.
-	charlieStore := newMemSenderKeyStore()
+	charlieStore := newMemSenderKeyStore(ser)
 	charlieBuilder := groups.NewGroupSessionBuilder(charlieStore, ser)
 	receivedSkdmCharlie, err := protocol.NewSenderKeyDistributionMessageFromBytes(skdmBytes, ser.SenderKeyDistributionMessage)
 	if err != nil {

@@ -75,6 +75,8 @@ Both functions return `HybridKeys`. Every field is a `*secret.Secret`, and `Zero
 9. Build a `CompositeHeader` with the EC header, the PQ counter and the Braid message.
 10. Serialize the [composite message](#composite-message).
 
+`Encrypt` takes no snapshot. An error after step 1 leaves the changes of steps 1, 2 and 4 in place: the EC cipher has given out a key, the Braid has advanced, and `sendCounter` may have grown.
+
 ## Decrypt
 
 1. Parse the composite message into header and ciphertext. A ciphertext shorter than the 32-byte MAC returns `*ErrInvalidCompositeMessage`.
@@ -105,7 +107,7 @@ It does not hold the insertion order of the skipped keys. After a restore the or
 
 Every secret in the snapshot is an independent clone. To destroy the snapshot does not affect the live state.
 
-`restoreSnapshot()` replaces all the state that can change. It rebuilds the Braid with `mlkembraid.DeserializeBraid()`. It then replaces the key material and destroys each current value first. The EC state comes last. The key material is restored even if the Braid cannot be.
+`restoreSnapshot()` replaces all the state that can change. It rebuilds the Braid with `mlkembraid.DeserializeBraid()`, which always attaches `MLKEM768IncrementalKEM`, whatever KEM the ratchet was made with. A ratchet made with another `kemImpl`, such as `IncrementalMLKEM768KEM`, therefore does not get its own KEM back after a restore, and its state is not the state it had before the failed `Decrypt`. Make a Triple Ratchet with `mlkembraid.NewMLKEM768IncrementalKEM()` so that the restore brings back the same KEM. It then replaces the key material and destroys each current value first. The EC state comes last. The key material is restored even if the Braid cannot be.
 
 `destroySnapshot()` runs after success and after failure. It wipes the secrets and serialized data that the snapshot still holds.
 

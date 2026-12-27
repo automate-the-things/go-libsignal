@@ -60,10 +60,10 @@ output := result.Sanitized
 
 | Field | Content |
 |---|---|
-| `Metadata` | the new `ftyp` and `moov` bytes, or nil when the input already has `moov` first |
+| `Metadata` | the new `ftyp` and `moov` bytes, or nil when the input already has `moov` before `mdat` |
 | `DataOffset`, `DataLength` | the media data in the original input |
 
-The playable file is `Metadata` followed by `input[DataOffset : DataOffset+DataLength]`. When `Metadata` is nil, the input needs no change. `Validate` builds the complete output itself.
+When `Metadata` is not nil, the playable file is `Metadata` followed by `input[DataOffset : DataOffset+DataLength]`, and it holds only `ftyp`, `moov` and `mdat`. Nil `Metadata` means only that no reordering is needed: the input can still hold other top-level boxes, and `SanitizeMP4` and `SanitizeMP4WithCompoundedMdat` do not remove them. `Validate` builds the complete output itself, with only `ftyp`, `moov` and `mdat` in both cases. A caller that needs that output uses `Validate` and its `Validated` bytes.
 
 Rules:
 
