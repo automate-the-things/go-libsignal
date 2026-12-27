@@ -394,7 +394,7 @@ removes from the gate:
 
 ```
 git grep -lE '^//go:build .*!fips140only' -- '*_test.go' \
-  | xargs grep -cE '^func (Test|Fuzz)[^a-z]'    # one count per file, 1,183 in all
+  | xargs grep -cE '^func (Test|Fuzz)[^a-z]'    # one count per file, 1,185 in all
 ```
 
 Not every test in a file trips the module; many header comments say how many
@@ -524,7 +524,7 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 | `sealed_sender_v2_received_test.go` | 14 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
 | `sealed_sender_v2_test.go` | 33 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
 
-#### `pkg/session` — 183 exempt tests
+#### `pkg/session` — 185 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
@@ -534,7 +534,7 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 | `clone_keypair_test.go` | 3 | X25519 | the Double Ratchet specification (section 5.2) requires the ratchet key pair these tests clone |
 | `coverage_audit_test.go` | 10 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `decrypt_locked_memory_linux_test.go` | 5 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require the session pair these tests establish before measuring locked memory |
-| `coverage_test.go` | 38 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
+| `coverage_test.go` | 40 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `encrypt_decrypt_errors_test.go` | 8 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `nil_prekey_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `proptest_session_test.go` | 4 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it. Also carries `//go:build proptest` for an unrelated reason — runtime, not FIPS — so it is excluded from `make test` as well as from the FIPS gate, and runs in its own CI job |

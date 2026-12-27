@@ -1,12 +1,14 @@
 package svr
 
 import (
+	"bytes"
 	"errors"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
 
 	"github.com/jeremyhahn/go-libsignal/pkg/svr/svrpb"
+	"github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
 )
 
 func TestFinalizeBackup4(t *testing.T) {
@@ -109,6 +111,44 @@ func TestOPRFBackup4RequestCount(t *testing.T) {
 		if len(cr.ZeroSecretshare) != 32 {
 			t.Fatalf("request %d: ZeroSecretshare length = %d, want 32", i, len(cr.ZeroSecretshare))
 		}
+	}
+}
+
+// TestOPRFBackup4WipeRequests verifies the cleanup that docs/svr/api.md asks of
+// the caller: crypto.Zeroize on each request removes the shares, and the wipe
+// does not change Output.
+func TestOPRFBackup4WipeRequests(t *testing.T) {
+	backup, err := NewOPRFBackup4([]uint64{1, 2, 3}, testPassword("pass"), 10)
+	if err != nil {
+		t.Fatalf("NewOPRFBackup4 failed: %v", err)
+	}
+	defer backup.Zeroize()
+
+	var before, after []byte
+	if err := backup.Output.WithBytes(func(b []byte) error {
+		before = bytes.Clone(b)
+		return nil
+	}); err != nil {
+		t.Fatalf("read Output: %v", err)
+	}
+
+	for _, request := range backup.Requests {
+		crypto.Zeroize(request)
+	}
+	for i, request := range backup.Requests {
+		if len(request) == 0 || !bytes.Equal(request, make([]byte, len(request))) {
+			t.Errorf("request %d was not wiped", i)
+		}
+	}
+
+	if err := backup.Output.WithBytes(func(b []byte) error {
+		after = bytes.Clone(b)
+		return nil
+	}); err != nil {
+		t.Fatalf("read Output after the wipe: %v", err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Error("wiping the requests changed Output")
 	}
 }
 

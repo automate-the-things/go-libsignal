@@ -244,7 +244,16 @@ func (p *inMemPreKeyStore) StorePreKey(id uint32, r *record.PreKey) error {
 	return nil
 }
 func (p *inMemPreKeyStore) ContainsPreKey(id uint32) (bool, error) { _, ok := p.m[id]; return ok, nil }
-func (p *inMemPreKeyStore) RemovePreKey(id uint32) error           { delete(p.m, id); return nil }
+
+// RemovePreKey deletes the key and releases its locked private key.
+func (p *inMemPreKeyStore) RemovePreKey(id uint32) error {
+	r := p.m[id]
+	delete(p.m, id)
+	if r != nil {
+		r.KeyPair().ZeroizePrivateKey()
+	}
+	return nil
+}
 
 var _ store.PreKey = (*inMemPreKeyStore)(nil)
 
@@ -328,9 +337,14 @@ func (k *inMemKyberPreKeyStore) StoreKyberPreKey(id uint32, r *record.KyberPreKe
 	return nil
 }
 
-// MarkKyberPreKeyUsed treats every key as one-time and deletes it.
+// MarkKyberPreKeyUsed treats every key as one-time: it deletes the record and
+// releases its locked private key.
 func (k *inMemKyberPreKeyStore) MarkKyberPreKeyUsed(id uint32, _ uint32, _ ecc.ECPublicKeyable) error {
+	r := k.m[id]
 	delete(k.m, id)
+	if r != nil {
+		r.Destroy()
+	}
 	return nil
 }
 func (k *inMemKyberPreKeyStore) ContainsKyberPreKey(id uint32) (bool, error) {
@@ -339,7 +353,7 @@ func (k *inMemKyberPreKeyStore) ContainsKyberPreKey(id uint32) (bool, error) {
 }
 ```
 
-> **Note on the store interfaces.** The in-memory implementations above satisfy `store.Session`, `store.PreKey`, `store.SignedPreKey`, `store.IdentityKey`, and `store.KyberPreKey`. In production, replace them with implementations backed by SQLite, a key-value store, or any persistent layer your application uses. `store.KyberPreKey.MarkKyberPreKeyUsed` must delete a one-time pre-key. For a last-resort pre-key it must keep the record, remember each (Kyber pre-key ID, signed pre-key ID, base key) triple, and return an error such as `store.ErrLastResortReplay` when a triple repeats.
+> **Note on the store interfaces.** The in-memory implementations above satisfy `store.Session`, `store.PreKey`, `store.SignedPreKey`, `store.IdentityKey`, and `store.KyberPreKey`. In production, replace them with implementations backed by SQLite, a key-value store, or any persistent layer your application uses. `store.KyberPreKey.MarkKyberPreKeyUsed` must delete a one-time pre-key. A store that holds the record in memory must also call its `Destroy()`, which releases the locked private key. For a last-resort pre-key it must keep the record, remember each (Kyber pre-key ID, signed pre-key ID, base key) triple, and return an error such as `store.ErrLastResortReplay` when a triple repeats.
 
 ## Feature Matrix
 
