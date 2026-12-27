@@ -20,13 +20,13 @@
 
 ## Reporting a Vulnerability
 
-Preferred channel: open a **GitHub Security Advisory** at
-<https://github.com/jeremyhahn/go-libsignal/security/advisories/new>
+Preferred channel: use GitHub's **private vulnerability reporting** at
+<https://github.com/automate-the-things/go-libsignal/security/advisories/new>
 
 Alternate contact: `mail@jeremyhahn.com`
 
-Encrypted email is strongly encouraged. GPG fingerprint:
-`(TBD — see release notes)`
+No GPG key is published for this project. Send sensitive details, such as a
+proof-of-concept, through GitHub's private vulnerability reporting, not by email.
 
 Please include:
 
