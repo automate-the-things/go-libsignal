@@ -30,7 +30,7 @@ The caller must meet these conditions. The facade does not check them.
 
 A service ID name is a bare UUID, `PNI:` and a UUID, or `ACI:` and a UUID.
 
-With binding on, the sender puts both addresses in the message, and the receiver checks the addresses that a message carries. With binding off, the sender adds no addresses, and the receiver checks only the MAC. The format and the rule for a message without addresses are in [message types](../message-types/engineering.md#address-binding).
+With binding on, the sender puts both addresses in the message when both device IDs are 1 to 127 (otherwise it adds none), and the receiver checks the addresses that a message carries. With binding off, the sender adds no addresses, and the receiver checks only the MAC. The format and the rule for a message without addresses are in [message types](../message-types/engineering.md#address-binding).
 
 Each party decides from its own parameters. Use service IDs on both sides to get the check.
 
@@ -119,7 +119,7 @@ The unit tests are next to the code. The tests that run a session use X25519 key
 These tests hold the main invariants:
 
 - `TestMessageDecryptPreKey_NoDoubleCommit` uses a Kyber store that counts calls. It fails if the pre-key is marked as used more than once.
-- `TestMessageDecryptPreKey_DeferredCompleteError` uses a Kyber store that fails. It checks that the error reaches the caller.
+- `TestMessageDecryptPreKey_DeferredCompleteError` uses a Kyber store that fails. It checks that the call returns an error.
 - `TestMessageDecryptSignal_MismatchedLocalAddress` checks that the error is `protocol.ErrAddressMismatch`.
 - The `TestBackCompat_` tests cover phone numbers, mixed names, `ACI:` and `PNI:` names, and a mismatch between UUID names.
 
