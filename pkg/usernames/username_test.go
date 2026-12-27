@@ -1,8 +1,11 @@
 package usernames
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/gtank/ristretto255"
 )
 
 func TestValidUsernames(t *testing.T) {
@@ -328,5 +331,464 @@ func TestCaseInsensitiveHash(t *testing.T) {
 	}
 	if u1.Hash() != u2.Hash() {
 		t.Error("hash should be case-insensitive")
+	}
+}
+
+// TestCreateProof_MismatchedHashReturnsError ensures that createProof returns a
+// typed *CryptoError (rather than panicking) when the underlying poksho proof
+// fails self-verification. This happens when the supplied hashPoint does not
+// correspond to the provided scalars, so the freshly created proof cannot
+// verify against it and Prove reports an error.
+func TestCreateProof_MismatchedHashReturnsError(t *testing.T) {
+	u, err := New("alice.42")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	// A hashPoint that does not match u.scalars (the basepoint generator).
+	mismatched := ristretto255.NewGeneratorElement()
+	var randomness [32]byte
+
+	_, err = createProof(u.scalars, mismatched, mismatched.Bytes(), randomness)
+	if err == nil {
+		t.Fatal("expected error from createProof with mismatched hashPoint")
+	}
+	var ce *CryptoError
+	if !errors.As(err, &ce) {
+		t.Fatalf("expected *CryptoError, got %T: %v", err, err)
+	}
+	if !strings.Contains(ce.Error(), "failed to create proof") {
+		t.Errorf("Error() = %q must mention proof creation failure", ce.Error())
+	}
+	if ce.Unwrap() == nil {
+		t.Error("CryptoError must wrap the underlying poksho error")
+	}
+}
+
+func TestNicknameScalar_BadCharacter(t *testing.T) {
+	_, err := nicknameScalar("hello!")
+	if err != ErrBadNicknameCharacter {
+		t.Errorf("expected ErrBadNicknameCharacter, got %v", err)
+	}
+}
+
+func TestNicknameScalar_PanicsOnEmpty(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected panic for empty nickname")
+		}
+	}()
+	_, _ = nicknameScalar("") // expected to panic before returning
+}
+
+func TestNicknameScalar_SingleChar(t *testing.T) {
+	s, err := nicknameScalar("a")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if s == nil {
+		t.Fatal("expected non-nil scalar")
+	}
+}
+
+func TestToBase37Scalar_SingleByte(t *testing.T) {
+	// Single byte should just multiply by 27 and add the byte value.
+	s := toBase37Scalar([]byte{5})
+	if s == nil {
+		t.Fatal("expected non-nil scalar")
+	}
+}
+
+func TestToBase37Scalar_PanicsOnTooLong(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected panic for nickname > MaxNicknameLength bytes")
+		}
+	}()
+	toBase37Scalar(make([]byte, MaxNicknameLength+1))
+}
+
+func TestScalarFromUint64_Zero(t *testing.T) {
+	s := scalarFromUint64(0)
+	if s == nil {
+		t.Fatal("expected non-nil scalar for 0")
+	}
+}
+
+func TestScalarFromUint64_MaxUint32(t *testing.T) {
+	s := scalarFromUint64(0xFFFFFFFF)
+	if s == nil {
+		t.Fatal("expected non-nil scalar for max uint32")
+	}
+}
+
+func TestCandidatesFrom_ValidNickname(t *testing.T) {
+	candidates, err := CandidatesFrom("alice", DefaultNicknameLimits())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// Total candidates: 4+3+3+2+2+2+2+2 = 20
+	if len(candidates) != 20 {
+		t.Errorf("expected 20 candidates, got %d", len(candidates))
+	}
+	for _, c := range candidates {
+		if !strings.HasPrefix(c, "alice.") {
+			t.Errorf("candidate %q should start with 'alice.'", c)
+		}
+	}
+}
+
+func TestCandidatesFrom_NicknameTooShort(t *testing.T) {
+	_, err := CandidatesFrom("ab", DefaultNicknameLimits())
+	if err != ErrNicknameTooShort {
+		t.Errorf("expected ErrNicknameTooShort, got %v", err)
+	}
+}
+
+func TestCandidatesFrom_StartsWithDigit(t *testing.T) {
+	_, err := CandidatesFrom("1abc", DefaultNicknameLimits())
+	if err != ErrNicknameCannotStartWithDigit {
+		t.Errorf("expected ErrNicknameCannotStartWithDigit, got %v", err)
+	}
+}
+
+func TestValidateDiscriminator_ThreeDigitWithLeadingZero(t *testing.T) {
+	_, err := validateDiscriminator("012")
+	if err != ErrDiscriminatorCannotHaveLeadingZeros {
+		t.Errorf("expected ErrDiscriminatorCannotHaveLeadingZeros, got %v", err)
+	}
+}
+
+func TestValidateDiscriminator_SingleDigit(t *testing.T) {
+	_, err := validateDiscriminator("5")
+	if err != ErrDiscriminatorCannotBeSingleDigit {
+		t.Errorf("expected ErrDiscriminatorCannotBeSingleDigit, got %v", err)
+	}
+}
+
+func TestValidateDiscriminator_FirstByteNonDigit(t *testing.T) {
+	_, err := validateDiscriminator("abc")
+	if err != ErrBadDiscriminatorCharacter {
+		t.Errorf("expected ErrBadDiscriminatorCharacter, got %v", err)
+	}
+}
+
+func TestUsernameHashDeterministic(t *testing.T) {
+	u, err := New("test.42")
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+	h1 := u.Hash()
+	h2 := u.Hash()
+	if h1 != h2 {
+		t.Fatal("Hash should be deterministic")
+	}
+}
+
+func TestUsernameProofRoundTrip(t *testing.T) {
+	u, err := New("hello.99")
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+	var randomness [32]byte
+	for i := range randomness {
+		randomness[i] = byte(i + 1)
+	}
+	proof, err := u.Proof(randomness)
+	if err != nil {
+		t.Fatalf("Proof failed: %v", err)
+	}
+	hash := u.Hash()
+	if err := VerifyProof(proof, hash); err != nil {
+		t.Fatalf("VerifyProof failed: %v", err)
+	}
+}
+
+func TestUsernameString(t *testing.T) {
+	u, err := New("alice.42")
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+	if u.String() != "alice.42" {
+		t.Errorf("expected 'alice.42', got %q", u.String())
+	}
+}
+
+func TestUsernameString_PaddedDiscriminator(t *testing.T) {
+	u, err := New("alice.05")
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+	if u.String() != "alice.05" {
+		t.Errorf("expected 'alice.05', got %q", u.String())
+	}
+}
+
+func TestFromParts_Valid(t *testing.T) {
+	u, err := FromParts("alice", "42", DefaultNicknameLimits())
+	if err != nil {
+		t.Fatalf("FromParts failed: %v", err)
+	}
+	if u.String() != "alice.42" {
+		t.Errorf("expected 'alice.42', got %q", u.String())
+	}
+}
+
+func TestFromParts_NicknameTooShort(t *testing.T) {
+	_, err := FromParts("ab", "42", DefaultNicknameLimits())
+	if err != ErrNicknameTooShort {
+		t.Errorf("expected ErrNicknameTooShort, got %v", err)
+	}
+}
+
+func TestFromParts_InvalidDiscriminator(t *testing.T) {
+	_, err := FromParts("alice", "0", DefaultNicknameLimits())
+	if err == nil {
+		t.Fatal("expected error for zero discriminator")
+	}
+}
+
+func TestCharToByte_Underscore(t *testing.T) {
+	b, ok := charToByte('_')
+	if !ok || b != 1 {
+		t.Errorf("expected (1, true) for '_', got (%d, %v)", b, ok)
+	}
+}
+
+func TestCharToByte_LetterA(t *testing.T) {
+	b, ok := charToByte('a')
+	if !ok || b != 2 {
+		t.Errorf("expected (2, true) for 'a', got (%d, %v)", b, ok)
+	}
+}
+
+func TestCharToByte_LetterZ(t *testing.T) {
+	b, ok := charToByte('z')
+	if !ok || b != 27 {
+		t.Errorf("expected (27, true) for 'z', got (%d, %v)", b, ok)
+	}
+}
+
+func TestCharToByte_Digit0(t *testing.T) {
+	b, ok := charToByte('0')
+	if !ok || b != 28 {
+		t.Errorf("expected (28, true) for '0', got (%d, %v)", b, ok)
+	}
+}
+
+func TestCharToByte_Digit9(t *testing.T) {
+	b, ok := charToByte('9')
+	if !ok || b != 37 {
+		t.Errorf("expected (37, true) for '9', got (%d, %v)", b, ok)
+	}
+}
+
+func TestVerifyProof_InvalidResponseScalar(t *testing.T) {
+	u, err := New("test.42")
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+	hash := u.Hash()
+
+	// Create a proof with valid length but non-canonical response scalars.
+	proof := make([]byte, 32*4) // challenge + 3 responses
+	// Set response 0 (bytes 32-63) to non-canonical value.
+	for i := 32; i < 64; i++ {
+		proof[i] = 0xFF
+	}
+
+	err = VerifyProof(proof, hash)
+	if err == nil {
+		t.Fatal("expected error for invalid response scalar")
+	}
+}
+
+func TestVerifyProof_InvalidChallengeScalar(t *testing.T) {
+	u, err := New("test.42")
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+	hash := u.Hash()
+
+	// Create proof with non-canonical challenge.
+	proof := make([]byte, 32*4)
+	for i := 0; i < 32; i++ {
+		proof[i] = 0xFF
+	}
+
+	err = VerifyProof(proof, hash)
+	if err == nil {
+		t.Fatal("expected error for invalid challenge scalar")
+	}
+}
+
+func TestCandidatesFrom_WithUnderscores(t *testing.T) {
+	candidates, err := CandidatesFrom("alice_bob", DefaultNicknameLimits())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(candidates) == 0 {
+		t.Fatal("expected candidates")
+	}
+}
+
+func TestCandidatesFrom_WithDigitsInMiddle(t *testing.T) {
+	candidates, err := CandidatesFrom("alice123", DefaultNicknameLimits())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(candidates) == 0 {
+		t.Fatal("expected candidates")
+	}
+}
+
+func TestNewNicknameLimitsPanicMaxTooLarge(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected panic for maxLen > MaxNicknameLength")
+		}
+	}()
+	NewNicknameLimits(3, MaxNicknameLength+10)
+}
+
+func TestNewNicknameLimitsPanicMinGeMax(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected panic for minLen >= maxLen")
+		}
+	}()
+	NewNicknameLimits(10, 10)
+}
+
+func TestValidateNicknameBadCharacter(t *testing.T) {
+	err := validateNickname("hello!", DefaultNicknameLimits())
+	if err != ErrBadNicknameCharacter {
+		t.Errorf("expected ErrBadNicknameCharacter, got %v", err)
+	}
+}
+
+func TestValidateNicknameEmpty(t *testing.T) {
+	err := validateNickname("", DefaultNicknameLimits())
+	if err != ErrNicknameCannotBeEmpty {
+		t.Errorf("expected ErrNicknameCannotBeEmpty, got %v", err)
+	}
+}
+
+func TestValidateNicknameTooShort(t *testing.T) {
+	err := validateNickname("ab", DefaultNicknameLimits())
+	if err != ErrNicknameTooShort {
+		t.Errorf("expected ErrNicknameTooShort, got %v", err)
+	}
+}
+
+func TestCandidatesFromInvalidNickname(t *testing.T) {
+	_, err := CandidatesFrom("", DefaultNicknameLimits())
+	if err == nil {
+		t.Fatal("expected error for empty nickname")
+	}
+}
+
+func TestCandidatesFromBadChar(t *testing.T) {
+	_, err := CandidatesFrom("hello!", DefaultNicknameLimits())
+	if err == nil {
+		t.Fatal("expected error for bad character in nickname")
+	}
+}
+
+func TestVerifyProofBadLength(t *testing.T) {
+	u, _ := New("test.42")
+	hash := u.Hash()
+	// Proof is too short.
+	err := VerifyProof([]byte{1, 2, 3}, hash)
+	if err == nil {
+		t.Fatal("expected error for bad proof length")
+	}
+}
+
+func TestVerifyProofInvalidHash(t *testing.T) {
+	// All-zero hash is not a valid ristretto point.
+	var hash [32]byte
+	// Wrong proof length but invalid hash should fail first.
+	proof := make([]byte, 32*4)
+	err := VerifyProof(proof, hash)
+	if err == nil {
+		t.Fatal("expected error for invalid hash point")
+	}
+}
+
+func TestVerifyProofWrongProofData(t *testing.T) {
+	u, _ := New("test.42")
+	hash := u.Hash()
+	// Correct length but garbage proof data.
+	proof := make([]byte, 32*4)
+	for i := range proof {
+		proof[i] = byte(i)
+	}
+	err := VerifyProof(proof, hash)
+	if err == nil {
+		t.Fatal("expected error for wrong proof data")
+	}
+}
+
+func TestCharToByteInvalid(t *testing.T) {
+	invalid := []rune{'!', '@', '#', '$', ' ', '\n', '\t', 'A'}
+	for _, c := range invalid {
+		_, ok := charToByte(c)
+		if ok {
+			t.Errorf("charToByte(%c) should return false", c)
+		}
+	}
+}
+
+func TestNicknameScalarMaxLength(t *testing.T) {
+	// Create a nickname at exactly MaxNicknameLength
+	nickname := ""
+	for i := 0; i < MaxNicknameLength; i++ {
+		nickname += "a"
+	}
+	s, err := nicknameScalar(nickname)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if s == nil {
+		t.Fatal("scalar should not be nil")
+	}
+}
+
+func TestNicknameScalarTooLong(t *testing.T) {
+	// Create a nickname beyond MaxNicknameLength
+	nickname := ""
+	for i := 0; i < MaxNicknameLength+1; i++ {
+		nickname += "a"
+	}
+	_, err := nicknameScalar(nickname)
+	if err != ErrNicknameTooLong {
+		t.Errorf("expected ErrNicknameTooLong, got %v", err)
+	}
+}
+
+func TestDiscriminatorValidTwoDigit(t *testing.T) {
+	d, err := validateDiscriminator("42")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if d != 42 {
+		t.Errorf("got %d, want 42", d)
+	}
+}
+
+func TestDiscriminatorValidThreeDigitNoLeadingZero(t *testing.T) {
+	d, err := validateDiscriminator("123")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if d != 123 {
+		t.Errorf("got %d, want 123", d)
+	}
+}
+
+func TestDiscriminatorMiddleNonDigit(t *testing.T) {
+	_, err := validateDiscriminator("1a2")
+	if err != ErrBadDiscriminatorCharacter {
+		t.Errorf("expected ErrBadDiscriminatorCharacter, got %v", err)
 	}
 }

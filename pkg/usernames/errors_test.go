@@ -4,42 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
-
-	"github.com/gtank/ristretto255"
 )
-
-// TestCreateProof_MismatchedHashReturnsError ensures that createProof returns a
-// typed *CryptoError (rather than panicking) when the underlying poksho proof
-// fails self-verification. This happens when the supplied hashPoint does not
-// correspond to the provided scalars, so the freshly created proof cannot
-// verify against it and Prove reports an error.
-func TestCreateProof_MismatchedHashReturnsError(t *testing.T) {
-	u, err := New("alice.42")
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	// A hashPoint that does not match u.scalars (the basepoint generator).
-	mismatched := ristretto255.NewGeneratorElement()
-	var randomness [32]byte
-
-	_, err = createProof(u.scalars, mismatched, mismatched.Bytes(), randomness)
-	if err == nil {
-		t.Fatal("expected error from createProof with mismatched hashPoint")
-	}
-	var ce *CryptoError
-	if !errors.As(err, &ce) {
-		t.Fatalf("expected *CryptoError, got %T: %v", err, err)
-	}
-	if !strings.Contains(ce.Error(), "failed to create proof") {
-		t.Errorf("Error() = %q must mention proof creation failure", ce.Error())
-	}
-	if ce.Unwrap() == nil {
-		t.Error("CryptoError must wrap the underlying poksho error")
-	}
-}
-
-// TestCryptoError_Error exercises the CryptoError.Error() method with and
-// without a wrapped inner error.
 
 func TestCryptoError_Error_WithInnerError(t *testing.T) {
 	inner := errors.New("rand read failed")
@@ -86,8 +51,6 @@ func TestCryptoError_Unwrap_NilInner(t *testing.T) {
 	}
 }
 
-// TestCBCDecryptError_Error exercises the CBCDecryptError.Error() method.
-
 func TestCBCDecryptError_Error(t *testing.T) {
 	e := &CBCDecryptError{Detail: "ciphertext is not a multiple of block size"}
 	msg := e.Error()
@@ -106,9 +69,6 @@ func TestCBCDecryptError_Error_EmptyDetail(t *testing.T) {
 		t.Fatal("Error() must not be empty even with empty Detail")
 	}
 }
-
-// TestPKCS7Error_Error exercises the PKCS7Error.Error() method, which is triggered
-// by pkcs7Unpad returning errors.
 
 func TestPKCS7Error_Error(t *testing.T) {
 	e := &PKCS7Error{Detail: "invalid padding"}
@@ -151,9 +111,6 @@ func TestPKCS7Error_Error_NotBlockAligned(t *testing.T) {
 		t.Errorf("Error() = %q must contain 'block-aligned'", msg)
 	}
 }
-
-// TestProtobufError_Error exercises the ProtobufError.Error() method, which is
-// triggered by decodeUsernameData/readVarint on malformed data.
 
 func TestProtobufError_Error(t *testing.T) {
 	e := &ProtobufError{Detail: "unsupported wire type"}
@@ -218,9 +175,6 @@ func TestProtobufError_Error_ViaReadVarintUnexpectedEnd(t *testing.T) {
 	}
 }
 
-// TestCBCDecryptError_Error_ViaAES256CBCDecrypt exercises the CBCDecryptError
-// returned from aes256CBCDecrypt for a non-block-size-multiple ciphertext.
-
 func TestCBCDecryptError_Error_ViaAES256CBCDecrypt(t *testing.T) {
 	key := make([]byte, 32)
 	iv := make([]byte, 16)
@@ -236,5 +190,78 @@ func TestCBCDecryptError_Error_ViaAES256CBCDecrypt(t *testing.T) {
 	msg := e.Error()
 	if !strings.Contains(msg, "block size") {
 		t.Errorf("Error() = %q must contain 'block size'", msg)
+	}
+}
+
+func TestUsernameErrorMessages(t *testing.T) {
+	tests := []struct {
+		err      UsernameError
+		contains string
+	}{
+		{ErrMissingSeparator, "'.'"},
+		{ErrNicknameCannotBeEmpty, "empty"},
+		{ErrNicknameCannotStartWithDigit, "digit"},
+		{ErrBadNicknameCharacter, "disallowed"},
+		{ErrNicknameTooShort, "too short"},
+		{ErrNicknameTooLong, "too long"},
+		{ErrDiscriminatorCannotBeEmpty, "empty"},
+		{ErrDiscriminatorCannotBeZero, "zero"},
+		{ErrDiscriminatorCannotBeSingleDigit, "single digit"},
+		{ErrDiscriminatorCannotHaveLeadingZeros, "leading zeros"},
+		{ErrBadDiscriminatorCharacter, "digits"},
+		{ErrDiscriminatorTooLarge, "too large"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.err.Error(), func(t *testing.T) {
+			msg := tt.err.Error()
+			if msg == "" {
+				t.Error("error message should not be empty")
+			}
+		})
+	}
+}
+
+func TestUsernameErrorOutOfRange(t *testing.T) {
+	e := UsernameError(999)
+	msg := e.Error()
+	if msg == "" {
+		t.Fatal("out-of-range error should still produce a message")
+	}
+}
+
+func TestProofVerificationFailureError(t *testing.T) {
+	e := ProofVerificationFailure{}
+	msg := e.Error()
+	if msg != "username could not be verified" {
+		t.Errorf("Error() = %q, want %q", msg, "username could not be verified")
+	}
+}
+
+func TestUsernameLinkErrorMessages(t *testing.T) {
+	tests := []struct {
+		err UsernameLinkError
+	}{
+		{ErrInputDataTooLong},
+		{ErrInvalidEntropyDataLength},
+		{ErrUsernameLinkDataTooShort},
+		{ErrHmacMismatch},
+		{ErrBadCiphertext},
+		{ErrInvalidDecryptedDataStructure},
+	}
+	for _, tt := range tests {
+		t.Run(tt.err.Error(), func(t *testing.T) {
+			msg := tt.err.Error()
+			if msg == "" {
+				t.Error("error message should not be empty")
+			}
+		})
+	}
+}
+
+func TestUsernameLinkErrorOutOfRange(t *testing.T) {
+	e := UsernameLinkError(999)
+	msg := e.Error()
+	if msg == "" {
+		t.Fatal("out-of-range error should still produce a message")
 	}
 }
