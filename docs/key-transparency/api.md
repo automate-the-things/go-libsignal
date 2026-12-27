@@ -132,7 +132,7 @@ func (kt *KeyTransparency) VerifyDistinguished(fullTreeHead *FullTreeHead, lastT
 func VerifyDistinguished(fth *FullTreeHead, lastTreeHead *LastTreeHead, lastDistinguishedTreeHead *LastTreeHead) error
 ```
 
-Neither form uses a configuration. When `lastTreeHead` is nil, only the presence of the tree head is checked. When it is not nil, its tree size must equal the size of the new tree head, and `lastDistinguishedTreeHead` is required.
+Neither form uses a configuration. Pass the stored `lastTreeHead`, so that the new tree head is checked against it. When it is not nil, its tree size must equal the size of the new tree head, and `lastDistinguishedTreeHead` is required.
 
 ## State
 

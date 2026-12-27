@@ -241,7 +241,7 @@ func (sw *SessionWrapper) Clone() (*SessionWrapper, error)
 - `AddDevice` returns the existing record when the device is already present. It returns `ErrMaxDevicesExceeded` when the user already has `maxDevices` devices. A `maxDevices` of zero or less sets no limit.
 - `UserRecord` and `DeviceRecord` also have `UserID` or `DeviceID`, `IdentityKey`, `SetIdentityKey`, `IsStale`, `StaledAt`, `MarkStale`, `ClearStale`, `IsStaleExpired` and `IsEmpty`. `UserRecord` has `RemoveStaleDevices`. `DeviceRecord` has `IsExpired`.
 - `Clone` makes a deep copy, including a copy of each session.
-- `HasIdentityKeyChanged` returns false when either key is nil.
+- Give `HasIdentityKeyChanged` two keys that are not nil.
 
 ## Constants and errors
 

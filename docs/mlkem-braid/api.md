@@ -34,7 +34,7 @@ type OutputKey struct {
 
 `OutputKey.Epoch` is the epoch of the authenticator, which a round does not change. In a Braid that stays in memory it is 1 in every round. Do not use it to number the keys. See [authenticator](engineering.md#authenticator).
 
-`Send` and `Receive` change the Braid in place and take no snapshot, so an error can leave part of a change. The package stores nothing. A Braid that stays in memory needs no store. To keep the state across a restart, use the functions of [SPQR](../spqr/api.md), which take the stored state and return the new one: `spqr.Send` before the message goes out, and `spqr.Recv` for each incoming message. Store the new state that `spqr.Send` returns before the message is sent. Store the state that `spqr.Recv` returns only after the whole message is authenticated, and before the key is used. After an error, keep the state that was stored before the call.
+`Send` and `Receive` change the Braid in place. Do not use the Braid again after an error. The package stores nothing. A Braid that stays in memory needs no store. To keep the state across a restart, use the functions of [SPQR](../spqr/api.md), which take the stored state and return the new one: `spqr.Send` before the message goes out, and `spqr.Recv` for each incoming message. Store the new state that `spqr.Send` returns before the message is sent. Store the state that `spqr.Recv` returns only after the whole message is authenticated, and before the key is used. After an error, keep the state that was stored before the call.
 
 ## Inspect and wipe
 

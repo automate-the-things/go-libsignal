@@ -72,7 +72,7 @@ None of these sets up the session. In this version, the receiver cannot set up a
 3. `MarkKyberPreKeyUsed`: mark the Kyber pre-key as used, if there is one and the builder has a Kyber store.
 4. `RemovePreKey`: remove the one-time pre-key, if there is one.
 
-`Complete()` returns the first error and skips the later steps. It does not undo the earlier ones.
+`Complete()` returns the first error and skips the later steps.
 
 `Cipher.DecryptPreKeyMessage` calls `Complete()` itself. The caller must not call it again.
 

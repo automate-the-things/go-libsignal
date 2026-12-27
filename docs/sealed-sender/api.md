@@ -143,7 +143,7 @@ func (c ContentHint) IsKnown() bool
 func (c ContentHint) Raw() uint32
 ```
 
-The byte slices are not copies. The message types and the content hints are in [engineering.md](engineering.md#usmc). `NewUnidentifiedSenderMessageContent` does not check the message type.
+The byte slices are not copies. The message types and the content hints are in [engineering.md](engineering.md#usmc). Pass one of the listed message types.
 
 ## Server fan-out
 

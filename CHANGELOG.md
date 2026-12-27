@@ -522,7 +522,7 @@ breakage lives in MINOR. See
   and never enter the Go Cryptographic Module, and it classifies every `go.mod`
   dependency so a new cryptographic one cannot arrive unpoliced.
 
-## [0.1.0] - 2026-05-24
+## 0.1.0 - 2026-05-24 (not tagged)
 
 Initial release — complete pure-Go port of the Signal Protocol, byte-wire-compatible
 with Rust libsignal pinned at `RUST_REV = 98915c442d814cd420f4e1a15630ade0d48e66ae` (v0.92.2).
@@ -634,4 +634,3 @@ with Rust libsignal pinned at `RUST_REV = 98915c442d814cd420f4e1a15630ade0d48e66
 [0.3.1-alpha]: https://github.com/jeremyhahn/go-libsignal/compare/v0.3.0-alpha...v0.3.1-alpha
 [0.3.0-alpha]: https://github.com/jeremyhahn/go-libsignal/compare/v0.2.0-alpha...v0.3.0-alpha
 [0.2.0-alpha]: https://github.com/jeremyhahn/go-libsignal/compare/v0.1.2-alpha...v0.2.0-alpha
-[0.1.0]: https://github.com/jeremyhahn/go-libsignal/releases/tag/v0.1.0

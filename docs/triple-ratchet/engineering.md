@@ -75,14 +75,14 @@ Both functions return `HybridKeys`. Every field is a `*secret.Secret`, and `Zero
 9. Build a `CompositeHeader` with the EC header, the PQ counter and the Braid message.
 10. Serialize the [composite message](#composite-message).
 
-`Encrypt` takes no snapshot. An error after step 1 leaves the changes of steps 1, 2 and 4 in place: the EC cipher has given out a key, the Braid has advanced, and `sendCounter` may have grown.
+After an error from `Encrypt`, do not use the ratchet again.
 
 ## Decrypt
 
 1. Parse the composite message into header and ciphertext. A ciphertext shorter than the 32-byte MAC returns `*ErrInvalidCompositeMessage`.
 2. Take a snapshot of all state that can change: PQ keys and counters, Braid and EC state.
 3. Call `ecCipher.ReceiveKey(ecHeader)` for the EC message key.
-4. Give the Braid message, if the header has one, to `braid.Receive()`. Once `braidHandshakeComplete` is set, a Braid error is returned as `*ErrBraidFailed`.
+4. Give the Braid message, if the header has one, to `braid.Receive()`.
 5. If the Braid gives an `OutputKey`, advance the PQ epoch.
 6. Derive the PQ message key with `receivePQKey(pqCounter)`.
 7. Combine the keys with `KDFHybrid`, or with `KDFHybridECOnly` if there is no PQ key.

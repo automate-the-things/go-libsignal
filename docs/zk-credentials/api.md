@@ -293,7 +293,7 @@ func ReadEndorsementResponse(data []byte) (*EndorsementResponse, []byte, error)
 func ReadBincodeU64Len(data []byte, off int, elemSize int, fieldName string) (int, error)
 ```
 
-`ReadEndorsementResponse` also returns the bytes after the response. Use it when the response is part of a larger object. `DecodeBlindedIssuanceProofBincode` and `DecodePresentationProofBincode` return the number of bytes that they read, and do not reject the bytes after them.
+`ReadEndorsementResponse` also returns the bytes after the response. Use it when the response is part of a larger object. `DecodeBlindedIssuanceProofBincode` and `DecodePresentationProofBincode` return the number of bytes that they read. Compare it with the input length.
 
 ## ShoExt
 

@@ -89,7 +89,7 @@ pni := protocol.NewPNI(uuid)
 id, err := protocol.ServiceIdFromString(protocol.ServiceIdKindACI, "550e8400-e29b-41d4-a716-446655440000")
 ```
 
-`ServiceIdFromString` removes every hyphen and then needs 32 hexadecimal digits, so it accepts the hyphenated form and the form without hyphens. `ServiceIdFromServiceIdString` accepts only the hyphenated form.
+`ServiceIdFromString` accepts the hyphenated form or 32 hexadecimal digits. Give `ServiceIdFromServiceIdString` the hyphenated form.
 
 | Encoding | Written by | Read by |
 |---|---|---|

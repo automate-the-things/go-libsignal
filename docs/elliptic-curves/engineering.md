@@ -50,8 +50,6 @@ private[31] &= 127   // clear bit 255
 private[31] |= 64    // set bit 254
 ```
 
-`NewGuardedECPrivateKeyFromSecret` stores the bytes as they are. Signing and agreement clamp the key again when they use it.
-
 `curve25519.ScalarBaseMult` gives the public key.
 
 ### Key pairs

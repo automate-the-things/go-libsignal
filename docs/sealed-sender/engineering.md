@@ -65,7 +65,7 @@ An `UnidentifiedSenderMessageContent` holds:
   | 7 | `SENDERKEY_MESSAGE` | `ErrUnsupportedMessageType` |
   | 8 | `PLAINTEXT_CONTENT` | `ErrUnsupportedMessageType` |
 
-  `SealedSenderDecryptToUSMC` returns all four. `DeserializeUnidentifiedSenderMessageContent` returns `ErrUnknownUSMCType` for any other value, and reads a missing type as 1. The value of `PREKEY_MESSAGE` differs from the [message type constant](../message-types/engineering.md#message-types) `PREKEY_TYPE`, which is 3. The other values are the same.
+  `SealedSenderDecryptToUSMC` returns all four. `DeserializeUnidentifiedSenderMessageContent` returns `ErrUnknownUSMCType` for any other value. The value of `PREKEY_MESSAGE` differs from the [message type constant](../message-types/engineering.md#message-types) `PREKEY_TYPE`, which is 3. The other values are the same.
 - `sender`: the sender certificate. It is required.
 - `contents`: the bytes of the inner message.
 - `contentHint`: how to show a decryption error.
@@ -178,7 +178,7 @@ A first `device_id` of 0 marks an excluded recipient. No registration ID, `C_i` 
 
 The parser:
 
-- Merges the device lists if an active recipient occurs more than once, and keeps the key material of the first entry.
+- Merges the device lists if an active recipient occurs more than once.
 - Rejects an excluded recipient that occurs more than once, or that is also active.
 - Rejects a device ID of 0 after another device.
 - Rejects an empty payload.
@@ -194,7 +194,7 @@ ephemeral_public (32 bytes)
 ciphertext (the remaining bytes)
 ```
 
-The functions that build this format always write `0x22`, even if the sent message had `0x23`. This matches `SEALED_SENDER_V2_UUID_FULL_VERSION` in the Rust reference. `V2BuildReceivedMessage` writes this format and ignores its version argument. `v2ParseReceivedMessage` needs at least 81 bytes (`v2ReceivedMinSize`) after the version byte. It accepts every version byte with the high nibble 2.
+The functions that build this format always write `0x22`, even if the sent message had `0x23`. This matches `SEALED_SENDER_V2_UUID_FULL_VERSION` in the Rust reference. `V2BuildReceivedMessage` writes this format and ignores its version argument. `v2ParseReceivedMessage` needs at least 81 bytes (`v2ReceivedMinSize`) after the version byte.
 
 ### Decrypt
 

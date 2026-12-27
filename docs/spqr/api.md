@@ -36,7 +36,7 @@ const (
 
 A serialized state holds secret keys. Wipe each copy when you no longer need it.
 
-The two functions that take a Braid use it up. They wipe it after they write the state, so do not use it again. If the shared secret is empty, they return before this step, and the caller wipes the Braid. Make this Braid with `mlkembraid.NewMLKEM768IncrementalKEM()`. The state format does not support the other KEM type.
+The two functions that take a Braid use it up. They wipe it after they write the state, so do not use it again. If the shared secret is empty, they return before this step, and the caller wipes the Braid. Make this Braid with `mlkembraid.NewMLKEM768IncrementalKEM()`.
 
 ## Send and receive
 

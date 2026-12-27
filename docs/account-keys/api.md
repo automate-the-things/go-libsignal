@@ -75,7 +75,7 @@ func (k *BackupKey) Bytes() [BackupKeyLength]byte
 func (k *BackupKey) Zeroize()
 ```
 
-`NewBackupKey` copies the data into guarded memory, and panics if it cannot get this memory. `Bytes` returns a copy. Call it only on a key that you created and did not `Zeroize`: on an empty or zeroized key it returns 32 zero bytes without an error.
+`NewBackupKey` copies the data into guarded memory, and panics if it cannot get this memory. `Bytes` returns a copy. Call it only on a key that you created and did not `Zeroize`.
 
 ## Backup ID and derived keys
 
