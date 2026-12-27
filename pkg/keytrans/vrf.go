@@ -25,7 +25,8 @@ type VRFPublicKey struct {
 	decompressed *edwards25519.Point
 }
 
-// NewVRFPublicKey creates a VRFPublicKey from a 32-byte compressed point.
+// NewVRFPublicKey creates a VRFPublicKey from a 32-byte compressed point. It
+// returns ErrInvalidCurvePoint if the point does not decode or has small order.
 func NewVRFPublicKey(publicKey [32]byte) (*VRFPublicKey, error) {
 	pt, err := new(edwards25519.Point).SetBytes(publicKey[:])
 	if err != nil {
@@ -49,7 +50,8 @@ func (pk *VRFPublicKey) AsBytes() *[32]byte {
 }
 
 // ProofToHash checks that proof is the correct VRF proof for message m,
-// and outputs the VRF hash if so.
+// and outputs the first 32 bytes of the VRF hash if so. It returns
+// ErrInvalidVRFProof if the proof does not verify.
 func (pk *VRFPublicKey) ProofToHash(m []byte, proof *[80]byte) ([32]byte, error) {
 	// Decode proof into its component parts: gamma, c, and s.
 	gammaBytes := proof[:32]

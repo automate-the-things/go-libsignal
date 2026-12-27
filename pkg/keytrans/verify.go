@@ -452,7 +452,10 @@ func verifyTimestamp(qual qualifier, timestamp int64, allowed *timestampRange, n
 }
 
 // VerifyDistinguished checks that the provided FullTreeHead has a valid
-// consistency proof relative to the provided distinguished head.
+// consistency proof relative to the provided distinguished head. It returns nil
+// without checking when lastTreeHead is nil, and an error when lastTreeHead is
+// not of the same size as fth. lastDistinguishedTreeHead must not be nil when
+// lastTreeHead is not.
 func VerifyDistinguished(
 	fth *FullTreeHead,
 	lastTreeHead *LastTreeHead,
@@ -667,6 +670,7 @@ func VerifySearch(
 }
 
 // VerifyMonitor checks that the output of a Monitor operation is valid.
+// context.LastDistinguishedTreeHead must not be nil.
 func VerifyMonitor(
 	config *PublicConfig,
 	req *MonitorRequest,

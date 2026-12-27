@@ -68,7 +68,8 @@ type LastTreeHead struct {
 	Root TreeRoot
 }
 
-// IntoStored converts a LastTreeHead into a StoredTreeHead.
+// IntoStored converts a LastTreeHead into a StoredTreeHead. The result
+// shares Head and Root with lth.
 func (lth *LastTreeHead) IntoStored(storedAt time.Time) StoredTreeHead {
 	storedAtMs := uint64(storedAt.UnixMilli())
 	return StoredTreeHead{
@@ -79,6 +80,7 @@ func (lth *LastTreeHead) IntoStored(storedAt time.Time) StoredTreeHead {
 }
 
 // StoredTreeHeadToLastTreeHead converts a StoredTreeHead back into a LastTreeHead.
+// It returns nil if sth or its TreeHead is nil, or if Root is not 32 bytes.
 func StoredTreeHeadToLastTreeHead(sth *StoredTreeHead) *LastTreeHead {
 	if sth == nil || sth.TreeHead == nil {
 		return nil
@@ -155,7 +157,7 @@ func (md *MonitoringData) Entries() []uint64 {
 	return out
 }
 
-// LatestLogPosition returns the largest known log position.
+// LatestLogPosition returns the largest known log position, or 0 if there is none.
 func (md *MonitoringData) LatestLogPosition() uint64 {
 	var maxPos uint64
 	first := true
@@ -168,7 +170,8 @@ func (md *MonitoringData) LatestLogPosition() uint64 {
 	return maxPos
 }
 
-// GreatestVersion returns the greatest known version of the search key.
+// GreatestVersion returns the greatest known version of the search key, or 0
+// if there is none.
 func (md *MonitoringData) GreatestVersion() uint32 {
 	var maxVer uint32
 	first := true
@@ -181,7 +184,8 @@ func (md *MonitoringData) GreatestVersion() uint32 {
 	return maxVer
 }
 
-// IntoStored converts MonitoringData to StoredMonitoringData.
+// IntoStored converts MonitoringData to StoredMonitoringData. It stores
+// searchKey, not md.SearchKey, and shares the Ptrs map with md.
 func (md *MonitoringData) IntoStored(searchKey []byte) StoredMonitoringData {
 	return StoredMonitoringData{
 		Index:     md.Index[:],
@@ -193,6 +197,7 @@ func (md *MonitoringData) IntoStored(searchKey []byte) StoredMonitoringData {
 }
 
 // MonitoringDataFromStored creates MonitoringData from StoredMonitoringData.
+// It returns nil if smd is nil. The Ptrs map is shared with smd.
 func MonitoringDataFromStored(smd *StoredMonitoringData) *MonitoringData {
 	if smd == nil {
 		return nil
@@ -225,6 +230,7 @@ func (vsr *VerifiedSearchResult) TreeRoot() *TreeRoot {
 }
 
 // AreAllRootsEqual checks whether all provided results share the same tree root.
+// Nil results are skipped.
 func (vsr *VerifiedSearchResult) AreAllRootsEqual(others ...*VerifiedSearchResult) bool {
 	for _, other := range others {
 		if other != nil && *vsr.TreeRoot() != *other.TreeRoot() {
@@ -288,8 +294,9 @@ type KeyTransparency struct {
 	Config PublicConfig
 }
 
-// VerifySearch checks that the output of a Search operation is valid and updates
-// the client's stored data.
+// VerifySearch checks that the output of a Search operation is valid and returns
+// the value with the state update for the client's stored data. It fails if the
+// response carries no value.
 func (kt *KeyTransparency) VerifySearch(
 	request SlimSearchRequest,
 	response FullSearchResponse,
@@ -319,7 +326,7 @@ func (kt *KeyTransparency) VerifySearch(
 }
 
 // VerifyDistinguished checks that the provided FullTreeHead has a valid consistency
-// proof relative to the provided distinguished head.
+// proof relative to the provided distinguished head. See VerifyDistinguished.
 func (kt *KeyTransparency) VerifyDistinguished(
 	fullTreeHead *FullTreeHead,
 	lastTreeHead *LastTreeHead,
@@ -329,7 +336,7 @@ func (kt *KeyTransparency) VerifyDistinguished(
 }
 
 // VerifyMonitor checks that the output of a Monitor operation is valid and
-// updates the client's stored data.
+// returns the update for the client's stored data. See VerifyMonitor.
 func (kt *KeyTransparency) VerifyMonitor(
 	request *MonitorRequest,
 	response *MonitorResponse,
@@ -381,7 +388,8 @@ func AccountDataFromStored(stored *StoredAccountData) (*AccountData, error) {
 	}, nil
 }
 
-// IntoStored converts AccountData to StoredAccountData.
+// IntoStored converts AccountData to StoredAccountData. The E164 and
+// UsernameHash entries are left out when their search key is nil.
 func (ad *AccountData) IntoStored(
 	aciSearchKey []byte,
 	e164SearchKey []byte,

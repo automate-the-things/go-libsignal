@@ -25,6 +25,7 @@ type ProofGuide struct {
 }
 
 // NewProofGuide creates a new ProofGuide for the given version, position, and tree size.
+// A nil version searches for the most recent version.
 func NewProofGuide(version *uint32, pos, n uint64) (*ProofGuide, error) {
 	if version == nil {
 		return newProofGuideForMostRecent(pos, n)
@@ -163,8 +164,8 @@ func (g *ProofGuide) result() (int, uint64, bool) {
 }
 
 // Consume iterates over the ProofGuide by continuously calling poll until it
-// returns true. Invokes step on each iteration passing it the current id.
-// Returns the result index and id, or false if no result was found.
+// returns true. Invokes step on each iteration passing it the current id;
+// step must Insert the counter found for that id. Returns the result index and id, or false if no result was found.
 func (g *ProofGuide) Consume(step func(guide *ProofGuide, id uint64) error) (int, uint64, bool, error) {
 	for {
 		done, err := g.poll()

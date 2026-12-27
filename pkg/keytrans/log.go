@@ -321,6 +321,8 @@ func (c *simpleRootCalculator) root() (Hash, error) {
 }
 
 // EvaluateBatchProof returns the root that would result in the given proof being valid.
+// The leaf ids in x must be non-empty, strictly increasing and less than n, with
+// one value for each id.
 func EvaluateBatchProof(x []uint64, n uint64, values []Hash, proof []Hash) (Hash, error) {
 	if len(x) != len(values) {
 		return Hash{}, logInvalidInput("expected same number of indices and values")
@@ -374,7 +376,7 @@ func EvaluateBatchProof(x []uint64, n uint64, values []Hash, proof []Hash) (Hash
 }
 
 // VerifyConsistencyProof checks that proof is a valid consistency proof between
-// m_root and n_root where m < n.
+// mRoot and nRoot, where 0 < m < n.
 func VerifyConsistencyProof(m, n uint64, proof []Hash, mRoot, nRoot *Hash) error {
 	if m == 0 || m >= n {
 		return logInvalidInput("m must be within [0, n)")

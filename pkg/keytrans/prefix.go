@@ -9,7 +9,8 @@ import (
 
 const prefixKeyLength = 32
 
-// PrefixProof contains a proof step in the prefix tree.
+// PrefixProof is a search proof in the prefix tree: 256 sibling hashes of 32
+// bytes, one for each bit of the key, and the counter at the leaf.
 type PrefixProof struct {
 	Proof   [][]byte
 	Counter uint32
@@ -65,7 +66,8 @@ func evaluatePrefixProof(key, value *[32]byte, proof [][]byte) ([32]byte, error)
 }
 
 // EvaluatePrefix takes a search result and returns the root that would make the
-// proof valid.
+// proof valid. It returns ErrMalformedPrefixProof unless proof.Proof holds 256
+// hashes of 32 bytes.
 func EvaluatePrefix(key *[32]byte, pos uint64, proof *PrefixProof) ([32]byte, error) {
 	leaf := prefixLeafHash(key, proof.Counter, pos)
 	return evaluatePrefixProof(key, &leaf, proof.Proof)

@@ -139,14 +139,15 @@ type ChatMonitorResponse struct {
 	Inclusion    [][]byte
 }
 
-// StoredTreeHead is an encoded tree head stored on-disk.
+// StoredTreeHead is the form in which a verified tree head and its root are
+// kept in storage.
 type StoredTreeHead struct {
 	TreeHead   *TreeHead
 	Root       []byte
 	StoredAtMs uint64
 }
 
-// StoredMonitoringData is encoded monitoring data stored on-disk.
+// StoredMonitoringData is the form in which MonitoringData is kept in storage.
 type StoredMonitoringData struct {
 	Index     []byte
 	Pos       uint64
