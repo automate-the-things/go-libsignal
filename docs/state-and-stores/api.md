@@ -112,7 +112,7 @@ func (r *Session) ArchiveCurrentState()
 func (r *Session) HasUsableSenderChain(now time.Time, req SessionUsabilityRequirements) (bool, error)
 ```
 
-A store calls `Serialize` to save a record and `NewSessionFromBytes` to load it.
+A store calls `Serialize` to save a record and `NewSessionFromBytes` to load it. A store that keeps records in memory calls `Copy` on load and on store instead, so that it never hands out the record it keeps. See [store contracts](engineering.md#sessions).
 
 To stop using a session, call `ArchiveCurrentState` and store the record. The archived state can still decrypt messages.
 
