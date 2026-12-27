@@ -563,12 +563,9 @@ func TestPreQuantumHandshakeStillWorks(t *testing.T) {
 	}
 }
 
-// TestDecodeRaftGroupConfig_GiantVarintLength is a regression test for Finding 3
-// (pre-auth DoS via crafted varint in the length-delimited protobuf branch).
-// Before the fix, a varint encoding 2^63 caused int(length) to be negative,
-// bypassing the "offset += int(length)" bounds, triggering a panic or data
-// corruption.  The fix validates length in uint64 arithmetic before the int()
-// cast and returns ProtobufDecodeError.
+// TestDecodeRaftGroupConfig_GiantVarintLength verifies that a length varint
+// too large for int in the length-delimited protobuf branch is validated in
+// uint64 arithmetic before the int() cast and returns ProtobufDecodeError.
 //
 // The crafted input: tag 0x52 (field 10, wire type 2) followed by the 10-byte
 // varint for 2^63 = {0x80 × 9, 0x01}.
@@ -580,7 +577,7 @@ func TestDecodeRaftGroupConfig_GiantVarintLength(t *testing.T) {
 
 	_, err := decodeRaftGroupConfig(data)
 	if err == nil {
-		t.Fatal("must return error for giant varint length, not panic (regression for Finding 3)")
+		t.Fatal("must return error for giant varint length, not panic")
 	}
 	var pbErr *ProtobufDecodeError
 	if !errors.As(err, &pbErr) {

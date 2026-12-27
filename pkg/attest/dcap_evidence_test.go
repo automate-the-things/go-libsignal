@@ -545,7 +545,7 @@ func TestParseEvidence_InvalidQuoteSupport(t *testing.T) {
 	}
 }
 
-// --- AT-W4: Trailing data tests ---
+// --- Trailing data tests ---
 
 func TestParseEvidence_TrailingDataInSignature(t *testing.T) {
 	quoteBody := buildMinimalQuoteBody()

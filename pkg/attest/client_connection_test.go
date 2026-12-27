@@ -121,7 +121,7 @@ func TestClientConnection_SendRecv_SmallMessage(t *testing.T) {
 	}
 }
 
-// TestClientConnection_Send_EmptyPayload is the regression test for finding #31.
+// TestClientConnection_Send_EmptyPayload checks the empty-input case.
 // Rust ClientConnection::send returns an empty Vec for empty input; the Go
 // implementation must match (no 16-byte AEAD-only packet).
 func TestClientConnection_Send_EmptyPayload(t *testing.T) {

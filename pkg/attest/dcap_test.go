@@ -1412,7 +1412,7 @@ func generateSelfSignedCert(t *testing.T) *x509.Certificate {
 	return cert
 }
 
-// --- AT-C3: verifyEnclaveSource identity type check tests ---
+// --- verifyEnclaveSource identity type check tests ---
 
 func TestVerifyEnclaveSource_WrongIdentityType(t *testing.T) {
 	evidence := &dcapEvidence{
@@ -1472,7 +1472,7 @@ func TestVerifyEnclaveSource_CorrectIdentityType(t *testing.T) {
 	}
 }
 
-// --- AT-C2: QE TCB status check in verifyEnclaveSource ---
+// --- QE TCB status check in verifyEnclaveSource ---
 
 func TestVerifyEnclaveSource_QETCBStatusOutOfDate(t *testing.T) {
 	var mrsigner [32]byte
@@ -1547,10 +1547,10 @@ func TestVerifyEnclaveSource_QETCBStatusUpToDate(t *testing.T) {
 	}
 }
 
-// --- AT-C1: CRL verification in verifyCertificates ---
+// --- CRL verification in verifyCertificates ---
 
 // TestVerifyCRLs_RevokedCert verifies that a cert present in pckCertCRL is rejected.
-// pckProcCACRL is supplied to pass the mandatory-CRL check added by Finding-1 fix;
+// pckProcCACRL is supplied to pass the mandatory-CRL check;
 // the revocation error fires in step 1 (pckCertCRL check) before reaching the
 // Intel-key verification of pckProcCACRL, so the test still catches CRLVerificationError.
 func TestVerifyCRLs_RevokedCert(t *testing.T) {
@@ -1560,7 +1560,7 @@ func TestVerifyCRLs_RevokedCert(t *testing.T) {
 	crlBytes := generateTestCRLWithRevokedForDcap(t, cert, key, cert.SerialNumber)
 	crl, _ := x509.ParseRevocationList(crlBytes)
 
-	// A non-nil pckProcCACRL is required (Finding-1 fix).  The function returns
+	// A non-nil pckProcCACRL is required.  The function returns
 	// CRLVerificationError at the pckCertCRL revocation check before reaching the
 	// Intel-key check on pckProcCACRL, so any non-nil CRL value satisfies the test.
 	emptyCRLBytes := generateTestEmptyCRLForDcap(t, cert, key)
@@ -1594,8 +1594,7 @@ func TestVerifyCRLs_RevokedCert(t *testing.T) {
 // Intel-root-key check on pckProcCACRL.  With test keys (non-Intel), we expect
 // a RootCRLVerificationError rather than success.
 //
-// Before Finding-1 fix: verifyCRLs with nil pckProcCACRL silently returned nil.
-// After fix: nil pckProcCACRL → CRLMissingError; test-signed pckProcCACRL →
+// A nil pckProcCACRL → CRLMissingError; a test-signed pckProcCACRL →
 // RootCRLVerificationError.  The function can no longer be short-circuited.
 func TestVerifyCRLs_NoRevocation(t *testing.T) {
 	key, cert := generateTestCertAndKeyForDcap(t)
@@ -1613,7 +1612,7 @@ func TestVerifyCRLs_NoRevocation(t *testing.T) {
 	endorsements := &sgxEndorsements{
 		pckCertCRL:        crl,
 		pckIssuerCRLChain: []*x509.Certificate{cert},
-		// Finding-1 fix requires pckProcCACRL to be non-nil.
+		// verifyCRLs requires pckProcCACRL to be non-nil.
 		// A test-signed CRL cannot pass verifyRootCRLAgainstIntelKey, so we
 		// expect a RootCRLVerificationError once the leaf-CRL check passes.
 		pckProcCACRL: crl,
@@ -1629,10 +1628,8 @@ func TestVerifyCRLs_NoRevocation(t *testing.T) {
 	}
 }
 
-// TestVerifyCRLs_NilCRLs is a regression test for Finding 1 (DCAP revocation
-// bypass via CRL stripping).  Before the fix, verifyCRLs with nil CRLs returned
-// nil (success), allowing a revoked PCK cert to pass attestation.  After the fix
-// it must return a CRLMissingError immediately.
+// TestVerifyCRLs_NilCRLs verifies that verifyCRLs with nil CRLs returns a
+// CRLMissingError immediately.
 func TestVerifyCRLs_NilCRLs(t *testing.T) {
 	evidence := &dcapEvidence{
 		quote: &sgxQuote{
@@ -1645,7 +1642,7 @@ func TestVerifyCRLs_NilCRLs(t *testing.T) {
 
 	err := verifyCRLs(evidence, endorsements)
 	if err == nil {
-		t.Fatal("verifyCRLs must reject nil CRLs (regression for Finding 1: CRL stripping attack)")
+		t.Fatal("verifyCRLs must reject nil CRLs")
 	}
 	var missingErr *CRLMissingError
 	if !errors.As(err, &missingErr) {
@@ -1850,19 +1847,17 @@ func TestPCKExtensionParseError_Message(t *testing.T) {
 	}
 }
 
-// TestFinding2_PCKChainCheckedAgainstRootCRL is a regression test for Finding 2:
-// PCK evidence chain was never checked against the root CRL (pckProcCACRL).
-// Before the fix, verifyCRLs only checked pckCertChain against pckCertCRL
-// (intermediate CRL), so a cert revoked by the root CA passed unchallenged.
-// The fix adds a loop that calls checkCertAgainstCRL(cert, pckProcCACRL) for
-// every cert in pckCertChain, mirroring Rust dcap.rs ~311 (CRL_CHECK_ALL on
+// TestPCKChainCheckedAgainstRootCRL covers the root-CRL check of the PCK
+// evidence chain: verifyCRLs checks pckCertChain against pckCertCRL
+// (intermediate CRL) and also calls checkCertAgainstCRL(cert, pckProcCACRL)
+// for every cert in pckCertChain, mirroring Rust dcap.rs ~311 (CRL_CHECK_ALL on
 // the trust store containing root_crl).
 //
 // The full integration path through verifyCRLs cannot be exercised in unit tests
 // because verifyRootCRLAgainstIntelKey requires Intel-signed CRLs.  This test
 // directly validates the security property: a cert revoked in the root CRL is
-// detected by checkCertAgainstCRL — the call the fix adds for pckCertChain.
-func TestFinding2_PCKChainCheckedAgainstRootCRL(t *testing.T) {
+// detected by checkCertAgainstCRL — the call verifyCRLs makes for pckCertChain.
+func TestPCKChainCheckedAgainstRootCRL(t *testing.T) {
 	key, cert := generateTestCertAndKeyForDcap(t)
 
 	// Root CRL that revokes cert (simulates a cert whose CA revoked it at root level).
@@ -1872,7 +1867,6 @@ func TestFinding2_PCKChainCheckedAgainstRootCRL(t *testing.T) {
 		t.Fatalf("parse root CRL: %v", err)
 	}
 
-	// Before Fix 2: only pckCertCRL was checked against pckCertChain.
 	// Simulate pckCertCRL being an empty CRL (cert not in leaf CRL).
 	emptyCRLBytes := generateTestEmptyCRLForDcap(t, cert, key)
 	emptyCRL, err := x509.ParseRevocationList(emptyCRLBytes)
@@ -1885,10 +1879,10 @@ func TestFinding2_PCKChainCheckedAgainstRootCRL(t *testing.T) {
 		t.Fatalf("cert should not be in empty leaf CRL: %v", leafErr)
 	}
 
-	// Root CRL must catch the cert (this is the check Fix 2 adds to verifyCRLs).
+	// Root CRL must catch the cert (the root-CRL check in verifyCRLs).
 	rootErr := checkCertAgainstCRL(cert, rootCRL)
 	if rootErr == nil {
-		t.Fatal("Fix 2 regression: cert revoked in root CRL must be rejected by checkCertAgainstCRL(cert, pckProcCACRL)")
+		t.Fatal("cert revoked in root CRL must be rejected by checkCertAgainstCRL(cert, pckProcCACRL)")
 	}
 	var revErr *CRLVerificationError
 	if !errors.As(rootErr, &revErr) {

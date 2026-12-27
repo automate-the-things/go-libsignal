@@ -195,11 +195,9 @@ func TestSvr2NewHandshakeWithConstants_MalformedProtobuf(t *testing.T) {
 	}
 }
 
-// TestDecodeSVRClientHandshakeStart_GiantVarintLength is a regression test for
-// Finding 3 (pre-auth DoS via crafted varint length).  Before the fix, a varint
-// encoding 2^63 caused int(length) to be negative, bypassing the bounds check,
-// and make([]byte, length) panicked.  The fix validates length in uint64 arithmetic
-// before the int() cast so the function returns a ProtobufDecodeError instead.
+// TestDecodeSVRClientHandshakeStart_GiantVarintLength verifies that a length
+// varint too large for int is validated in uint64 arithmetic before the int()
+// cast, so the function returns a ProtobufDecodeError.
 //
 // The crafted input is: tag 0x12 (field 2, wire type 2 = length-delimited) followed
 // by the 10-byte varint for 2^63 = {0x80 × 9, 0x01}.
@@ -211,7 +209,7 @@ func TestDecodeSVRClientHandshakeStart_GiantVarintLength(t *testing.T) {
 
 	_, _, err := decodeSVRClientHandshakeStart(data)
 	if err == nil {
-		t.Fatal("must return error for giant varint length, not panic (regression for Finding 3)")
+		t.Fatal("must return error for giant varint length, not panic")
 	}
 	var pbErr *ProtobufDecodeError
 	if !errors.As(err, &pbErr) {

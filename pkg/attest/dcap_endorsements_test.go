@@ -351,13 +351,12 @@ func TestSgxEndorsements_ValidAt(t *testing.T) {
 		t.Fatalf("parse CRL: %v", err)
 	}
 
-	// Finding-1 fix: nil CRLs must cause validAt to return false (fail-closed),
-	// not silently pass.  An attacker who strips CRL fields gets endorsements with
-	// nil pckCertCRL / pckProcCACRL; validAt must reject them.
+	// Nil CRLs must cause validAt to return false (fail-closed): endorsements
+	// with nil pckCertCRL / pckProcCACRL are not valid.
 	t.Run("nil CRLs fail closed", func(t *testing.T) {
 		e := &sgxEndorsements{}
 		if e.validAt(now) {
-			t.Error("validAt must return false when CRLs are missing (regression for Finding 1)")
+			t.Error("validAt must return false when CRLs are missing")
 		}
 	})
 
@@ -767,7 +766,7 @@ func repeat(pattern string, n int) string {
 	return s
 }
 
-// --- AT-C4: Signature verification tests ---
+// --- Signature verification tests ---
 
 func TestVerifySignedJSON_HappyPath(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -924,16 +923,14 @@ func TestVerifySignedJSON_DERSignature_BadSig(t *testing.T) {
 	}
 }
 
-// --- AT-C1: CRL verification tests ---
+// --- CRL verification tests ---
 
-// TestParseCRL_EmptyData verifies the Finding-1 fix: empty CRL data must be
-// rejected with a typed error rather than silently returning (nil, nil).
-// Before the fix parseCRL returned nil, nil for empty input, which let an
-// attacker strip CRL fields and bypass all revocation checks.
+// TestParseCRL_EmptyData verifies that empty CRL data is rejected with a
+// typed error rather than returning (nil, nil).
 func TestParseCRL_EmptyData(t *testing.T) {
 	_, err := parseCRL(nil)
 	if err == nil {
-		t.Fatal("parseCRL must reject nil/empty data (regression for Finding 1: CRL stripping attack)")
+		t.Fatal("parseCRL must reject nil/empty data")
 	}
 	var missingErr *CRLMissingError
 	if !errors.As(err, &missingErr) {
@@ -942,7 +939,7 @@ func TestParseCRL_EmptyData(t *testing.T) {
 }
 
 // TestParseCRL_EmptySliceRejected verifies that an explicitly empty byte slice
-// is also rejected (same path as nil, regression for Finding 1).
+// is also rejected (same path as nil).
 func TestParseCRL_EmptySliceRejected(t *testing.T) {
 	_, err := parseCRL([]byte{})
 	if err == nil {
@@ -1039,7 +1036,7 @@ func TestCheckCertAgainstCRL_NilInputs(t *testing.T) {
 	}
 }
 
-// --- AT-C3: Enclave identity type tests ---
+// --- Enclave identity type tests ---
 
 func TestParseEnclaveIdentityJSON_CorrectType(t *testing.T) {
 	json := `{"id":"QE","version":2,"mrsigner":"` + repeat("aa", 32) + `","isvprodid":0}`
@@ -1065,7 +1062,7 @@ func TestParseEnclaveIdentityJSON_WrongType(t *testing.T) {
 	}
 }
 
-// --- AT-W1: Enclave identity version tests ---
+// --- Enclave identity version tests ---
 
 func TestParseEnclaveIdentityJSON_ValidVersion(t *testing.T) {
 	json := `{"id":"QE","version":2,"mrsigner":"` + repeat("aa", 32) + `"}`
@@ -1090,7 +1087,7 @@ func TestParseEnclaveIdentityJSON_InvalidVersion(t *testing.T) {
 	}
 }
 
-// --- AT-C2: QE TCB status tests ---
+// --- QE TCB status tests ---
 
 func TestEnclaveIdentity_TCBStatusForISVSVN_HappyPath(t *testing.T) {
 	identity := &enclaveIdentity{
@@ -1135,7 +1132,7 @@ func TestEnclaveIdentity_TCBStatusForISVSVN_NotFound(t *testing.T) {
 	}
 }
 
-// --- AT-W2: tcbType validation tests ---
+// --- tcbType validation tests ---
 
 func TestValidateTCBType_Valid(t *testing.T) {
 	json := `{"tcbType":0,"fmspc":"000000000000"}`
@@ -1421,7 +1418,7 @@ func TestHexNibble_Invalid(t *testing.T) {
 func TestSgxEndorsements_ValidAt_EmptyIsValid(t *testing.T) {
 	e := &sgxEndorsements{}
 	if e.validAt(time.Now()) {
-		t.Error("validAt must return false for endorsements without CRLs (regression for Finding 1)")
+		t.Error("validAt must return false for endorsements without CRLs")
 	}
 }
 
@@ -1637,7 +1634,7 @@ func TestSGXEndorsements_ValidAt_ExpiredQEIDNextUpdate(t *testing.T) {
 func TestSGXEndorsements_ValidAt_AllValid(t *testing.T) {
 	endorsements := &sgxEndorsements{}
 	if endorsements.validAt(time.Now()) {
-		t.Fatal("empty endorsements must NOT be valid (regression for Finding 1: nil CRLs bypass revocation)")
+		t.Fatal("empty endorsements must NOT be valid (nil CRLs)")
 	}
 }
 
