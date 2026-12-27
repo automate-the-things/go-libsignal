@@ -159,7 +159,8 @@ Trust is normally "trust on first use" (TOFU): the first key of an address is ac
 ### Pre-keys
 
 - A store must report a missing pre-key, so that session setup can fail with an error. For Kyber pre-keys, `LoadKyberPreKey` must return an error. `ErrStoreNotFound` is made for this. For one-time and signed pre-keys, a nil record is also accepted.
-- `MarkKyberPreKeyUsed` deletes a one-time Kyber pre-key.
+- `MarkKyberPreKeyUsed` deletes a one-time Kyber pre-key. A store that holds the record in memory also calls `Destroy()` on it. Session setup works on its own copy.
+- `RemovePreKey` deletes a one-time pre-key. A store that holds the record in memory also calls `KeyPair().ZeroizePrivateKey()` on it.
 - A last-resort Kyber pre-key is kept. The store remembers each combination of Kyber pre-key ID, signed pre-key ID and base key. When a combination repeats, `MarkKyberPreKeyUsed` returns `ErrLastResortReplay`. The parameters match the Rust signature.
 
 ## Errors

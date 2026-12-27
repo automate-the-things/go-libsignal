@@ -5,7 +5,7 @@
 
 This is the Go API of `pkg/svr` and of its client in `pkg/net/svrb.go`. The behavior is in [engineering.md](engineering.md).
 
-Most programs use the client. It connects, sends the requests and checks the responses. `secret` is the package `pkg/util/crypto/secret`.
+Most programs use the client. It connects, sends the requests and checks the responses. `secret` is the package `pkg/util/crypto/secret`, and `crypto` is `pkg/util/crypto`.
 
 ## Use the client
 
@@ -29,6 +29,12 @@ if err != nil {
     return err
 }
 defer backup.Zeroize()
+// backup.Requests holds the secret shares. Zeroize does not wipe them.
+defer func() {
+    for _, request := range backup.Requests {
+        crypto.Zeroize(request)
+    }
+}()
 // Encrypt your data with backup.Output.
 if err := client.Finalize(ctx, backup); err != nil {
     return err
@@ -135,6 +141,8 @@ type OPRFBackup4 struct {
     Output   *secret.Secret // the output key
 }
 ```
+
+`Requests` holds the secret shares of every server in ordinary memory. Call `crypto.Zeroize` on each request when you no longer need it, also after an error.
 
 ## Restore a backup
 
