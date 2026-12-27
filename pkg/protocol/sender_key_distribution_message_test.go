@@ -2,7 +2,7 @@
 
 // FIPS 140-3 exemption -- see docs/FIPS.md.
 //
-// 4 tests in this file exercise X25519. FIPS 140-3 does not approve that,
+// 5 tests in this file exercise X25519. FIPS 140-3 does not approve that,
 // but the X3DH key agreement specification (section 2.1) requires it, so the
 // fips140only build tag drops this file from the FIPS gate. `make test` and
 // `make coverage` still run it.
@@ -237,5 +237,36 @@ func TestNewSenderKeyDistributionMessageFromStructInvalidSigningKey(t *testing.T
 	_, err := NewSenderKeyDistributionMessageFromStruct(structure, serializer)
 	if err == nil {
 		t.Fatal("expected error for invalid signing key bytes")
+	}
+}
+
+// TestSenderKeyDistributionMessage_DistributionID verifies DistributionID() accessor.
+func TestSenderKeyDistributionMessage_DistributionID(t *testing.T) {
+	serializer := &jsonSenderKeyDistributionMessageSerializer{}
+	signingKey := newTestKeyPair(t)
+
+	var distID [16]byte
+	for i := range distID {
+		distID[i] = byte(i + 1)
+	}
+
+	structure := &SenderKeyDistributionMessageStructure{
+		ID:             42,
+		Iteration:      7,
+		ChainKey:       validChainKey(),
+		SigningKey:     signingKey.PublicKey().Serialize(),
+		Version:        SenderKeyCurrentVersion,
+		DistributionID: distID,
+	}
+
+	msg, err := NewSenderKeyDistributionMessageFromStruct(structure, serializer)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	defer msg.Release()
+
+	got := msg.DistributionID()
+	if got != distID {
+		t.Errorf("DistributionID() = %v, want %v", got, distID)
 	}
 }
