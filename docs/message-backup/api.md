@@ -245,6 +245,8 @@ func ScrambleBackup(frames [][]byte) ([][]byte, error)
 
 The input is decrypted frames, with the `BackupInfo` frame first. An empty input is an error.
 
+`ScrambleBackup` replaces only the fields it recognizes. Every other field is copied to the output unchanged, so the output from a real backup must still be treated as sensitive.
+
 ## Scramble single values
 
 ```go

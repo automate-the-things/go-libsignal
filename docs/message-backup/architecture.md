@@ -60,7 +60,7 @@ Decryption detects the format. It verifies the HMAC before it decrypts.
 
 ## Scrambling
 
-`ScrambleBackup` replaces the sensitive content of a backup, and keeps its structure. The replacement is deterministic: the same input gives the same output. Use it to create test data. It is not a cryptographic protection.
+`ScrambleBackup` replaces selected known fields of a backup, such as names, phone numbers, service IDs, message text and keys, and keeps its structure. Fields it does not recognize, including fields added by a newer backup format, are copied to the output unchanged. The output from a real backup can therefore still hold personal data and must be treated as sensitive. The replacement is deterministic: the same input gives the same output. Use it to create test data. It is not a cryptographic protection.
 
 ## Trust boundaries
 
