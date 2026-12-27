@@ -63,10 +63,10 @@ Both fields are `*secret.Secret`. The Argon2id output moves into guarded memory 
 ### PIN normalization
 
 1. Remove leading and trailing whitespace.
-2. If every remaining character is a Unicode decimal digit, replace each one with its ASCII digit. For example, the Arabic-Indic digits U+0660 to U+0669 become `0` to `9`. A PIN that contains any other character skips this step.
+2. If every remaining character is a Unicode decimal digit, replace each one with its ASCII digit. For example, the Arabic-Indic digits U+0660 to U+0669 become `0` to `9`. A PIN that contains any other character skips this step. The mathematical digits U+1D7D8 to U+1D7FF are an exception: the code replaces them with other characters, not with `0` to `9`. Convert them to ASCII digits before the call.
 3. Apply NFKD normalization.
 
-This matches the Rust reference implementation.
+Except for these mathematical digits, this follows the steps of the Rust reference implementation.
 
 ### Salt
 
@@ -74,7 +74,7 @@ This matches the Rust reference implementation.
 
 ## Backup key
 
-`BackupKey` holds 32 bytes in guarded memory. `NewBackupKey` wraps existing bytes and panics if guarded memory cannot be allocated. `Zeroize()` destroys the key. The derivation methods return `*ErrInvalidBackupKey` for a zero-value `BackupKey`, and `secret.ErrSecretDestroyed` for a destroyed key.
+`BackupKey` holds 32 bytes in guarded memory. `NewBackupKey` wraps existing bytes and panics if guarded memory cannot be allocated. `Zeroize()` destroys the key. The derivation methods return `*ErrInvalidBackupKey` for a zero-value `BackupKey`, and `secret.ErrSecretDestroyed` for a destroyed key. `DeriveForwardSecrecyEncryptionKey` wraps both in `*ErrSecuringSecret`.
 
 | Method | Output | HKDF info label |
 |---|---|---|
@@ -113,10 +113,10 @@ These are struct types. Match them with `errors.As`.
 |---|---|
 | `ErrEntropyPoolLength` | the pool does not have 64 characters (`Expected`, `Got`) |
 | `ErrEntropyPoolInvalidChar` | a character is outside `[0-9a-z]` (`Position`) |
-| `ErrEmptyPIN` | the PIN is empty |
+| `ErrEmptyPIN` | the PIN is empty after normalization |
 | `ErrInvalidSaltLength` | the salt does not have 32 bytes |
 | `ErrInvalidPHCString` | the local hash does not parse; wraps `ErrPHCInvalidFormat`, `ErrPHCInvalidSaltEncoding` or `ErrPHCInvalidHashEncoding` |
 | `ErrInvalidACILength` | the ACI does not have 16 bytes |
-| `ErrInvalidBackupKey` | the backup key has the wrong length or is a zero value (`Expected`, `Got`) |
-| `ErrGeneratingRandomEntropy`, `ErrGeneratingSalt` | the random source failed |
+| `ErrInvalidBackupKey` | the backup key is a zero value (`Expected`, `Got`) |
+| `ErrGeneratingRandomEntropy`, `ErrGeneratingSalt` | the random source or the guarded memory failed |
 | `ErrSecuringSecret` | guarded memory failed (`Operation`, `Err`) |
