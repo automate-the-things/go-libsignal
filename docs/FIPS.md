@@ -19,8 +19,7 @@ puts it in the mode where a non-approved operation **fails** — `crypto/hmac`
 and `crypto/hkdf` panic, `crypto/ecdh` and `crypto/cipher` return an error.
 The weaker `fips140=on` merely loads the module and still permits MD5, SHA-1
 and the rest, so a gate built on it cannot fail on the thing it exists to
-catch. `only` is mandatory portfolio-wide
-(`automatethethings` `software/conventions/configuration.md` §5).
+catch. The gate therefore uses `only`.
 
 `make fips` runs both steps with the same environment, so a local run
 reproduces CI exactly.

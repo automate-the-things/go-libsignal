@@ -2,7 +2,7 @@
 // fixture loader rather than ad-hoc runtime.Caller path resolution.
 //
 // This test reads the upstream Rust libsignal ML-KEM-1024 and Kyber-1024 test
-// keys from tests/interop/fixtures/protocol/kem/ — paths that are tracked by
+// keys from tests/interop/fixtures/kem/ — paths that are tracked by
 // MANIFEST.toml and validated in CI via tests/interop/scripts/check_fixtures.sh.
 //
 // The existing kem_interop_test.go covers the same byte-parity property via
@@ -27,8 +27,8 @@ import (
 // and secret key fixtures, when the serialized form is the type-byte prefix
 // (0x08) plus the raw key bytes from rust/protocol/src/kem/test-data/.
 func TestKEMLoader_Kyber1024SerializeRoundTrip(t *testing.T) {
-	rawPK := loader.MustRead("protocol/kem/pk.dat")
-	rawSK := loader.MustRead("protocol/kem/sk.dat")
+	rawPK := loader.MustRead("kem/kyber1024_upstream_kat_public.dat")
+	rawSK := loader.MustRead("kem/kyber1024_upstream_kat_decaps.dat")
 
 	serializedPK := append([]byte{byte(kem.KeyTypeKyber1024)}, rawPK...)
 	serializedSK := append([]byte{byte(kem.KeyTypeKyber1024)}, rawSK...)
@@ -60,16 +60,16 @@ func TestKEMLoader_Kyber1024SerializeRoundTrip(t *testing.T) {
 // not a wire-compat divergence. See fixtures/MANIFEST.toml for full
 // rationale.
 func TestKEMLoader_MLKEM1024SerializeRoundTrip(t *testing.T) {
-	rawPK := loader.MustRead("protocol/kem/mlkem-pk.dat")
-	rawSK := loader.MustRead("protocol/kem/mlkem-sk.dat")
+	rawPK := loader.MustRead("kem/mlkem1024_upstream_kat_public.dat")
+	rawSK := loader.MustRead("kem/mlkem1024_upstream_kat_decaps.dat")
 
-	// The mlkem-pk.dat / mlkem-sk.dat fixtures already include the type-byte
+	// The mlkem1024_upstream_kat_public.dat / mlkem1024_upstream_kat_decaps.dat fixtures already include the type-byte
 	// prefix (0x0a). Verify that and pass through to the deserializers.
 	if rawPK[0] != byte(kem.KeyTypeMLKEM1024) {
-		t.Fatalf("mlkem-pk.dat: expected leading type byte 0x0a, got 0x%02x", rawPK[0])
+		t.Fatalf("mlkem1024_upstream_kat_public.dat: expected leading type byte 0x0a, got 0x%02x", rawPK[0])
 	}
 	if rawSK[0] != byte(kem.KeyTypeMLKEM1024) {
-		t.Fatalf("mlkem-sk.dat: expected leading type byte 0x0a, got 0x%02x", rawSK[0])
+		t.Fatalf("mlkem1024_upstream_kat_decaps.dat: expected leading type byte 0x0a, got 0x%02x", rawSK[0])
 	}
 
 	pk, err := kem.DeserializePublicKey(rawPK)
@@ -86,5 +86,5 @@ func TestKEMLoader_MLKEM1024SerializeRoundTrip(t *testing.T) {
 	// both legal representations of the same key material. This is a local
 	// state choice, not a wire format. We log the upstream body size as a
 	// diagnostic so the picture is recorded next to the test.
-	t.Logf("upstream mlkem-sk.dat body size: %d bytes (libcrux expanded form). Go uses the 64-byte FIPS 203 seed form for local storage; SKs are not transmitted, so this divergence is benign.", len(rawSK)-1)
+	t.Logf("upstream mlkem1024_upstream_kat_decaps.dat body size: %d bytes (libcrux expanded form). Go uses the 64-byte FIPS 203 seed form for local storage; SKs are not transmitted, so this divergence is benign.", len(rawSK)-1)
 }

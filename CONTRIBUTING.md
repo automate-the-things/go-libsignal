@@ -108,14 +108,12 @@ Container runtimes are the usual culprit: Docker defaults `memlock` to
 its hard limit without `CAP_SYS_RESOURCE`. Run containers with an
 explicit budget, e.g. `--ulimit memlock=4294967296:4294967296`. The
 GitHub-hosted VM starts at 8 MiB, and the CI jobs raise it to 4 GiB with
-`sudo prlimit` before the tests (Company Agent m2286 (2)). Local runs
+`sudo prlimit` before the tests. Local runs
 still need the limit raised by hand.
 
 Prefer a bounded figure to `-1:-1`. Locked pages are unswappable, so an
-unlimited job can pin all of a shared runner's RAM. The company's Gitea
-runners grant 4 GiB (ratified 2026-08-14, `infra/gitea/docs/lessons.md`):
-2x the measured requirement, raised deliberately if a suite ever
-outgrows it.
+unlimited job can pin all of a shared runner's RAM. 4 GiB is twice
+the measured requirement.
 
 ## Commit Conventions
 

@@ -56,28 +56,28 @@ size = 313204
 purpose = "Protobuf-encoded ChatSearchResponse fixture. Used to validate pkg/keytrans search verification end-to-end."
 
 [[fixture]]
-path = "protocol/kem/mlkem-pk.dat"
+path = "kem/mlkem1024_upstream_kat_public.dat"
 upstream = "protocol/src/kem/test-data/mlkem-pk.dat"
 sha256 = "439f1da5a6375ede3cdd6f0ac240a7c43f793ab25e9f7584267159b502e0511f"
 size = 1569
 purpose = "ML-KEM-1024 public key with 1-byte type prefix (0x0a). Validates pkg/kem ML-KEM-1024 deserialization byte-format parity."
 
 [[fixture]]
-path = "protocol/kem/mlkem-sk.dat"
+path = "kem/mlkem1024_upstream_kat_decaps.dat"
 upstream = "protocol/src/kem/test-data/mlkem-sk.dat"
 sha256 = "85693440c50b76785e0d1eb7e0b5fba6fa8dca851d72c88bb06bb74c9c539fa6"
 size = 3169
 purpose = "ML-KEM-1024 secret key with 1-byte type prefix (0x0a) in libcrux expanded form (3168-byte body). Used only for local-storage round-trip in Rust's test_serialize. NOTE: ML-KEM secret keys are never transmitted on the wire, so Go's choice to store the 64-byte FIPS 203 seed form is a local-only representation difference and not a wire-compat divergence. The Go conformance test skips the SK round-trip portion intentionally; PK + CT round-trip (which IS wire-relevant) does pass."
 
 [[fixture]]
-path = "protocol/kem/pk.dat"
+path = "kem/kyber1024_upstream_kat_public.dat"
 upstream = "protocol/src/kem/test-data/pk.dat"
 sha256 = "3c78727462f5ab3dbf9ff8caf38171ebfec3f017bcfb39cc030d252d4d7ca98f"
 size = 1568
 purpose = "Kyber-1024 (pre-FIPS) public key. Used during ML-KEM/Kyber transition for backwards-compat tests."
 
 [[fixture]]
-path = "protocol/kem/sk.dat"
+path = "kem/kyber1024_upstream_kat_decaps.dat"
 upstream = "protocol/src/kem/test-data/sk.dat"
 sha256 = "69897e702697cf1052134100db411817fa596fe388039c27a9e3ffc0d6b51ac5"
 size = 3168

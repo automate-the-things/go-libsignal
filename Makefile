@@ -27,25 +27,18 @@ GOTEST := go test -timeout=$(GOTEST_TIMEOUT)
 GOVET := go vet
 GOBUILD := go build
 
-# PINNED to the upstream latest (devops.md §9; owner ruling 2026-10-07: never
-# pin below latest), in step with the shared CI runner image. Keep this in
+# PINNED to the upstream latest (never pin below
+# latest), in step with the shared CI runner image. Keep this in
 # lockstep with the version the Lint job pins in .github/workflows/ci.yml —
 # lint-pin-selftest asserts they agree, because CI runs the action rather than
 # `make lint` and a drifted pin makes the two disagree about what a finding is.
 #
-# The pin is installed to $(GOLANGCI_LINT_BIN), NOT the shared $(GOBIN): the
-# whole point of pinning is undone if a neighbouring lane can install over the
-# binary this repo verified. It happened — the shared golangci-lint drifted
-# for part of 2026-08-21.
+# It is installed to $(GOLANGCI_LINT_BIN), not the shared $(GOBIN), so that no
+# other install can replace the verified binary.
 GOLANGCI_LINT_VERSION := v2.14.0
 
-# PINNED for REPRODUCIBILITY, to the upstream latest (devops.md §9). v0.8.1 is
-# the latest. The reason to pin at all is
-# that $(GOBIN) is shared across every agent lane on this host: `which
-# staticcheck` answers perfectly well for whatever version a neighbour last
-# installed, so a presence test runs an analyser nobody chose. That is not
-# hypothetical -- the shared golangci-lint drifted for part of
-# 2026-08-21 by exactly that route.
+# Pinned to the upstream latest for reproducibility: a presence test on
+# $(GOBIN) would accept whatever version was installed there last.
 #
 # CI's Security Scan job deliberately installs @latest instead, on a clean
 # runner where drift cannot happen: discovery of NEW SA findings is its job.
@@ -101,11 +94,8 @@ COVERAGE_MIN_tripleratchet := 87
 COVERAGE_MIN_util_crypto_secret := 95
 GOBIN := $(shell go env GOPATH)/bin
 
-# Analysers this repo pins live HERE, not in $(GOBIN). $(GOBIN) is shared across
-# every agent lane on this host, so a version verified there can be replaced by
-# a neighbour between the check and the run -- and installing into it makes this
-# repo the thing that changes other lanes' tools. A repo-local directory removes
-# both: nothing else writes to it, and the check and the run name the same path.
+# Pinned analysers live here and not in the shared $(GOBIN), so the version
+# check and the run always use the same binary.
 TOOLS_BIN := $(CURDIR)/.tools/bin
 
 # The pinned analysers (gosec, staticcheck) are built from ONE committed tool
@@ -313,12 +303,12 @@ test-proptest-selftest:
 	echo "PASS: property-test target self-test"
 # Self-test for the pinned-TOOL property, in the shape of
 # coverage-gate-selftest. The concurrency Codex raised on #33 cannot be
-# reproduced by racing a real neighbour, so assert the two properties that make
+# reproduced by racing a second install, so assert the two properties that make
 # the race impossible instead:
 #
 #   1. the recipe EXECUTES the pinned path rather than a bare tool name that
 #      PATH would resolve;
-#   2. that path lies OUTSIDE $(GOBIN), so no other lane writes to what was
+#   2. that path lies OUTSIDE $(GOBIN), so nothing else writes to what was
 #      verified.
 #
 # Together those close the window: same path checked and run, on a directory
@@ -336,8 +326,7 @@ test-proptest-selftest:
 #      Measured: without this, reverting `GOBIN=$(TOOLS_BIN) go install` to a
 #      bare `go install` passed every other check. It fails closed at runtime
 #      (the pinned path stays empty, so the version check exits 1), but it
-#      still writes this repo's pin over whatever the neighbouring lanes are
-#      using -- the second half of the property, and the half a self-test that
+#      still writes this repo's pin over the shared binary -- the second half of the property, and the half a self-test that
 #      only reads paths cannot see.
 #
 # $(call assert_pinned,<label>,<target>,<pinned-bin>,<expected-invocation>,<expected-install>).
@@ -351,7 +340,7 @@ define assert_pinned
 	case "$(3)" in \
 		$(GOBIN)/*) \
 			echo "BAD: $(3) is inside the shared $(GOBIN);"; \
-			echo "     another lane can replace it between the check and the run"; \
+			echo "     another install can replace it between the check and the run"; \
 			failures=$$((failures + 1));; \
 		*) echo "ok:  $(1) pin lives outside the shared $(GOBIN)";; \
 	esac; \
@@ -360,7 +349,7 @@ define assert_pinned
 		*) \
 			echo "BAD: $(1) recipe does not install with $(5);"; \
 			echo "     a bare 'go install' writes this repo's pin into the shared"; \
-			echo "     $(GOBIN), changing what every other lane runs"; \
+			echo "     $(GOBIN), changing what every other project runs"; \
 			failures=$$((failures + 1));; \
 	esac;
 endef
@@ -391,7 +380,7 @@ staticcheck-selftest:
 
 # The same two properties for golangci-lint. It carried the defect longest: the
 # version check ran against whatever PATH resolved and installed into the shared
-# $(GOBIN), so the pin was only as good as the last neighbour to install there.
+# $(GOBIN), so the pin was only as good as the last install there.
 # Not hypothetical -- that binary drifted to v2.13.1 for part of 2026-08-21, and
 # v2.13.x is the release whose nilness pass panics on this tree.
 #
@@ -800,8 +789,8 @@ actionlint:
 	fi; \
 	$$bin && echo "actionlint: workflows clean"
 
-# golangci-lint takes a global lock, and $(GOBIN) is shared across every agent
-# lane on this host. A concurrent run exits 3 with "parallel golangci-lint is
+# golangci-lint takes a global lock, and $(GOBIN) is shared by every
+# project on the host. A concurrent run exits 3 with "parallel golangci-lint is
 # running" -- which reads exactly like a lint failure, and `make ci` includes
 # lint, so the phantom gets debugged. Observed 3 consecutive times on
 # 2026-08-21 before the 4th attempt worked.
@@ -956,7 +945,7 @@ govulncheck:
 # Two targets because there are two policies, and collapsing them loses one.
 #
 #   staticcheck        pinned, reproducible -- what a local run and `make
-#                      security` use, so a neighbour's install cannot change
+#                      security` use, so another install cannot change
 #                      the answer.
 #   staticcheck-latest DISCOVERY -- what CI's Security Scan runs. Pinning this
 #                      one too would mean no new SA rule is ever found, and
@@ -969,7 +958,7 @@ govulncheck:
 # improve on. That is why CI calls this target by name.
 #
 # It installs into its own directory rather than $(GOBIN) for the same reason
-# the pinned one does: this repo should not decide which staticcheck other lanes
+# the pinned one does: this repo should not decide which staticcheck other projects
 # get. On a clean CI runner that costs one download.
 #
 # staticcheck@latest alone is built against the x/tools it was released with,
@@ -1181,6 +1170,8 @@ AGENT_GIT ?= agent-git.sh
 REPO_NAME ?= go-libsignal
 RELEASE_REMOTE ?= dev
 include make/release-alpha.mk
+include make/release-candidate.mk
+include make/release.mk
 
 # Runs the template's regression test against a throwaway bare remote.
 test-release-alpha:
