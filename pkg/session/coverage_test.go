@@ -25,6 +25,7 @@ import (
 	"github.com/jeremyhahn/go-libsignal/pkg/session"
 	"github.com/jeremyhahn/go-libsignal/pkg/spqr"
 	"github.com/jeremyhahn/go-libsignal/pkg/state/record"
+	"github.com/jeremyhahn/go-libsignal/pkg/state/store"
 	"github.com/jeremyhahn/go-libsignal/pkg/util/keyhelper"
 	"github.com/jeremyhahn/go-libsignal/pkg/util/optional"
 )
@@ -2084,6 +2085,61 @@ func TestProcessV3_LoadKyberPreKeyError(t *testing.T) {
 	_, err = bob.sessionBuilder.Process(preKeyMsg)
 	if err == nil {
 		t.Fatal("expected error when LoadKyberPreKey fails")
+	}
+}
+
+// TestProcessV3_MissingKyberPreKeyNilRecord verifies that processV3 returns
+// store.ErrStoreNotFound, and does not panic, when the Kyber pre-key store
+// returns (nil, nil) for the pre-key that the message names.
+func TestProcessV3_MissingKyberPreKeyNilRecord(t *testing.T) {
+	serializer := serialize.NewJSONSerializer()
+	alice := newTestUser(t, "Alice", 1, serializer)
+	bob := newTestUser(t, "Bob", 2, serializer)
+
+	alice.buildSession(t, bob.address, serializer)
+	bob.sessionBuilder = session.NewBuilderWithKyber(
+		bob.sessionStore,
+		bob.preKeyStore,
+		bob.signedPreKeyStore,
+		bob.identityStore,
+		bob.kyberPreKeyStore,
+		alice.address,
+		serializer,
+	)
+
+	if err := alice.sessionBuilder.ProcessBundle(bob.kyberBundle()); err != nil {
+		t.Fatal(err)
+	}
+
+	aliceCipher := session.NewCipher(alice.sessionBuilder, bob.address)
+	msg, err := aliceCipher.Encrypt([]byte("kyber missing record test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgBytes, err := msg.Serialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	preKeyMsg, err := protocol.NewPreKeySignalMessageFromBytes(msgBytes,
+		serializer.PreKeySignalMessage, serializer.SignalMessage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preKeyMsg.KyberPreKeyID() == nil {
+		t.Fatal("expected the message to name a Kyber pre-key")
+	}
+
+	// Remove the Kyber pre-key, as MarkKyberPreKeyUsed does for a one-time
+	// key, so that LoadKyberPreKey returns (nil, nil).
+	delete(bob.kyberPreKeyStore.store, preKeyMsg.KyberPreKeyID().Value)
+
+	_, err = bob.sessionBuilder.Process(preKeyMsg)
+	var notFound *store.ErrStoreNotFound
+	if !errors.As(err, &notFound) {
+		t.Fatalf("expected *store.ErrStoreNotFound, got: %v", err)
+	}
+	if notFound.Op != "LoadKyberPreKey" || notFound.ID != preKeyMsg.KyberPreKeyID().Value {
+		t.Fatalf("unexpected ErrStoreNotFound fields: %+v", notFound)
 	}
 }
 

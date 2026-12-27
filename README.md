@@ -315,8 +315,13 @@ func newInMemKyberPreKeyStore() *inMemKyberPreKeyStore {
 	return &inMemKyberPreKeyStore{m: make(map[uint32]*record.KyberPreKey)}
 }
 
+// LoadKyberPreKey reports a missing key with store.ErrStoreNotFound.
 func (k *inMemKyberPreKeyStore) LoadKyberPreKey(id uint32) (*record.KyberPreKey, error) {
-	return k.m[id], nil
+	r, ok := k.m[id]
+	if !ok {
+		return nil, &store.ErrStoreNotFound{Op: "LoadKyberPreKey", ID: id}
+	}
+	return r, nil
 }
 func (k *inMemKyberPreKeyStore) StoreKyberPreKey(id uint32, r *record.KyberPreKey) error {
 	k.m[id] = r
