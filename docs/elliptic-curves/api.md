@@ -1,9 +1,9 @@
 # Elliptic curves: API
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
-This is the Go API of `pkg/ecc` and `pkg/crypto/keyops`. The behavior is in [engineering.md](engineering.md).
+This is the Go API of `pkg/ecc`, `pkg/crypto/keyops` and `pkg/crypto/elligator`. The behavior is in [engineering.md](engineering.md).
 
 ## Key interfaces
 
@@ -19,6 +19,9 @@ type ECPrivateKeyable interface {
     Serialize() [32]byte
     Type() int
 }
+
+const DjbType = 0x05
+const KeySize int = 33 // length of a serialized public key, with the type byte
 ```
 
 ## Make and read keys
@@ -60,7 +63,7 @@ func (g *GuardedECPrivateKey) Destroy()
 func (g *GuardedECPrivateKey) IsDestroyed() bool
 ```
 
-`GuardPrivateKey` copies any private key into a `secret.Secret`.
+`GuardPrivateKey` copies any private key into a `secret.Secret`. It returns the zero `secret.Secret` for a nil key. The caller destroys the result.
 
 ```go
 func GuardPrivateKey(key ECPrivateKeyable) (secret.Secret, error)
@@ -107,6 +110,9 @@ func VerifySignature(signingKey ECPublicKeyable, message []byte, signature [64]b
 ```go
 func VXEdDSASign(key ECPrivateKeyable, message []byte) ([]byte, []byte, error)
 func VXEdDSAVerify(key ECPublicKeyable, message, signature []byte) (bool, []byte, error)
+
+const VXEdDSASignatureSize = 96
+const VRFOutputSize = 32
 ```
 
 ## Shared secret on plain arrays
@@ -157,6 +163,8 @@ type RSASigner interface {
 func NewSoftwareRSASigner(key *rsa.PrivateKey) (RSASigner, error)
 ```
 
+`NewSoftwareRSASigner` returns a `*SoftwareRSASigner`. It keeps the key that it gets, and `Destroy()` makes that key unusable.
+
 An implementation reports a failure with one of these constructors:
 
 ```go
@@ -166,3 +174,15 @@ func NewDecapsulationError(cause string) *Error
 func NewKeyDestroyedError(cause string) *Error
 func NewUnsupportedOperationError(cause string) *Error
 ```
+
+An implementation that cannot export its key returns the `ErrHardwareKeyExport` value, which has no constructor. The error values and types of `pkg/ecc` and `pkg/crypto/keyops` are in [engineering.md](engineering.md#errors).
+
+## Inverse Elligator map
+
+This function is in `pkg/crypto/elligator`.
+
+```go
+func ElligatorRistrettoFlavorInverse(encoded []byte) (mask uint8, candidates [8][32]byte, ok bool)
+```
+
+It finds the field elements that the ristretto Elligator map sends to the given 32-byte ristretto point. Bit `i` of `mask` is set if `candidates[i]` is valid. `ok` is false if the point encoding is not valid.
