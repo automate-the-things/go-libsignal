@@ -47,6 +47,6 @@ type SenderKey interface {
 }
 ```
 
-Both methods return an error, like the `SenderKeyStore` trait in the Rust reference. `LoadSenderKey` returns nil and no error when there is no record.
+Both methods return an error, like the `SenderKeyStore` trait in the Rust reference. `LoadSenderKey` returns nil and no error when there is no record. It returns a record that the store does not keep, and `StoreSenderKey` keeps its own copy. See [persistence](engineering.md#persistence).
 
 The errors are listed in [engineering.md](engineering.md#errors).
