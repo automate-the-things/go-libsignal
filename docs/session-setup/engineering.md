@@ -31,7 +31,7 @@ The session version is `protocol.CurrentVersion` (4).
 2. Look for an existing session with the same version and base key. If there is one, skip the remaining setup steps and return `DeferredActions` whose pre-key IDs are nil. A matching previous state becomes the current state of the copy.
 3. Reject an X3DH (version 3) message with `ErrX3DHNoLongerSupported`.
 4. Require the Kyber pre-key ID and ciphertext in a message of version 4 or later. The errors are `ErrMissingPQPreKeyID` and `ErrMissingPQCiphertext`.
-5. Load the signed pre-key and, if the message names one, the one-time pre-key. A missing record gives `ErrNoSignedPreKey` or `ErrNilOneTimePreKey`.
+5. Load the signed pre-key and, if the message names one, the one-time pre-key. A nil record gives `ErrNoSignedPreKey` or `ErrNilOneTimePreKey`. An error from the store is returned unchanged.
 6. Load the Kyber pre-key pair into locked memory.
 7. Call `ratchet.CalculateReceiverSession` for the DH agreements and the Kyber decapsulation.
 8. Set up the session state with the derived keys. The session keeps its own guarded copy of the signed pre-key as its first ratchet key. The session version is the version of the message.
@@ -111,7 +111,7 @@ Errors that `pkg/session` creates are of type `session.Error`. Match them with `
 | Sentinel | Condition |
 |---|---|
 | `ErrUntrustedIdentity` | The remote identity key failed the trust check |
-| `ErrNoSignedPreKey` | The bundle has no signed pre-key, or the store has no record for the ID in a message |
+| `ErrNoSignedPreKey` | The bundle has no signed pre-key, or the signed pre-key store returned nil for the ID in a message |
 | `ErrInvalidSignature` | The signature of the signed pre-key is invalid |
 | `ErrMissingKyberPreKey` | The bundle has no Kyber pre-key |
 | `ErrMissingKyberSignature` | The bundle has a Kyber pre-key but no signature for it |
