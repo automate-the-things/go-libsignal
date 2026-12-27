@@ -3,6 +3,7 @@ package backup
 import (
 	"bytes"
 	"io"
+	"math"
 	"strings"
 	"testing"
 
@@ -519,4 +520,258 @@ func (r *errorAfterReader) Read(p []byte) (int, error) {
 		return n, io.EOF
 	}
 	return n, nil
+}
+
+// --- ReadAll error path ---
+
+func TestReadAllReturnsErrorFromReader(t *testing.T) {
+	// Create a reader that returns a valid first frame, then an error on the
+	// second read (not EOF).
+	var buf bytes.Buffer
+	if err := WriteVarintDelimited(&buf, []byte("frame1")); err != nil {
+		t.Fatalf("WriteVarintDelimited failed: %v", err)
+	}
+	// Append an invalid varint (all continuation bytes, never terminates).
+	buf.Write(bytes.Repeat([]byte{0x80}, 12))
+
+	br := NewBackupReader(&buf, PurposeRemoteBackup)
+	frames, err := br.ReadAll()
+	if err == nil {
+		t.Fatal("expected error from ReadAll")
+	}
+	// Should have read at least the first valid frame before error.
+	if len(frames) < 1 {
+		t.Errorf("expected at least 1 frame before error, got %d", len(frames))
+	}
+}
+
+// --- frameSliceReader edge cases ---
+
+func TestFrameSliceReaderEOFOnEmpty(t *testing.T) {
+	fsr := newFrameSliceReader(nil)
+	p := make([]byte, 10)
+	n, err := fsr.Read(p)
+	if n != 0 || err != io.EOF {
+		t.Errorf("Read on empty reader: n=%d, err=%v, want 0, io.EOF", n, err)
+	}
+}
+
+func TestFrameSliceReaderPartialReturn(t *testing.T) {
+	// Use a tiny read buffer to force partial reads across the varint
+	// encoding boundary.
+	frames := [][]byte{[]byte("ab"), []byte("cd")}
+	fsr := newFrameSliceReader(frames)
+
+	var all []byte
+	buf := make([]byte, 1) // 1-byte reads
+	for {
+		n, err := fsr.Read(buf)
+		if n > 0 {
+			all = append(all, buf[:n]...)
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("Read: %v", err)
+		}
+	}
+
+	// Verify round-trip.
+	vr := NewVarintDelimitedReader(bytes.NewReader(all))
+	for _, expected := range frames {
+		got, err := vr.ReadNext()
+		if err != nil {
+			t.Fatalf("ReadNext: %v", err)
+		}
+		if !bytes.Equal(got, expected) {
+			t.Errorf("got %q, want %q", got, expected)
+		}
+	}
+}
+
+// --- PaddedLength edge cases ---
+
+func TestPaddedLengthLargeValues(t *testing.T) {
+	// Test that PaddedLength handles large values correctly.
+	tests := []struct {
+		name  string
+		input uint32
+	}{
+		{"1 million", 1_000_000},
+		{"10 million", 10_000_000},
+		{"100 million", 100_000_000},
+		{"500 million", 500_000_000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := PaddedLength(tt.input)
+			if got < tt.input {
+				t.Errorf("PaddedLength(%d) = %d, smaller than input", tt.input, got)
+			}
+			if got < 541 {
+				t.Errorf("PaddedLength(%d) = %d, below minimum 541", tt.input, got)
+			}
+		})
+	}
+}
+
+// --- PaddedLength edge cases (replaces removed ln/pow internal tests) ---
+
+func TestPaddedLengthSmallInputs(t *testing.T) {
+	// Any input below 541 should return 541.
+	for _, input := range []uint32{0, 1, 100, 540} {
+		got := PaddedLength(input)
+		if got != 541 {
+			t.Errorf("PaddedLength(%d) = %d, want 541", input, got)
+		}
+	}
+}
+
+func TestPaddedLengthMonotonicAbove541(t *testing.T) {
+	// PaddedLength should be monotonically non-decreasing.
+	prev := PaddedLength(541)
+	for i := uint32(542); i < 10000; i += 100 {
+		cur := PaddedLength(i)
+		if cur < prev {
+			t.Errorf("PaddedLength(%d) = %d < PaddedLength(previous) = %d", i, cur, prev)
+		}
+		prev = cur
+	}
+}
+
+// --- encodeVarintDelimited edge cases ---
+
+func TestEncodeVarintDelimitedEmpty(t *testing.T) {
+	encoded := encodeVarintDelimited(nil)
+	// Should be just the varint 0.
+	if len(encoded) != 1 || encoded[0] != 0 {
+		t.Errorf("encoded nil = %v, want [0]", encoded)
+	}
+
+	vr := NewVarintDelimitedReader(bytes.NewReader(encoded))
+	got, err := vr.ReadNext()
+	if err != nil {
+		t.Fatalf("ReadNext: %v", err)
+	}
+	if len(got) != 0 {
+		t.Errorf("expected empty message, got %v", got)
+	}
+}
+
+// --- PaddedLength boundary tests ---
+
+func TestPaddedLengthAtBoundary(t *testing.T) {
+	// PaddedLength(541) should return >= 541.
+	got := PaddedLength(541)
+	if got < 541 {
+		t.Errorf("PaddedLength(541) = %d, want >= 541", got)
+	}
+}
+
+// --- PaddedLength result < 541 after pow ---
+
+func TestPaddedLengthJustAbove541(t *testing.T) {
+	// PaddedLength(541) should return 541 (exact match).
+	got := PaddedLength(541)
+	if got < 541 {
+		t.Errorf("PaddedLength(541) = %d, want >= 541", got)
+	}
+
+	// PaddedLength(542) should return a bucketed value >= 542.
+	got = PaddedLength(542)
+	if got < 542 {
+		t.Errorf("PaddedLength(542) = %d, want >= 542", got)
+	}
+}
+
+// --- frameSliceReader Read returns data then EOF ---
+
+func TestFrameSliceReaderExactFill(t *testing.T) {
+	// Read buffer is exactly the size of the encoded data.
+	frames := [][]byte{[]byte("x")}
+	fsr := newFrameSliceReader(frames)
+
+	// "x" encodes as [1, 'x'] = 2 bytes.
+	buf := make([]byte, 2)
+	n, err := fsr.Read(buf)
+	if err != nil && err != io.EOF {
+		t.Fatalf("Read: %v", err)
+	}
+	if n != 2 {
+		t.Errorf("Read n=%d, want 2", n)
+	}
+	if buf[0] != 1 || buf[1] != 'x' {
+		t.Errorf("Read data = %v, want [1, 'x']", buf)
+	}
+}
+
+func TestFrameSliceReaderLargeBufferDrainsPartial(t *testing.T) {
+	// Use a read buffer larger than the encoded frame to exercise the path
+	// where buf drains, frames are empty, and n > 0.
+	frames := [][]byte{[]byte("a")}
+	fsr := newFrameSliceReader(frames)
+
+	// "a" encodes as [1, 'a'] = 2 bytes. Use a 100-byte read buffer.
+	buf := make([]byte, 100)
+	n, err := fsr.Read(buf)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	// Should return 2 bytes (the encoded frame) without EOF.
+	if n != 2 {
+		t.Errorf("Read n=%d, want 2", n)
+	}
+
+	// Next read should return EOF.
+	n, err = fsr.Read(buf)
+	if n != 0 || err != io.EOF {
+		t.Errorf("second Read: n=%d, err=%v, want 0, io.EOF", n, err)
+	}
+}
+
+// TestPaddedLength_ClampAtMaxUint32 verifies that PaddedLength returns
+// math.MaxUint32 for inputs near 4 GiB, rather than panicking or producing an
+// incorrect truncated value from the undefined float64→uint32 cast.
+func TestPaddedLength_ClampAtMaxUint32(t *testing.T) {
+	result := PaddedLength(math.MaxUint32)
+	if result != math.MaxUint32 {
+		t.Errorf("PaddedLength(math.MaxUint32) = %d, want %d", result, math.MaxUint32)
+	}
+}
+
+// TestPaddedLength_NearMaxDoesNotExceedUint32 verifies inputs just below
+// MaxUint32 saturate rather than wrap.
+func TestPaddedLength_NearMaxDoesNotExceedUint32(t *testing.T) {
+	const nearMax = math.MaxUint32 - 1000
+	result := PaddedLength(nearMax)
+	// The next 1.05 bucket above nearMax lands past MaxUint32, so the clamp
+	// must saturate. An unclamped float64→uint32 cast is implementation-defined
+	// out of range and would yield a value below the input instead.
+	if result != math.MaxUint32 {
+		t.Errorf("PaddedLength(%d) = %d, want saturation to %d",
+			uint32(nearMax), result, uint32(math.MaxUint32))
+	}
+}
+
+// TestPaddedLength_NormalBucketingPreserved verifies non-extreme inputs still
+// produce the expected bucketed values after the clamp change.
+func TestPaddedLength_NormalBucketingPreserved(t *testing.T) {
+	cases := []struct {
+		input uint32
+		minOK uint32
+		maxOK uint32
+	}{
+		{100, 100, 541},
+		{541, 541, 600},
+		{1000, 1000, 1100},
+		{1 << 20, 1 << 20, 1100000},
+	}
+	for _, tc := range cases {
+		result := PaddedLength(tc.input)
+		if result < tc.minOK || result > tc.maxOK {
+			t.Errorf("PaddedLength(%d) = %d, want [%d, %d]",
+				tc.input, result, tc.minOK, tc.maxOK)
+		}
+	}
 }

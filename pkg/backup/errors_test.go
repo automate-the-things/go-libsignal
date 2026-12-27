@@ -377,3 +377,16 @@ func TestFrameTooLargeError(t *testing.T) {
 		t.Errorf("FrameTooLargeError.Error() = %q, want 'exceeds'", msg)
 	}
 }
+
+// TestErrDecompressedSizeExceeded_TypeIsWellFormed confirms the typed error
+// is properly defined with a non-empty, descriptive message.
+func TestErrDecompressedSizeExceeded_TypeIsWellFormed(t *testing.T) {
+	e := &ErrDecompressedSizeExceeded{MaxBytes: 1024}
+	msg := e.Error()
+	if msg == "" {
+		t.Error("ErrDecompressedSizeExceeded.Error() returned empty string")
+	}
+	if !strings.Contains(msg, "decompressed") {
+		t.Errorf("ErrDecompressedSizeExceeded.Error() = %q, want 'decompressed'", msg)
+	}
+}
