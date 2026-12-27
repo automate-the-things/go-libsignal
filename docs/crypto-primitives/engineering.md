@@ -22,7 +22,7 @@ The code follows RFC 8452 section 4 for AES-256.
 3. **Encryption** (`aesGCMSIVCTR`). AES-CTR starts from the tag with bit 127 set. Only the low 32 bits of the counter increment, in little-endian order.
 4. **Decryption.** The code decrypts first, computes the tag again from the recovered plaintext, and compares with `subtle.ConstantTimeCompare`. If the tags differ, it wipes the plaintext buffer and returns `ErrAESGCMSIVAuthFailed`.
 
-A plaintext can hold at most `2^36 - 32` bytes. A longer input gives `ErrAESGCMSIVPlaintextTooLong`.
+A plaintext can hold at most `2^36 - 32` bytes. `AESGCMSIVEncrypt` returns `ErrAESGCMSIVPlaintextTooLong` for a longer plaintext.
 
 ### Life of the key
 
@@ -105,7 +105,7 @@ Two pairs of functions give the same result. `Encrypt` and `Decrypt` call `AESCB
 | Functions | Parameter order | Used by |
 |---|---|---|
 | `Encrypt`, `Decrypt` | `(iv, key, data)` | `pkg/session/SessionCipher.go`, `pkg/groups/GroupCipher.go` |
-| `AESCBCEncrypt`, `AESCBCDecrypt` | `(key, iv, data)` | `pkg/tripleratchet/triple_ratchet.go` |
+| `AESCBCEncrypt`, `AESCBCDecrypt` | `(key, iv, data)` | `pkg/tripleratchet/triple_ratchet.go`, `pkg/backup/export.go` |
 
 Take care with the parameter order. The compiler cannot see a swap, because both parameters are byte slices.
 
@@ -143,7 +143,7 @@ One type exists: `0x01`, Base mode with X25519, HKDF-SHA256 and AES-256-GCM. `Op
 
 **File:** `pkg/kdf/HKDF.go`
 
-HKDF uses SHA-256 through `golang.org/x/crypto/hkdf`.
+HKDF uses SHA-256. `Expand` and `DeriveSecrets` call `golang.org/x/crypto/hkdf`, and `Extract` calls `crypto/hmac`.
 
 | Function | Step | Limits |
 |---|---|---|
@@ -191,26 +191,26 @@ One HMAC state takes all the input. At a boundary the code copies the inner hash
 
 The function panics on a hash that it does not support.
 
-**Validation.** `Validating` compares each MAC with `subtle.ConstantTimeCompare`. After a mismatch it still processes the rest of the data in that call, then returns the error. This avoids a timing difference that shows where the mismatch was. If there are more chunks than expected MACs, it returns `ErrTooFewMACs` at once. `FinalizeValidated` checks the last MAC and requires that exactly one expected MAC is left.
+**Validation.** `Validating` compares each MAC with `subtle.ConstantTimeCompare`. After a mismatch it still processes the rest of the data in that call, then returns the error. This avoids a timing difference that shows where the mismatch was. If a chunk ends and no expected MAC is left, it returns `ErrTooFewMACs` at once. `FinalizeValidated` checks the last MAC and requires that exactly one expected MAC is left.
 
 Use `UpdateValidated` and `FinalizeValidated`. `Validating.Update` and `Validating.Finalize` are older forms that return only the error.
 
 ## Errors
 
-Every error is a typed struct. Match with `errors.As`, or with `errors.Is` where a sentinel exists.
+The errors in these tables are typed structs. Match with `errors.As`, or with `errors.Is` where a sentinel exists. Three errors come from other packages without a change: a wrong tag in `AESGCMDecrypt`, a failure in `HPKEGenerateKeyPair`, and `Open` on an AES-GCM-SIV value after `Zeroize`.
 
 ### `pkg/cipher`
 
 | Error | Condition |
 |---|---|
 | `ErrCipherInvalidKeySize` | The AES-CBC key passed to `Encrypt` or `Decrypt` is not 32 bytes |
-| `ErrCipherCiphertextTooShort` | The ciphertext is shorter than 16 bytes |
+| `ErrCipherCiphertextTooShort` | The ciphertext passed to `Decrypt` or `AESGCMDecrypt` is shorter than 16 bytes |
 | `ErrCipherInvalidBlockSize`, `ErrCipherInvalidPKCS7Data`, `ErrCipherInvalidPKCS7Padding` | The padding step was given a bad size, bad data or bad padding |
-| `ErrAESCBCInvalidKey`, `ErrAESCBCInvalidIVSize` | The key is not 32 bytes, or the IV is not 16 |
-| `ErrAESCBCCiphertextEmpty`, `ErrAESCBCCiphertextNotAligned` | The ciphertext is empty, or not a multiple of 16 bytes |
-| `ErrAESCTRKeySize`, `ErrAESCTRInputTooLong` | The key is not 32 bytes, or the input passes the counter limit |
-| `ErrInvalidKeyLength`, `ErrInvalidNonceLength` | An AES-GCM key, nonce or tag has the wrong length |
-| `ErrAESGCMAuthFailed` | `VerifyTag` found a wrong tag. `AESGCMDecrypt` returns the standard library's error |
+| `ErrAESCBCInvalidKey`, `ErrAESCBCInvalidIVSize` | The key passed to `AESCBCEncrypt` or `AESCBCDecrypt` is not 32 bytes, or the IV of any AES-CBC function is not 16 |
+| `ErrAESCBCCiphertextEmpty`, `ErrAESCBCCiphertextNotAligned` | The ciphertext passed to `AESCBCDecrypt` is empty, or the length is not a multiple of 16 bytes. `Decrypt` returns the second one only for a ciphertext longer than 16 bytes |
+| `ErrAESCTRKeySize`, `ErrAESCTRInputTooLong` | The key passed to `AESCTREncrypt` or `AESCTRDecrypt` is not 32 bytes, or the input passes the counter limit |
+| `ErrInvalidKeyLength`, `ErrInvalidNonceLength` | A key or nonce passed to `NewAES256CTR` or to an AES-GCM function has the wrong length. A tag of the wrong length gives `ErrInvalidNonceLength` |
+| `ErrAESGCMAuthFailed` | `VerifyTag` found a wrong tag. `AESGCMDecrypt` returns the standard library's error for a wrong tag |
 | `ErrAESGCMSIVKeySize`, `ErrAESGCMSIVNonceSize`, `ErrAESGCMSIVIncorrectNonce` | A key or nonce has the wrong length |
 | `ErrAESGCMSIVProtectKey` | The key could not be placed in locked memory |
 | `ErrAESGCMSIVPlaintextTooLong`, `ErrAESGCMSIVCiphertextTooShort` | The input length is outside the limits |
@@ -221,9 +221,9 @@ HPKE errors have the type `*ErrHPKE`. `errors.Is` matches them by kind:
 
 | Sentinel | Condition |
 |---|---|
-| `ErrHPKEInvalidPublicKey`, `ErrHPKEInvalidPrivateKey` | The key is not a valid X25519 key |
-| `ErrHPKESealFailed`, `ErrHPKEOpenFailed` | The operation failed. A wrong key or changed data gives `ErrHPKEOpenFailed` |
-| `ErrHPKEInvalidCiphertext` | The input is too short |
+| `ErrHPKEInvalidPublicKey`, `ErrHPKEInvalidPrivateKey` | The key is not 32 bytes |
+| `ErrHPKESealFailed`, `ErrHPKEOpenFailed` | The operation failed. A low-order public key gives `ErrHPKESealFailed`. A wrong key or changed data gives `ErrHPKEOpenFailed` |
+| `ErrHPKEInvalidCiphertext` | The input to `HPKEReceiver.Open` is shorter than 49 bytes. `HPKEOpen` returns `ErrHPKEOpenFailed` for a short input |
 | `ErrHPKEUnknownType` | The type byte is not known |
 | `ErrHPKEReceiverZeroized` | `Open` was called after `Zeroize` |
 
@@ -231,8 +231,8 @@ HPKE errors have the type `*ErrHPKE`. `errors.Is` matches them by kind:
 
 | Error | Condition |
 |---|---|
-| `ErrHKDFReadFull`, `ErrShortRead` | HKDF gave fewer bytes than requested |
-| `ErrHKDFExpand` | The expand step failed, for example because the output is too long |
+| `ErrHKDFReadFull`, `ErrShortRead` | `DeriveSecrets` could not read the requested number of bytes. An output above 8160 bytes gives `ErrHKDFReadFull` |
+| `ErrHKDFExpand` | `Expand` failed, for example because the output is above 8160 bytes |
 | `ErrHKDFInvalidPRK` | The key passed to `Expand` is shorter than 32 bytes |
 
 `ErrLowOrderPoint` and `ErrAllZeroSharedSecret` belong to [X25519 agreement](../elliptic-curves/engineering.md#x25519-agreement).
@@ -246,9 +246,9 @@ HPKE errors have the type `*ErrHPKE`. `errors.Is` matches them by kind:
 | `ErrUnsupportedHash` | The hash is not SHA-256 or SHA-512 |
 | `ErrAlreadyFinalized` | `Update` or `Finalize` on an `Incremental` came after `Finalize` |
 | `ErrMACMismatch` | A MAC did not match |
-| `ErrTooFewMACs` | The data has more chunks than there are expected MACs |
-| `ErrUnconsumedMACs` | Expected MACs are left after the end of the data |
+| `ErrTooFewMACs` | No expected MAC is left for a chunk, or for the final MAC |
+| `ErrUnconsumedMACs` | `FinalizeValidated` found more than one expected MAC left |
 
 ## Tests
 
-The tests are next to the code in `pkg/cipher/*_test.go`, `pkg/kdf/*_test.go` and `pkg/incrementalmac/*_test.go`. `pkg/incrementalmac/rust_vectors_test.go` and `tests/interop/incremental_mac_test.go` compare the incremental MAC with the Rust library.
+The tests are next to the code in `pkg/cipher/*_test.go`, `pkg/kdf/*_test.go` and `pkg/incrementalmac/*_test.go`. `pkg/incrementalmac/rust_vectors_test.go` compares the incremental MAC with values from the Rust library's tests. `tests/interop/incremental_mac_test.go` compares it with `crypto/hmac`.

@@ -7,7 +7,7 @@ This is the Go API of `pkg/cipher`, `pkg/kdf` and `pkg/incrementalmac`. The beha
 
 ## AES-256-CBC
 
-The two pairs differ only in parameter order.
+The two pairs give the same output. They differ in parameter order, and in the error for a wrong key size or a ciphertext shorter than 16 bytes.
 
 ```go
 func Encrypt(iv, key, plaintext []byte) ([]byte, error)
