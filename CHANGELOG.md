@@ -9,8 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Bumped `golang.org/x/net` to v0.64.0 in the `tools/` module (indirect, via
-  gosec and staticcheck) to fix HIGH CVE-2026-78669.
+- Bumped `golang.org/x/net` from v0.62.0 to v0.64.0 in the `tools/` module
+  (indirect, via gosec and staticcheck) to clear vulnerability scan findings.
+- The main module now requires Go 1.27.5 (from 1.27.4) to clear vulnerability
+  scan findings.
 
 ## [0.3.2-alpha] - 2026-11-13
 
