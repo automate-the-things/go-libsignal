@@ -23,6 +23,8 @@ The overview is in [architecture.md](architecture.md). The Go API is in [api.md]
 
 The session version is `protocol.CurrentVersion` (4).
 
+`ProcessBundle` works on the record that `LoadSession` returns, not on a copy. Before step 6 it archives the current state of that record. If a later step fails, it returns without `StoreSession`. The stored session stays unchanged only if `LoadSession` returns a detached record, as [the session cipher requires](../session-cipher/engineering.md#the-stores-record).
+
 ## Receiver side: Process
 
 `Builder.Process` sets up a session from an incoming `PreKeySignalMessage`. This is the receiver (Bob) side of PQXDH. It works on a copy of the stored session record.
