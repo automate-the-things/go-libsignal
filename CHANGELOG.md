@@ -13,8 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `pkg/groups/state/record` release the guarded memory of a record. Both are
   idempotent and safe on a nil record. Call one only on a record you own and
   will not use again. The library never releases a record a store handed out
-  or was given. The store interface comments say which records a store
-  releases.
+  or was given. A store that hands out copies releases each copy at the next
+  load for the same address or name, and releases the entry it replaces. The
+  caller releases `DeferredActions.SessionRecord` when the store keeps its own
+  copy. `sealed.SealedSenderDecryptWithKyber` and the pre-key path of
+  `pkg/sessionmanagement` return no `DeferredActions`, so a store used with
+  them keeps the record `StoreSession` receives. The store interface comments
+  say which records a store releases and which kind of store suits which entry
+  point. The README and the examples show such stores.
 
 ### Changed
 
