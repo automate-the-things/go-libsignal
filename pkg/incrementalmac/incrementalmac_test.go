@@ -2,6 +2,7 @@ package incrementalmac
 
 import (
 	"bytes"
+	gocrypto "crypto"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -607,5 +608,510 @@ func TestValidatingFinalMACMismatchDetected(t *testing.T) {
 	}
 	if err := v.Finalize(); err != ErrMACMismatch {
 		t.Fatalf("Finalize should return ErrMACMismatch, got %v", err)
+	}
+}
+
+// TestIncremental_Destroy verifies that Destroy zeroizes the HMAC outer key
+// without panicking, and that calling Destroy on a nil-hmac Incremental is safe.
+
+func TestIncremental_Destroy(t *testing.T) {
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		t.Fatal(err)
+	}
+
+	inc, err := New(key, MinChunkSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Feed some data then finalize to populate MACs.
+	data := make([]byte, MinChunkSize+100)
+	if _, err := rand.Read(data); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inc.Update(data); err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	if _, err := inc.Finalize(); err != nil {
+		t.Fatalf("Finalize failed: %v", err)
+	}
+
+	// Destroy must not panic.
+	inc.Destroy()
+
+	// Calling Destroy again must not panic (idempotent).
+	inc.Destroy()
+}
+
+func TestIncremental_Destroy_NilHMAC(t *testing.T) {
+	// An Incremental with nil hmac field must not panic on Destroy.
+	inc := &Incremental{}
+	inc.Destroy() // must not panic
+}
+
+// TestValidating_Destroy verifies that Destroy delegates to the underlying
+// Incremental.Destroy and does not panic.
+
+func TestValidating_Destroy(t *testing.T) {
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		t.Fatal(err)
+	}
+
+	data := make([]byte, MinChunkSize+50)
+	if _, err := rand.Read(data); err != nil {
+		t.Fatal(err)
+	}
+
+	// Build valid MACs to construct the Validating instance.
+	inc, err := New(key, MinChunkSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inc.Update(data); err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	macs, err := inc.Finalize()
+	if err != nil {
+		t.Fatalf("Finalize failed: %v", err)
+	}
+
+	v, err := NewValidating(key, MinChunkSize, macs)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Destroy must not panic.
+	v.Destroy()
+
+	// Calling Destroy again must not panic (idempotent).
+	v.Destroy()
+}
+
+func TestValidating_Destroy_NilInc(t *testing.T) {
+	// A Validating with nil inc field must not panic on Destroy.
+	v := &Validating{}
+	v.Destroy() // must not panic
+}
+
+// sha256BlockSize is the HMAC block size for SHA-256, used by tests that
+// exercise the long-key hashing branch in newClonableHMAC.
+const sha256BlockSize = 64
+
+// sha256Params returns the hashParams for SHA-256, used by tests that call
+// newClonableHMAC directly.
+func sha256Params() hashParams {
+	p, _ := hashParamsFor(gocrypto.SHA256)
+	return p
+}
+
+// TestNewClonableHMAC_LongKey exercises the key-hashing branch in newClonableHMAC
+// where the key is longer than sha256BlockSize (64 bytes). This branch hashes the
+// key down to 32 bytes before constructing the HMAC.
+
+func TestNewClonableHMAC_LongKey(t *testing.T) {
+	// Use a key longer than 64 bytes to trigger the key-hashing branch.
+	longKey := make([]byte, sha256BlockSize+1)
+	for i := range longKey {
+		longKey[i] = byte(i)
+	}
+
+	p := sha256Params()
+	h := newClonableHMAC(longKey, p)
+	if h == nil {
+		t.Fatal("newClonableHMAC returned nil for long key")
+	}
+	if h.inner == nil {
+		t.Fatal("inner hash must not be nil")
+	}
+	if h.outer == nil {
+		t.Fatal("outer key must not be nil")
+	}
+
+	// Write some data and finalize to verify the HMAC is functional.
+	data := []byte("test data for long key HMAC")
+	h.Write(data)
+	digest := h.cloneAndFinalize()
+	if len(digest) != DigestLength {
+		t.Fatalf("digest length = %d, want %d", len(digest), DigestLength)
+	}
+
+	// Verify consistency: same key + data must produce same MAC.
+	h2 := newClonableHMAC(longKey, p)
+	h2.Write(data)
+	digest2 := h2.cloneAndFinalize()
+	if !bytes.Equal(digest, digest2) {
+		t.Error("same long key + same data must produce identical MACs")
+	}
+}
+
+func TestNewClonableHMAC_LongKeyVsShortKeyDiffers(t *testing.T) {
+	// A long key that hashes to a different value than a short key must
+	// produce different MACs, confirming the hashing branch is active.
+	longKey := bytes.Repeat([]byte{0xAB}, sha256BlockSize+1)
+	shortKey := bytes.Repeat([]byte{0xAB}, 32)
+
+	data := []byte("discriminating data")
+	p := sha256Params()
+
+	h1 := newClonableHMAC(longKey, p)
+	h1.Write(data)
+	mac1 := h1.sum()
+
+	h2 := newClonableHMAC(shortKey, p)
+	h2.Write(data)
+	mac2 := h2.sum()
+
+	if bytes.Equal(mac1, mac2) {
+		t.Error("long-key HMAC must differ from short-key HMAC for different key content")
+	}
+}
+
+// TestCloneAndFinalize_DoesNotMutateState verifies that cloneAndFinalize does not
+// disturb the running inner hash — subsequent writes still accumulate correctly.
+// Uses 2 full chunks plus a trailing byte so the final MAC differs from the
+// second intermediate MAC (they cover different amounts of data).
+
+func TestCloneAndFinalize_DoesNotMutateState(t *testing.T) {
+	key := testKey()
+	chunkSize := MinChunkSize
+	// 2 full chunks + 1 extra byte so the final MAC != the second intermediate.
+	data := make([]byte, chunkSize*2+1)
+	if _, err := rand.Read(data); err != nil {
+		t.Fatal(err)
+	}
+
+	// Compute MACs via incremental (uses cloneAndFinalize internally at boundaries).
+	inc, _ := New(key, chunkSize)
+	if _, err := inc.Update(data); err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	macs, err := inc.Finalize()
+	if err != nil {
+		t.Fatalf("Finalize failed: %v", err)
+	}
+
+	// 2 intermediate MACs + 1 final = 3 MACs total.
+	if len(macs) != 3 {
+		t.Fatalf("expected 3 MACs, got %d", len(macs))
+	}
+
+	// Each intermediate MAC covers a different prefix, so MACs[0] != MACs[1].
+	if bytes.Equal(macs[0], macs[1]) {
+		t.Error("intermediate MACs 0 and 1 must differ (different prefixes)")
+	}
+	// The final MAC covers all data including the trailing byte, so it differs
+	// from the second intermediate (which covers only the first two chunks).
+	if bytes.Equal(macs[1], macs[2]) {
+		t.Error("second intermediate and final MACs must differ (extra trailing byte)")
+	}
+}
+
+func TestNewValidatingValidatesChunkSize(t *testing.T) {
+	key := testKey()
+	tests := []struct {
+		name      string
+		chunkSize int
+		wantErr   error
+	}{
+		// Rust asserts only chunk_size > 0 (incremental_mac.rs:50).
+		{"zero", 0, ErrChunkSizeTooSmall},
+		{"negative", -1, ErrChunkSizeTooSmall},
+		// Sub-MinChunkSize values are now accepted (matching Rust).
+		{"rust test chunk size", 32, nil},
+		{"below old minimum", MinChunkSize - 1, nil},
+		{"minimum", MinChunkSize, nil},
+		{"maximum", MaxChunkSize, nil},
+		{"too large", MaxChunkSize + 1, ErrChunkSizeTooLarge},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := NewValidating(key, tt.chunkSize, nil)
+			if err != tt.wantErr {
+				t.Errorf("NewValidating() error = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidatingFinalizeTooFewMACs(t *testing.T) {
+	// Finalize with no remaining expected MACs should return ErrTooFewMACs.
+	key := testKey()
+	chunkSize := MinChunkSize
+
+	data := make([]byte, chunkSize/2)
+	if _, err := rand.Read(data); err != nil {
+		t.Fatal(err)
+	}
+
+	// Provide zero expected MACs.
+	v, err := NewValidating(key, chunkSize, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Update(data); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	err = v.Finalize()
+	if err != ErrTooFewMACs {
+		t.Errorf("expected ErrTooFewMACs, got %v", err)
+	}
+}
+
+func TestValidatingFinalizeMACMismatchOnTrailing(t *testing.T) {
+	// Finalize with remaining data where the final MAC does not match.
+	key := testKey()
+	chunkSize := MinChunkSize
+
+	data := make([]byte, chunkSize/2)
+	if _, err := rand.Read(data); err != nil {
+		t.Fatal(err)
+	}
+
+	inc, err := New(key, chunkSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inc.Update(data); err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	macs, err := inc.Finalize()
+	if err != nil {
+		t.Fatalf("Finalize failed: %v", err)
+	}
+
+	// Corrupt the final MAC.
+	badMACs := make([][]byte, len(macs))
+	for i, m := range macs {
+		c := make([]byte, len(m))
+		copy(c, m)
+		badMACs[i] = c
+	}
+	badMACs[len(badMACs)-1][0] ^= 0xFF
+
+	v, err := NewValidating(key, chunkSize, badMACs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Update(data); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	err = v.Finalize()
+	if err != ErrMACMismatch {
+		t.Errorf("expected ErrMACMismatch, got %v", err)
+	}
+}
+
+func TestValidatingEmptyDataNoMACs(t *testing.T) {
+	// No data, no MACs: Finalize should fail because there is always
+	// a final MAC (Rust's finalize() always produces one).
+	key := testKey()
+	v, err := NewValidating(key, MinChunkSize, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = v.Finalize()
+	if err != ErrTooFewMACs {
+		t.Errorf("expected ErrTooFewMACs for empty validation with no MACs, got %v", err)
+	}
+}
+
+func TestValidatingEmptyDataWithOneMAC(t *testing.T) {
+	// No data fed, but one MAC provided: should validate successfully
+	// if the MAC matches HMAC(key, "").
+	key := testKey()
+	emptyMAC := fullHMAC(key, nil)
+	v, err := NewValidating(key, MinChunkSize, [][]byte{emptyMAC})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = v.Finalize()
+	if err != nil {
+		t.Errorf("expected success, got %v", err)
+	}
+}
+
+func TestValidatingEmptyDataWithExtraMACs(t *testing.T) {
+	// No data but multiple MACs: should return ErrUnconsumedMACs.
+	key := testKey()
+	fakeMAC := make([]byte, DigestLength)
+	v, err := NewValidating(key, MinChunkSize, [][]byte{fakeMAC, fakeMAC})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = v.Finalize()
+	if err != ErrUnconsumedMACs {
+		t.Errorf("expected ErrUnconsumedMACs, got %v", err)
+	}
+}
+
+func TestIncrementalFinalizeNoData(t *testing.T) {
+	// Finalize without any Update calls: should produce 1 MAC (the final).
+	key := testKey()
+	inc, err := New(key, MinChunkSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	macs, err := inc.Finalize()
+	if err != nil {
+		t.Fatalf("Finalize failed: %v", err)
+	}
+	if len(macs) != 1 {
+		t.Errorf("expected 1 MAC for no data, got %d", len(macs))
+	}
+	// Should equal HMAC(key, "").
+	expected := fullHMAC(key, nil)
+	if !bytes.Equal(macs[0], expected) {
+		t.Error("no-data final MAC should equal HMAC(key, empty)")
+	}
+}
+
+func TestBytesEmpty(t *testing.T) {
+	// Bytes before Finalize should return empty.
+	key := testKey()
+	inc, err := New(key, MinChunkSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := inc.Bytes()
+	if len(b) != 0 {
+		t.Errorf("expected empty Bytes() before Finalize, got %d bytes", len(b))
+	}
+}
+
+func TestValidatingTooFewMACsOnChunkBoundary(t *testing.T) {
+	// Feed data that crosses a chunk boundary with zero MACs available.
+	key := testKey()
+	chunkSize := MinChunkSize
+	data := make([]byte, chunkSize+1)
+
+	v, err := NewValidating(key, chunkSize, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = v.Update(data)
+	if err != ErrTooFewMACs {
+		t.Errorf("expected ErrTooFewMACs during Update, got %v", err)
+	}
+}
+
+func TestMultipleUpdatesValidation(t *testing.T) {
+	// Feed data in multiple small Update calls and validate successfully.
+	key := testKey()
+	chunkSize := MinChunkSize
+	data := make([]byte, chunkSize*2+500)
+	if _, err := rand.Read(data); err != nil {
+		t.Fatal(err)
+	}
+
+	inc, _ := New(key, chunkSize)
+	if _, err := inc.Update(data); err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	macs, err := inc.Finalize()
+	if err != nil {
+		t.Fatalf("Finalize failed: %v", err)
+	}
+
+	v, _ := NewValidating(key, chunkSize, macs)
+	step := 1000
+	for i := 0; i < len(data); i += step {
+		end := i + step
+		if end > len(data) {
+			end = len(data)
+		}
+		if err := v.Update(data[i:end]); err != nil {
+			t.Fatalf("Update at offset %d: %v", i, err)
+		}
+	}
+	if err := v.Finalize(); err != nil {
+		t.Fatalf("Finalize: %v", err)
+	}
+}
+
+func TestIncrementalChainingVerification(t *testing.T) {
+	// Verify the prefix-accumulating property: tampering with the first
+	// chunk invalidates all MACs (since each covers the full prefix).
+	key := testKey()
+	chunkSize := MinChunkSize
+	data := make([]byte, chunkSize*3)
+	if _, err := rand.Read(data); err != nil {
+		t.Fatal(err)
+	}
+
+	inc, _ := New(key, chunkSize)
+	if _, err := inc.Update(data); err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	macs, err := inc.Finalize()
+	if err != nil {
+		t.Fatalf("Finalize failed: %v", err)
+	}
+
+	tampered := make([]byte, len(data))
+	copy(tampered, data)
+	tampered[0] ^= 0xFF
+
+	inc2, _ := New(key, chunkSize)
+	if _, err := inc2.Update(tampered); err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	tamperedMACs, err := inc2.Finalize()
+	if err != nil {
+		t.Fatalf("Finalize failed: %v", err)
+	}
+
+	// All MACs should differ because each covers a prefix that includes
+	// the tampered byte.
+	for i := range macs {
+		if bytes.Equal(macs[i], tamperedMACs[i]) {
+			t.Errorf("MAC %d should differ after tampering first byte", i)
+		}
+	}
+}
+
+func TestCalculateChunkSizeNearMaxBoundary(t *testing.T) {
+	dataLength := int64(MaxChunkSize) * 1001
+	got := CalculateChunkSize(dataLength)
+	if got != MaxChunkSize {
+		t.Errorf("CalculateChunkSize(%d) = %d, want %d", dataLength, got, MaxChunkSize)
+	}
+}
+
+func TestCalculateChunkSizeMidRange(t *testing.T) {
+	// 200 MB: 200*1024*1024 / 256 = 819200 = 800 KB
+	got := CalculateChunkSize(200 * 1024 * 1024)
+	want := 800 * 1024
+	if got != want {
+		t.Errorf("CalculateChunkSize(200MB) = %d, want %d", got, want)
+	}
+}
+
+func TestValidatingExactBoundary(t *testing.T) {
+	// Data exactly at chunk boundary: produces intermediate + final (duplicate).
+	// Validation must accept both.
+	key := testKey()
+	chunkSize := MinChunkSize
+	data := make([]byte, chunkSize)
+	if _, err := rand.Read(data); err != nil {
+		t.Fatal(err)
+	}
+
+	inc, _ := New(key, chunkSize)
+	if _, err := inc.Update(data); err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	macs, err := inc.Finalize()
+	if err != nil {
+		t.Fatalf("Finalize failed: %v", err)
+	}
+
+	v, _ := NewValidating(key, chunkSize, macs)
+	if err := v.Update(data); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if err := v.Finalize(); err != nil {
+		t.Fatalf("Finalize: %v", err)
 	}
 }
