@@ -21,7 +21,7 @@ Accepted versions:
 - `SignalMessage` and `PreKeySignalMessage`: 3 and 4.
 - `SenderKeyMessage` and `SenderKeyDistributionMessage`: 3 only.
 
-A lower version returns `ErrLegacyVersion`. A higher version returns `ErrUnrecognizedVersion`.
+A lower version returns `ErrLegacyVersion`. A higher version returns `ErrUnrecognizedVersion`, except that a received `PreKeySignalMessage` above version 3 without Kyber fields returns `ErrMissingKyberPayload` first.
 
 All `New...FromBytes` constructors of these types check the version. Some of the others do too:
 

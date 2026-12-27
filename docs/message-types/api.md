@@ -72,7 +72,7 @@ func SerializeAddresses(sender, recipient *SignalAddress) []byte
 func NewSenderKeyName(groupID string, sender *SignalAddress) *SenderKeyName
 ```
 
-Use `ServiceId.String()` as the address name. Messages between two such addresses are bound to the addresses. Use `NewSignalAddressStrict` for a device ID from untrusted input.
+Use `ServiceId.String()` as the address name. Messages between two such addresses with device IDs 1 to 127 are bound to the addresses. Use `NewSignalAddressStrict` for a device ID from untrusted input.
 
 ## Timestamps
 
