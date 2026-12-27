@@ -135,29 +135,6 @@ func (g *GuardedKyber1024) Decapsulate(secretKey *GuardedSecretKey, ciphertext *
 
 ## Errors
 
-Match a sentinel with `errors.Is`, and an error type with `errors.As`.
-
-```go
-var (
-    ErrNoKeyTypeIdentifier        error // empty input
-    ErrEmptyInput                 error // a type byte and no data
-    ErrKeyTypeKyber768Unsupported error // type 0x07
-    ErrInvalidKeyType             error // matches each BadKEMKeyTypeError
-)
-```
-
-| Type | Meaning |
-|---|---|
-| `BadKEMKeyTypeError` | Unknown type byte |
-| `BadKeyLengthError` | Wrong key length for the type |
-| `BadCiphertextLengthError` | Wrong ciphertext length for the type |
-| `KeyTypeMismatchError` | The key or the ciphertext is of another algorithm |
-| `UnsupportedKeyTypeError` | `GuardedSecretKey` cannot decapsulate for this key type |
-| `DeserializeError` | `GuardedSecretKey` cannot parse the ciphertext |
-| `KeyGenError`, `MarshalError`, `UnmarshalError` | The algorithm cannot make or parse a key |
-| `EncapsulationError`, `DecapsulationError` | The algorithm operation failed |
-| `GuardedKeyAllocationError` | Protected memory is not available, or a guarded operation failed |
-| `GuardedKeyDestroyedError` | The guarded secret key is destroyed |
-
-The package also exports `ErrKeyTypeMismatch` and `ErrGuardedKeyDestroyed`, but no function returns them. Match
-`KeyTypeMismatchError` and `GuardedKeyDestroyedError` instead.
+The errors and their conditions are in [engineering.md](engineering.md#errors). The package also exports
+`ErrKeyTypeMismatch` and `ErrGuardedKeyDestroyed`, but no function returns them. Match `KeyTypeMismatchError` and
+`GuardedKeyDestroyedError` with `errors.As` instead.
