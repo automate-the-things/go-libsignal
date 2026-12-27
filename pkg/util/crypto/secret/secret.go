@@ -29,7 +29,9 @@ type Secret struct {
 // as part of the move into locked memory.
 //
 // Returns ErrNilInput if data is nil, or ErrSecretAlloc if the underlying
-// locked-memory allocation fails. An empty (non-nil) slice yields a Secret that
+// locked-memory allocation fails. A read-only source, such as a frozen secret's
+// view inside WithBytes, cannot be wiped: it is left as it was and the error
+// wraps enclave.ErrSourceReadOnly. An empty (non-nil) slice yields a Secret that
 // holds no material; see the type doc.
 func New(data []byte) (*Secret, error) {
 	if data == nil {
@@ -61,8 +63,8 @@ func NewRandom(size int) (out *Secret, retErr error) {
 		return &Secret{}, nil
 	}
 	// Draw the randomness into a writable locked region, then move it into a
-	// frozen enclave. go-enclave has no post-fill freeze, and the move keeps the
-	// material locked the whole way — it never lands on the ordinary heap.
+	// frozen enclave. The move keeps the material locked the whole way — it
+	// never lands on the ordinary heap.
 	scratch, err := newLockedSized(size)
 	if err != nil {
 		return nil, newAllocError(err)

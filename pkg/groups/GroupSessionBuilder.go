@@ -42,7 +42,8 @@ func (b *SessionBuilder) Process(senderKeyName *protocol.SenderKeyName,
 	if err != nil {
 		return err
 	}
-	if senderKeyRecord == nil {
+	made := senderKeyRecord == nil
+	if made {
 		senderKeyRecord = record.NewSenderKey(b.serializer.SenderKeyRecord, b.serializer.SenderKeyState)
 	}
 	// ChainKey returns an owned plaintext copy. The receiver state copies it
@@ -50,7 +51,16 @@ func (b *SessionBuilder) Process(senderKeyName *protocol.SenderKeyName,
 	chainKey := distributionChainKey(msg)
 	defer crypto.Zeroize(chainKey)
 	senderKeyRecord.AddSenderKeyState(msg.Version(), msg.ID(), msg.Iteration(), chainKey, msg.SignatureKey())
-	return b.senderKeyStore.StoreSenderKey(senderKeyName, senderKeyRecord)
+	if err := b.senderKeyStore.StoreSenderKey(senderKeyName, senderKeyRecord); err != nil {
+		// A store that refused the record has not kept it. A record this
+		// call made is then nobody else's: release it. A record the store
+		// handed out stays the store's.
+		if made {
+			senderKeyRecord.Destroy()
+		}
+		return err
+	}
+	return nil
 }
 
 // distributionChainKey returns the owned chain key copy Process wipes. It is
@@ -58,6 +68,14 @@ func (b *SessionBuilder) Process(senderKeyName *protocol.SenderKeyName,
 var distributionChainKey = func(msg *protocol.SenderKeyDistributionMessage) []byte {
 	return msg.ChainKey()
 }
+
+// generateSenderSigningKey and generateSenderKey make the keys Create puts in
+// a new record. They are variables so tests can make a generation fail and
+// observe what Create releases.
+var (
+	generateSenderSigningKey = keyhelper.GenerateSenderSigningKey
+	generateSenderKey        = keyhelper.GenerateSenderKey
+)
 
 // Create will create a new group session for the given name.
 // The distributionID identifies the SenderKey distribution for routing.
@@ -73,15 +91,21 @@ func (b *SessionBuilder) Create(distributionID [16]byte, senderKeyName *protocol
 
 	// If the record is empty, generate new keys.
 	if senderKeyRecord == nil || senderKeyRecord.IsEmpty() {
+		signingKey, err := generateSenderSigningKey()
+		if err != nil {
+			return nil, err
+		}
+		senderKey, err := generateSenderKey()
+		if err != nil {
+			// No record holds the signing key yet: it is this call's to
+			// release.
+			signingKey.ZeroizePrivateKey()
+			return nil, err
+		}
+		// The chain key state copies the seed into locked memory, so wipe
+		// this heap copy once the state is built.
+		defer crypto.Zeroize(senderKey)
 		senderKeyRecord = record.NewSenderKey(b.serializer.SenderKeyRecord, b.serializer.SenderKeyState)
-		signingKey, err := keyhelper.GenerateSenderSigningKey()
-		if err != nil {
-			return nil, err
-		}
-		senderKey, err := keyhelper.GenerateSenderKey()
-		if err != nil {
-			return nil, err
-		}
 		senderKeyRecord.SetSenderKeyState(
 			protocol.SenderKeyCurrentVersion,
 			keyhelper.GenerateSenderKeyID(), 0,
@@ -89,6 +113,10 @@ func (b *SessionBuilder) Create(distributionID [16]byte, senderKeyName *protocol
 			signingKey,
 		)
 		if err := b.senderKeyStore.StoreSenderKey(senderKeyName, senderKeyRecord); err != nil {
+			// The store refused the record this call made and has not
+			// kept it: release it. Once StoreSenderKey has accepted it,
+			// the record is the store's.
+			senderKeyRecord.Destroy()
 			return nil, err
 		}
 	}

@@ -24,7 +24,9 @@
 //     let it escape into a goroutine; copy what must outlive the call.
 //   - The view may sit on read-only pages. Do not write to it, and do not pass
 //     it to a function that wipes its input (such as New, or a constructor
-//     built on New); copy it out first and wipe the copy afterwards.
+//     built on New); copy it out first and wipe the copy afterwards. New
+//     refuses a read-only view with an error wrapping
+//     enclave.ErrSourceReadOnly and leaves it as it was.
 //   - fn must not call a method on the same secret: the borrow holds the
 //     enclave's lock, so re-entering it deadlocks. Borrowing two different
 //     secrets at once, by nesting their WithBytes calls, is fine.
