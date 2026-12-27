@@ -1,9 +1,9 @@
 # Safety numbers
 
-> **Status: NORMATIVE** · Scope: the numeric and scannable fingerprints of two identities · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: the numeric and scannable fingerprints of two identities · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
-A safety number lets two users confirm that nobody sits between them. Each device computes it from both identity keys and both stable identifiers. The users compare 60 digits by eye or voice, or one scans the QR code of the other. The API and the errors are in [engineering.md](engineering.md).
+A safety number lets two users confirm that nobody sits between them. Each device computes it from both identity keys and both stable identifiers. The users compare 60 digits by eye or voice, or one scans the QR code of the other. The API is in [api.md](api.md), and the errors are in [engineering.md](engineering.md#errors).
 
 ## Two forms of one fingerprint
 
