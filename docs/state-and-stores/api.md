@@ -1,6 +1,6 @@
 # State and stores: API
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 This is the Go API of `pkg/state/store` and `pkg/state/record`. The behavior is in [engineering.md](engineering.md).
@@ -127,17 +127,39 @@ func (s *State) HasUnacknowledgedPreKeyMessage() bool
 func (s *State) UnacknowledgedTimestamp() uint64
 ```
 
-The other methods of `State` are for the session cipher and the builder. `SetSenderChain` takes ownership of the key pair that it gets.
+The other methods of `State` are for the session cipher and the builder. `SetSenderChain`, `SetSenderChainKey`, `SetReceiverChainKey`, `SetRootKey` and `AddReceiverChain` keep the object that they get. The setters destroy the object that they replace.
+
+Other constructors and methods of a record:
+
+```go
+func NewSessionFromStructure(structure *SessionStructure, serializer SessionSerializer,
+    stateSerializer StateSerializer) (*Session, error)
+func NewSessionFromState(sessionState *State, serializer SessionSerializer) *Session
+func (r *Session) SetState(sessionState *State)
+
+func NewState(serializer StateSerializer) *State
+func NewStateFromBytes(serialized []byte, serializer StateSerializer) (*State, error)
+func NewStateFromStructure(structure *StateStructure, serializer StateSerializer) (*State, error)
+
+func (r SessionUsabilityRequirements) Contains(flag SessionUsabilityRequirements) bool
+```
+
+`NewSessionFromState` and `NewSessionFromStructure` give a record that is not fresh. `SetState` replaces the current state without archiving it.
+
+The cipher and the builder also use these helper types: `Chain` (`NewChain`, `NewChainFromStructure`), `ReceiverChainPair` (`NewReceiverChainPair`), `PendingPreKey` (`NewPendingPreKey`, `NewPendingPreKeyFromStruct`), `PendingKeyExchange` (`NewPendingKeyExchange`, `NewPendingKeyExchangeFromStruct`) and `UnackPreKeyMessageItems` (`NewUnackPreKeyMessageItems`, `NewUnackPreKeyMessageItemsFromStruct`). Each of these except `ReceiverChainPair` has a `...Structure` type for serialization.
 
 ## Pre-key records
 
 ```go
 func NewPreKey(id uint32, keyPair *ecc.ECKeyPair, serializer PreKeySerializer) *PreKey
 func NewPreKeyFromBytes(serialized []byte, serializer PreKeySerializer) (*PreKey, error)
+func NewPreKeyFromStruct(structure *PreKeyStructure, serializer PreKeySerializer) (*PreKey, error)
 
 func NewSignedPreKey(id uint32, timestamp int64, keyPair *ecc.ECKeyPair,
     sig [64]byte, serializer SignedPreKeySerializer) *SignedPreKey
 func NewSignedPreKeyFromBytes(serialized []byte, serializer SignedPreKeySerializer) (*SignedPreKey, error)
+func NewSignedPreKeyFromStruct(structure *SignedPreKeyStructure,
+    serializer SignedPreKeySerializer) (*SignedPreKey, error)
 
 func NewKyberPreKey(id uint32, timestamp int64, keyPair *kem.GuardedKeyPair, signature []byte,
     serializer KyberPreKeySerializer) *KyberPreKey
@@ -146,9 +168,9 @@ func (k *KyberPreKey) GuardedKeyPair() (*kem.GuardedKeyPair, error)
 func (k *KyberPreKey) Destroy()
 ```
 
-Each record has `ID` and `Serialize`. `SignedPreKey` and `KyberPreKey` also implement `GenericSignedPreKey`, which has `ID`, `Timestamp` in milliseconds, `SignatureBytes`, `SerializedPublicKey` and `Serialize`.
+Each record has `ID` and `Serialize`. `PreKey.ID()` returns `*optional.Uint32`; the other two return `uint32`. `KeyPair()` of `PreKey` and `SignedPreKey` returns the record's own key pair, not a copy. `KyberPreKey` also has `PublicKey()` and `Signature()`. `SignedPreKey` and `KyberPreKey` also implement `GenericSignedPreKey`, which has `ID`, `Timestamp` in milliseconds, `SignatureBytes`, `SerializedPublicKey` and `Serialize`.
 
-`NewKyberPreKey` takes ownership of the key pair. The caller of `GuardedKeyPair` must call `Destroy()` on the result.
+`NewKyberPreKey` takes ownership of the key pair and copies the signature. The caller of `GuardedKeyPair` must call `Destroy()` on the result.
 
 ## Structures
 
@@ -171,3 +193,11 @@ type SignedPreKeyStructure struct {
 ```
 
 `KyberPreKeyStructure` has the same five fields as `SignedPreKeyStructure`. Its public key includes the type prefix. Each structure has `Zeroize()`, which destroys the private key.
+
+## Store errors
+
+```go
+func NewErrLastResortReplay(kyberPreKeyID, signedPreKeyID uint32, baseKey []byte) *ErrLastResortReplay
+```
+
+A Kyber pre-key store returns this from `MarkKyberPreKeyUsed`. The other error types are in [engineering.md](engineering.md#errors).
