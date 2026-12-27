@@ -102,7 +102,7 @@ func (e *SvrBError) Is(target error) bool
 
 ```go
 if errors.Is(err, &net.SvrBError{Kind: net.SvrBErrorDataMissing}) {
-    // There is no backup.
+    // A server has no backup.
 }
 ```
 
@@ -128,7 +128,7 @@ The rest of this page is `pkg/svr`, which has no network code. Send `Requests[i]
 ```go
 func NewOPRFBackup4(serverIDs []uint64, password []byte, maxTries uint32) (*OPRFBackup4, error)
 func FinalizeBackup4(responses [][]byte) (uint32, error) // the remaining tries
-func (b *OPRFBackup4) Zeroize()
+func (b *OPRFBackup4) Zeroize() // destroys Output, not Requests
 
 type OPRFBackup4 struct {
     Requests [][]byte
