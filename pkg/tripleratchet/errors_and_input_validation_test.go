@@ -9,7 +9,7 @@ import (
 	"github.com/jeremyhahn/go-libsignal/pkg/util/crypto/secret"
 )
 
-// --- Error type coverage ---
+// --- Error type messages ---
 
 func TestErrHybridKDFFailed_Error(t *testing.T) {
 	inner := &tripleratchet.ErrInvalidInput{Field: "x", Reason: "bad"}
@@ -101,7 +101,7 @@ func TestErrDecryptFailed_Error(t *testing.T) {
 	}
 }
 
-// --- HybridKeys.Zeroize coverage ---
+// --- HybridKeys.Zeroize with nil fields ---
 
 func TestHybridKeys_ZeroizeNilFields(t *testing.T) {
 	// Zeroize on a HybridKeys with nil fields should not panic.
@@ -274,7 +274,7 @@ func TestNewBob_EmptySharedSecret(t *testing.T) {
 	}
 }
 
-// --- Additional composite-message parsing error path tests ---
+// --- Composite-message parsing error paths ---
 
 // TestDecrypt_CiphertextLengthExceedsData verifies that a composite message
 // where the ciphertext-length field claims more bytes than are present returns

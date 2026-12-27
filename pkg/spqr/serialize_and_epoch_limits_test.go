@@ -414,7 +414,7 @@ func TestProtoRecvPrevSkippedKeysRoundTrip(t *testing.T) {
 }
 
 // ============================================================================
-// ErrEpochOverflow and ErrBraidTooLarge error string coverage
+// ErrEpochOverflow and ErrBraidTooLarge error strings
 // ============================================================================
 
 // TestErrEpochOverflowError verifies the ErrEpochOverflow.Error() string.
