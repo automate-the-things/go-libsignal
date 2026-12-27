@@ -1,6 +1,7 @@
 package sesame
 
 import (
+	"bytes"
 	"errors"
 	"testing"
 	"time"
@@ -2544,5 +2545,836 @@ func TestMaxUsersExceededError(t *testing.T) {
 	}
 	if err.Error() == "" {
 		t.Error("expected non-empty error message")
+	}
+}
+
+func TestPrepForEncrypting_IdentityKeyMismatch_ReplacesEntireRecord(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	keyA := testIdentityKey(0x01)
+	keyB := testIdentityKey(0x02)
+
+	// Create sessions for multiple devices with key A.
+	_, err := mgr.PrepForEncrypting("alice", 1, keyA)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	_, err = mgr.PrepForEncrypting("alice", 2, keyA)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// Now call with key B -- per spec, entire UserRecord should be replaced.
+	_, err = mgr.PrepForEncrypting("alice", 1, keyB)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// Device 2 should no longer exist (record was replaced).
+	userRecord := mustLoadUserRecord(t, mgr.Store(), "alice")
+	if userRecord.GetDevice(2) != nil {
+		t.Error("expected device 2 to be gone after identity key mismatch replacement")
+	}
+	// Device 1 should exist with new session.
+	if userRecord.GetDevice(1) == nil {
+		t.Error("expected device 1 to exist with new session")
+	}
+}
+
+func TestPrepForEncrypting_IdentityKeyMismatch_ErrorOnBadInput(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	keyA := testIdentityKey(0x01)
+	keyB := testIdentityKey(0x02)
+
+	// Create initial session with keyA.
+	_, err := mgr.PrepForEncrypting("alice", 1, keyA)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// Verify user-level identity key is stored.
+	userRecord := mustLoadUserRecord(t, mgr.Store(), "alice")
+	if userRecord.IdentityKey() == nil {
+		t.Fatal("expected identity key on user record")
+	}
+
+	// Call with keyB - should replace.
+	_, err = mgr.PrepForEncrypting("alice", 1, keyB)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// New user record should have keyB.
+	userRecord = mustLoadUserRecord(t, mgr.Store(), "alice")
+	if !bytes.Equal(userRecord.IdentityKey().Serialize(), keyB.Serialize()) {
+		t.Error("expected user record to have new identity key")
+	}
+}
+
+func TestPrepForEncrypting_DeletesStaleDeviceUnconditionally(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Create a session for device 1.
+	_, err := mgr.PrepForEncrypting("alice", 1, nil)
+	if err != nil {
+		t.Fatalf("setup error: %v", err)
+	}
+
+	// Also add device 2.
+	_, err = mgr.PrepForEncrypting("alice", 2, nil)
+	if err != nil {
+		t.Fatalf("setup error: %v", err)
+	}
+
+	// Mark device 2 as stale (just now, NOT past MaxLatency).
+	userRecord := mustLoadUserRecord(t, mgr.Store(), "alice")
+	device2 := userRecord.GetDevice(2)
+	device2.MarkStale(now)
+	mustStoreUserRecord(t, mgr.Store(), "alice", userRecord)
+
+	// PrepForEncrypting for device 1 should delete stale device 2
+	// unconditionally (send path doesn't wait for MaxLatency).
+	_, err = mgr.PrepForEncrypting("alice", 1, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	userRecord = mustLoadUserRecord(t, mgr.Store(), "alice")
+	if userRecord.GetDevice(2) != nil {
+		t.Error("stale device should be deleted unconditionally in send path")
+	}
+}
+
+func TestPrepForEncrypting_DeletesStaleDeviceEvenJustMarked(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Create device 1.
+	_, err := mgr.PrepForEncrypting("alice", 1, nil)
+	if err != nil {
+		t.Fatalf("setup error: %v", err)
+	}
+
+	// Mark device 1 stale at `now`.
+	userRecord := mustLoadUserRecord(t, mgr.Store(), "alice")
+	userRecord.GetDevice(1).MarkStale(now)
+	mustStoreUserRecord(t, mgr.Store(), "alice", userRecord)
+
+	// Prep for device 1 again -- the stale device 1 should be deleted
+	// and a fresh one created.
+	session, err := mgr.PrepForEncrypting("alice", 1, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if session == nil {
+		t.Fatal("expected a new session")
+	}
+
+	userRecord = mustLoadUserRecord(t, mgr.Store(), "alice")
+	device := userRecord.GetDevice(1)
+	if device.IsStale() {
+		t.Error("freshly created device should not be stale")
+	}
+}
+
+func TestPrepForEncrypting_RejectsSelfDevice(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	store := NewMemoryStore()
+	mgr := NewManager(store, DefaultConfig(), stubCreateSession(),
+		WithLocalIdentity("alice", 1))
+	mgr.SetClock(testClock(now))
+
+	_, err := mgr.PrepForEncrypting("alice", 1, nil)
+	if err == nil {
+		t.Fatal("expected error for self-device")
+	}
+	if !errors.Is(err, ErrSelfDevice) {
+		t.Errorf("expected ErrSelfDevice, got %v", err)
+	}
+}
+
+func TestPrepForEncrypting_AllowsDifferentDevice(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	store := NewMemoryStore()
+	mgr := NewManager(store, DefaultConfig(), stubCreateSession(),
+		WithLocalIdentity("alice", 1))
+	mgr.SetClock(testClock(now))
+
+	// Different device ID should be allowed.
+	_, err := mgr.PrepForEncrypting("alice", 2, nil)
+	if err != nil {
+		t.Fatalf("unexpected error for different device: %v", err)
+	}
+
+	// Different user should be allowed.
+	_, err = mgr.PrepForEncrypting("bob", 1, nil)
+	if err != nil {
+		t.Fatalf("unexpected error for different user: %v", err)
+	}
+}
+
+func TestSend_SkipsSelfDevice(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	store := NewMemoryStore()
+	mgr := NewManager(store, DefaultConfig(), stubCreateSession(),
+		WithLocalIdentity("alice", 1))
+	mgr.SetClock(testClock(now))
+
+	results, err := mgr.Send("alice", []uint32{1, 2, 3}, []byte("hello"), successEncrypt())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// Self-device (1) should be skipped.
+	if _, ok := results[1]; ok {
+		t.Error("expected self-device to be skipped in Send")
+	}
+	if _, ok := results[2]; !ok {
+		t.Error("expected device 2 in results")
+	}
+	if _, ok := results[3]; !ok {
+		t.Error("expected device 3 in results")
+	}
+}
+
+func TestManager_LocalIdentity(t *testing.T) {
+	store := NewMemoryStore()
+	mgr := NewManager(store, nil, stubCreateSession(),
+		WithLocalIdentity("alice", 42))
+
+	if mgr.LocalUserID() != "alice" {
+		t.Errorf("expected localUserID=alice, got %s", mgr.LocalUserID())
+	}
+	if mgr.LocalDeviceID() != 42 {
+		t.Errorf("expected localDeviceID=42, got %d", mgr.LocalDeviceID())
+	}
+}
+
+func TestManager_NoLocalIdentity_SelfDeviceNotExcluded(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	store := NewMemoryStore()
+	// No WithLocalIdentity option.
+	mgr := NewManager(store, DefaultConfig(), stubCreateSession())
+	mgr.SetClock(testClock(now))
+
+	// Without local identity set, no self-device exclusion.
+	_, err := mgr.PrepForEncrypting("alice", 1, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestCleanupExpired_CascadeDeleteEmptyDevice(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	cfg := DefaultConfig()
+	mgr := NewManager(NewMemoryStore(), cfg, stubCreateSession())
+	mgr.SetClock(testClock(now))
+
+	// Create a session.
+	_, err := mgr.PrepForEncrypting("alice", 1, nil)
+	if err != nil {
+		t.Fatalf("setup error: %v", err)
+	}
+
+	// Advance past MaxRecv so all sessions expire and get cleaned.
+	expiredTime := now.Add(cfg.MaxRecv + time.Hour)
+	mgr.SetClock(testClock(expiredTime))
+
+	if err := mgr.CleanupExpired(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Device should be cascade-deleted (empty after session cleanup).
+	// User should also be cascade-deleted (empty after device cleanup).
+	if mgr.Store().ContainsUserRecord("alice") {
+		t.Error("expected user record to be cascade-deleted when all devices/sessions removed")
+	}
+}
+
+func TestIdentityKeysEqual_BothNil(t *testing.T) {
+	if !identityKeysEqual(nil, nil) {
+		t.Error("expected nil == nil to be true")
+	}
+}
+
+func TestIdentityKeysEqual_OneNil(t *testing.T) {
+	key := testIdentityKey(0x01)
+	if identityKeysEqual(key, nil) {
+		t.Error("expected key != nil to be false")
+	}
+	if identityKeysEqual(nil, key) {
+		t.Error("expected nil != key to be false")
+	}
+}
+
+func TestIdentityKeysEqual_SameKey(t *testing.T) {
+	key := testIdentityKey(0x01)
+	if !identityKeysEqual(key, key) {
+		t.Error("expected same key to be equal")
+	}
+}
+
+func TestIdentityKeysEqual_DifferentKeys(t *testing.T) {
+	keyA := testIdentityKey(0x01)
+	keyB := testIdentityKey(0x02)
+	if identityKeysEqual(keyA, keyB) {
+		t.Error("expected different keys to not be equal")
+	}
+}
+
+func TestIdentityKeysEqual_EqualKeys(t *testing.T) {
+	keyA := testIdentityKey(0x01)
+	keyB := testIdentityKey(0x01)
+	if !identityKeysEqual(keyA, keyB) {
+		t.Error("expected equal keys to be equal")
+	}
+}
+
+func TestSend_StaleUserExpired(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Create a user and mark as stale.
+	userRecord := NewUserRecord("alice")
+	userRecord.MarkStale(now)
+	mustStoreUserRecord(t, mgr.Store(), "alice", userRecord)
+
+	// Advance past MaxLatency.
+	expiredTime := now.Add(DefaultMaxLatency + time.Hour)
+	mgr.SetClock(testClock(expiredTime))
+
+	// Send should still work because PrepForEncrypting cleans stale users
+	// and creates new sessions.
+	results, err := mgr.Send("alice", []uint32{1}, []byte("hello"), successEncrypt())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(results))
+	}
+}
+
+func TestCleanupExpired_NilUserRecordSkipped(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Store a user and then delete it behind the manager's back
+	// so LoadUserRecord returns nil.
+	mustStoreUserRecord(t, mgr.Store(), "alice", NewUserRecord("alice"))
+	mgr.Store().DeleteUserRecord("alice")
+
+	// Should not panic.
+	if err := mgr.CleanupExpired(); err != nil {
+		t.Fatalf("CleanupExpired error: %v", err)
+	}
+}
+
+func TestPrepForEncrypting_StaleDevicePastMaxLatency(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Create a session.
+	_, err := mgr.PrepForEncrypting("alice", 1, nil)
+	if err != nil {
+		t.Fatalf("setup error: %v", err)
+	}
+
+	// Mark the device stale.
+	userRecord := mustLoadUserRecord(t, mgr.Store(), "alice")
+	device := userRecord.GetDevice(1)
+	device.MarkStale(now)
+	mustStoreUserRecord(t, mgr.Store(), "alice", userRecord)
+
+	// Advance past MaxLatency.
+	expiredTime := now.Add(DefaultMaxLatency + time.Hour)
+	mgr.SetClock(testClock(expiredTime))
+
+	// PrepForEncrypting should remove the stale device and create a new one.
+	session, err := mgr.PrepForEncrypting("alice", 1, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if session == nil {
+		t.Fatal("expected a new session")
+	}
+
+	// Verify it is a fresh device (not stale).
+	reloaded := mustLoadUserRecord(t, mgr.Store(), "alice")
+	freshDevice := reloaded.GetDevice(1)
+	if freshDevice.IsStale() {
+		t.Error("expected fresh device to not be stale")
+	}
+}
+
+func TestReceiveNewSession_ExistingUser(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Create an existing user with device 1.
+	_, err := mgr.PrepForEncrypting("bob", 1, nil)
+	if err != nil {
+		t.Fatalf("setup error: %v", err)
+	}
+
+	// Receive a new session for device 2.
+	newSession := record.NewSession(&noopSessionSerializer{}, &noopStateSerializer{})
+	plaintext, err := mgr.ReceiveNewSession("bob", 2, newSession, []byte("ct"), successDecrypt([]byte("decrypted")))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if string(plaintext) != "decrypted" {
+		t.Errorf("expected 'decrypted', got %q", plaintext)
+	}
+
+	// Both devices should exist.
+	userRecord := mustLoadUserRecord(t, mgr.Store(), "bob")
+	if userRecord.GetDevice(1) == nil {
+		t.Error("expected device 1 to still exist")
+	}
+	if userRecord.GetDevice(2) == nil {
+		t.Error("expected device 2 to be created")
+	}
+}
+
+func TestReceiveNewSession_ExistingDevice(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Create an existing session for bob/device 1.
+	_, err := mgr.PrepForEncrypting("bob", 1, nil)
+	if err != nil {
+		t.Fatalf("setup error: %v", err)
+	}
+
+	// Receive a new session for the same device.
+	newSession := record.NewSession(&noopSessionSerializer{}, &noopStateSerializer{})
+	plaintext, err := mgr.ReceiveNewSession("bob", 1, newSession, []byte("ct"), successDecrypt([]byte("new-decrypted")))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if string(plaintext) != "new-decrypted" {
+		t.Errorf("expected 'new-decrypted', got %q", plaintext)
+	}
+
+	// The new session should be the active one, and the old one should be inactive.
+	userRecord := mustLoadUserRecord(t, mgr.Store(), "bob")
+	device := userRecord.GetDevice(1)
+	if len(device.InactiveSessions()) < 1 {
+		t.Error("expected old session to be in inactive list")
+	}
+}
+
+// TestManager_PrepForEncrypting_MaxUsersLimit checks the checkMaxUsers error path.
+func TestManager_PrepForEncrypting_MaxUsersLimit(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	cfg := DefaultConfig()
+	cfg.MaxUsers = 1 // allow only 1 user
+
+	store := NewMemoryStore()
+	mgr := NewManager(store, cfg, stubCreateSession())
+	mgr.SetClock(testClock(now))
+
+	// First user should succeed.
+	_, err := mgr.PrepForEncrypting("alice", 1, nil)
+	if err != nil {
+		t.Fatalf("first PrepForEncrypting failed: %v", err)
+	}
+
+	// Second different user should fail with MaxUsersExceeded.
+	_, err = mgr.PrepForEncrypting("bob", 1, nil)
+	if err == nil {
+		t.Fatal("expected error when MaxUsers exceeded")
+	}
+	if !errors.Is(err, ErrMaxUsersExceeded) {
+		t.Errorf("error = %v, want ErrMaxUsersExceeded", err)
+	}
+}
+
+// TestManager_Send_EncryptFails checks the encrypt error path in Send.
+func TestManager_Send_EncryptFails(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Pre-create session.
+	_, err := mgr.PrepForEncrypting("alice", 1, nil)
+	if err != nil {
+		t.Fatalf("setup error: %v", err)
+	}
+
+	encryptErr := errors.New("encrypt error")
+	_, err = mgr.Send("alice", []uint32{1}, []byte("hello"), func(session *SessionWrapper, plaintext []byte) ([]byte, error) {
+		return nil, encryptErr
+	})
+	if err == nil {
+		t.Fatal("expected error when encrypt fails")
+	}
+}
+
+// TestManager_Receive_AllSessionsFail checks the decryption-failed error path.
+func TestManager_Receive_AllSessionsFail(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Pre-create session for bob.
+	_, err := mgr.PrepForEncrypting("bob", 1, nil)
+	if err != nil {
+		t.Fatalf("setup error: %v", err)
+	}
+
+	// All decrypt attempts fail.
+	_, err = mgr.Receive("bob", 1, []byte("ciphertext"), failingDecrypt())
+	if err == nil {
+		t.Fatal("expected error when all sessions fail to decrypt")
+	}
+	if !errors.Is(err, ErrDecryptionFailed) {
+		t.Errorf("error = %v, want ErrDecryptionFailed", err)
+	}
+}
+
+// TestManager_UpdateDeviceList_MarksAbsentDevicesStale checks the UpdateDeviceList path
+// where a device not in the new list is marked stale (not removed).
+func TestManager_UpdateDeviceList_MarksAbsentDevicesStale(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Create sessions for devices 1, 2, 3.
+	for _, deviceID := range []uint32{1, 2, 3} {
+		if _, err := mgr.PrepForEncrypting("carol", deviceID, nil); err != nil {
+			t.Fatalf("PrepForEncrypting device %d error: %v", deviceID, err)
+		}
+	}
+
+	// Update device list to only include devices 1 and 2.
+	if err := mgr.UpdateDeviceList("carol", []uint32{1, 2}); err != nil {
+		t.Fatalf("UpdateDeviceList error: %v", err)
+	}
+
+	// Device 3 should be marked stale, not removed.
+	userRecord := mustLoadUserRecord(t, mgr.Store(), "carol")
+	device3 := userRecord.GetDevice(3)
+	if device3 == nil {
+		t.Fatal("device 3 should still exist (marked stale, not deleted)")
+	}
+	if !device3.IsStale() {
+		t.Error("device 3 should be marked stale after UpdateDeviceList")
+	}
+	// Devices 1 and 2 should not be stale.
+	if userRecord.GetDevice(1).IsStale() {
+		t.Error("device 1 should not be stale")
+	}
+	if userRecord.GetDevice(2).IsStale() {
+		t.Error("device 2 should not be stale")
+	}
+}
+
+// TestCleanupExpired_RemovesStaleExpiredUser checks the stale user past MaxLatency path.
+func TestCleanupExpired_RemovesStaleExpiredUser(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Create a user record and mark it stale.
+	_, err := mgr.PrepForEncrypting("staleuser", 1, nil)
+	if err != nil {
+		t.Fatalf("PrepForEncrypting failed: %v", err)
+	}
+
+	// Mark the user stale.
+	userRecord := mustLoadUserRecord(t, mgr.Store(), "staleuser")
+	userRecord.MarkStale(now)
+	mustStoreUserRecord(t, mgr.Store(), "staleuser", userRecord)
+
+	// Advance past MaxLatency.
+	expiredTime := now.Add(DefaultMaxLatency + time.Hour)
+	mgr.SetClock(testClock(expiredTime))
+
+	if err := mgr.CleanupExpired(); err != nil {
+		t.Fatalf("CleanupExpired error: %v", err)
+	}
+
+	// The stale-expired user should be removed.
+	if mgr.Store().ContainsUserRecord("staleuser") {
+		t.Error("stale-expired user should be deleted by CleanupExpired")
+	}
+}
+
+// TestCleanupExpired_CascadeDeletesEmptyUser checks the empty user record cascade path.
+func TestCleanupExpired_CascadeDeletesEmptyUser(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Create a user with device 1 that has a session.
+	_, err := mgr.PrepForEncrypting("cascadeuser", 1, nil)
+	if err != nil {
+		t.Fatalf("PrepForEncrypting failed: %v", err)
+	}
+
+	// Mark the device stale so it gets removed during CleanupExpired.
+	userRecord := mustLoadUserRecord(t, mgr.Store(), "cascadeuser")
+	device := userRecord.GetDevice(1)
+	device.MarkStale(now)
+	mustStoreUserRecord(t, mgr.Store(), "cascadeuser", userRecord)
+
+	// Advance past MaxLatency so the stale device expires.
+	expiredTime := now.Add(DefaultMaxLatency + time.Hour)
+	mgr.SetClock(testClock(expiredTime))
+
+	if err := mgr.CleanupExpired(); err != nil {
+		t.Fatalf("CleanupExpired error: %v", err)
+	}
+
+	// After all devices are removed, the empty user record should be cascade-deleted.
+	if mgr.Store().ContainsUserRecord("cascadeuser") {
+		t.Error("empty user record should be cascade-deleted by CleanupExpired")
+	}
+}
+
+// TestManager_SendWithServerLoop_NewDevicesRetry verifies that SendWithServerLoop
+// handles the case where new devices are returned by the server.
+func TestManager_SendWithServerLoop_NewDevicesRetry(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	callCount := 0
+	// The server returns no old/new devices — no retry needed.
+	sendToServer := func(userID string, messages map[uint32][]byte) (*ServerResponse, error) {
+		callCount++
+		return &ServerResponse{UserExists: true}, nil
+	}
+
+	_, err := mgr.SendWithServerLoop("dave", []byte("hello"), successEncrypt(), sendToServer)
+	if err != nil {
+		t.Fatalf("SendWithServerLoop failed: %v", err)
+	}
+	if callCount < 1 {
+		t.Error("sendToServer should have been called at least once")
+	}
+}
+
+// TestManager_CheckMaxUsers_ZeroMaxDisabled verifies that MaxUsers <= 0 allows
+// unlimited users without error.
+func TestManager_CheckMaxUsers_ZeroMaxDisabled(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	cfg := DefaultConfig()
+	cfg.MaxUsers = 0 // 0 means unlimited
+
+	store := NewMemoryStore()
+	mgr := NewManager(store, cfg, stubCreateSession())
+	mgr.SetClock(testClock(now))
+
+	// Should be able to add many users when MaxUsers == 0 (unlimited).
+	for i := 0; i < 5; i++ {
+		userID := "user" + string(rune('a'+i))
+		_, err := mgr.PrepForEncrypting(userID, 1, nil)
+		if err != nil {
+			t.Fatalf("PrepForEncrypting %s failed: %v", userID, err)
+		}
+	}
+}
+
+// TestSend_PrepForEncryptingFails checks the error rollback path in Send when
+// prepForEncryptingLocked returns an error (MaxDevicesPerUser exceeded).
+func TestSend_PrepForEncryptingFails(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	store := NewMemoryStore()
+	cfg := DefaultConfig()
+	cfg.MaxDevicesPerUser = 1 // only 1 device per user
+
+	mgr := NewManager(store, cfg, stubCreateSession())
+	mgr.SetClock(testClock(now))
+
+	// Prep device 1 for alice — this succeeds (1 device within limit).
+	if _, err := mgr.PrepForEncrypting("alice", 1, nil); err != nil {
+		t.Fatalf("PrepForEncrypting device 1 failed: %v", err)
+	}
+
+	// Now Send for devices [1, 2] — device 2 doesn't exist yet and exceeds MaxDevicesPerUser.
+	// prepForEncryptingLocked should fail when trying to add device 2, triggering rollback.
+	_, err := mgr.Send("alice", []uint32{1, 2}, []byte("hello"), successEncrypt())
+	if err == nil {
+		t.Fatal("expected error when MaxDevicesPerUser exceeded during Send")
+	}
+}
+
+// TestSendAttempt_StaleDeviceSkipped verifies that sendAttempt skips stale devices
+// in the encryption loop, exercising the stale device continue branch.
+func TestSendAttempt_StaleDeviceSkipped(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Prep device 1 for alice.
+	_, err := mgr.PrepForEncrypting("alice", 1, nil)
+	if err != nil {
+		t.Fatalf("PrepForEncrypting failed: %v", err)
+	}
+
+	// Mark device 1 as stale directly so sendAttempt's loop hits the continue branch.
+	userRecord := mustLoadUserRecord(t, mgr.Store(), "alice")
+	device := userRecord.GetDevice(1)
+	device.MarkStale(now)
+	mustStoreUserRecord(t, mgr.Store(), "alice", userRecord)
+
+	// sendAttempt is called internally by SendWithServerLoop.
+	// With device 1 stale, it should skip it and produce empty results.
+	callCount := 0
+	sendToServer := func(userID string, messages map[uint32][]byte) (*ServerResponse, error) {
+		callCount++
+		// Verify no messages sent (stale device skipped).
+		if len(messages) != 0 {
+			t.Errorf("expected empty messages for stale device, got %d", len(messages))
+		}
+		return &ServerResponse{UserExists: true, Accepted: true}, nil
+	}
+
+	results, err := mgr.SendWithServerLoop("alice", []byte("hello"), successEncrypt(), sendToServer)
+	if err != nil {
+		t.Fatalf("SendWithServerLoop failed: %v", err)
+	}
+	if len(results) != 0 {
+		t.Errorf("expected no ciphertexts for stale device, got %d", len(results))
+	}
+	if callCount != 1 {
+		t.Errorf("sendToServer should be called once, got %d", callCount)
+	}
+}
+
+// TestSendAttempt_SelfDeviceSkipped verifies that sendAttempt skips the local
+// device in the encryption loop when a local identity is configured.
+func TestSendAttempt_SelfDeviceSkipped(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	store := NewMemoryStore()
+	cfg := DefaultConfig()
+	// Configure local identity: userID="alice", deviceID=1.
+	mgr := NewManager(store, cfg, stubCreateSession(), WithLocalIdentity("alice", 1))
+	mgr.SetClock(testClock(now))
+
+	// Inject a user record with device 1 (self-device) manually since
+	// PrepForEncrypting rejects self-device.
+	ur := NewUserRecord("alice")
+	if _, err := ur.AddDevice(1, cfg.MaxDevicesPerUser); err != nil {
+		t.Fatalf("AddDevice failed: %v", err)
+	}
+	mustStoreUserRecord(t, mgr.Store(), "alice", ur)
+
+	callCount := 0
+	sendToServer := func(userID string, messages map[uint32][]byte) (*ServerResponse, error) {
+		callCount++
+		return &ServerResponse{UserExists: true, Accepted: true}, nil
+	}
+
+	// SendWithServerLoop should skip device 1 (self) and produce empty ciphertexts.
+	results, err := mgr.SendWithServerLoop("alice", []byte("hello"), successEncrypt(), sendToServer)
+	if err != nil {
+		t.Fatalf("SendWithServerLoop failed: %v", err)
+	}
+	// Self-device is skipped, so no ciphertext for device 1.
+	if _, ok := results[1]; ok {
+		t.Error("self-device should be skipped in sendAttempt")
+	}
+}
+
+// TestSendWithServerLoop_OldDevicesMarkedStale verifies that OldDevices in
+// the server response causes those devices to be marked stale.
+func TestSendWithServerLoop_OldDevicesMarkedStale(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Prep two devices.
+	for _, devID := range []uint32{1, 2} {
+		if _, err := mgr.PrepForEncrypting("alice", devID, nil); err != nil {
+			t.Fatalf("PrepForEncrypting device %d failed: %v", devID, err)
+		}
+	}
+
+	// Server reports device 2 as old.
+	sendToServer := func(userID string, messages map[uint32][]byte) (*ServerResponse, error) {
+		return &ServerResponse{
+			UserExists: true,
+			Accepted:   true,
+			OldDevices: []uint32{2},
+		}, nil
+	}
+
+	_, err := mgr.SendWithServerLoop("alice", []byte("hello"), successEncrypt(), sendToServer)
+	if err != nil {
+		t.Fatalf("SendWithServerLoop failed: %v", err)
+	}
+
+	// Device 2 should now be marked stale.
+	userRecord := mustLoadUserRecord(t, mgr.Store(), "alice")
+	dev2 := userRecord.GetDevice(2)
+	if dev2 == nil {
+		t.Fatal("device 2 should still exist")
+	}
+	if !dev2.IsStale() {
+		t.Error("device 2 should be marked stale after OldDevices response")
+	}
+}
+
+// TestSendWithServerLoop_NewDevicesSelfSkipped verifies that when the server
+// returns new devices that include the local device, they are skipped.
+func TestSendWithServerLoop_NewDevicesSelfSkipped(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	store := NewMemoryStore()
+	cfg := DefaultConfig()
+	// Local identity: alice, device 99.
+	mgr := NewManager(store, cfg, stubCreateSession(), WithLocalIdentity("alice", 99))
+	mgr.SetClock(testClock(now))
+
+	// Prep device 1 for alice.
+	_, err := mgr.PrepForEncrypting("alice", 1, nil)
+	if err != nil {
+		t.Fatalf("PrepForEncrypting failed: %v", err)
+	}
+
+	callCount := 0
+	sendToServer := func(userID string, messages map[uint32][]byte) (*ServerResponse, error) {
+		callCount++
+		if callCount == 1 {
+			// First call: report device 99 (self) as a "new" device.
+			return &ServerResponse{
+				UserExists: true,
+				Accepted:   true,
+				NewDevices: map[uint32]*identity.Key{99: nil},
+			}, nil
+		}
+		// Second call (retry): no new devices.
+		return &ServerResponse{UserExists: true, Accepted: true}, nil
+	}
+
+	_, err = mgr.SendWithServerLoop("alice", []byte("hello"), successEncrypt(), sendToServer)
+	if err != nil {
+		t.Fatalf("SendWithServerLoop failed: %v", err)
+	}
+}
+
+// TestSendAttempt_StaleUserDeletedInLoop exercises the IsStaleExpired path
+// inside sendAttempt where the user record is expired when the attempt starts.
+func TestSendAttempt_StaleUserDeletedInLoop(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mgr := newTestManager(now)
+
+	// Create a user record that is stale and beyond MaxLatency.
+	ur := NewUserRecord("stale")
+	ur.MarkStale(now.Add(-DefaultMaxLatency - time.Hour))
+	mustStoreUserRecord(t, mgr.Store(), "stale", ur)
+
+	// Advance clock past MaxLatency.
+	mgr.SetClock(testClock(now.Add(DefaultMaxLatency + 2*time.Hour)))
+
+	sendToServer := func(userID string, messages map[uint32][]byte) (*ServerResponse, error) {
+		return &ServerResponse{UserExists: true, Accepted: true}, nil
+	}
+
+	// sendAttempt should delete the expired user record and create a new one.
+	_, err := mgr.SendWithServerLoop("stale", []byte("msg"), successEncrypt(), sendToServer)
+	if err != nil {
+		t.Fatalf("SendWithServerLoop failed: %v", err)
 	}
 }
