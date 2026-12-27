@@ -11,11 +11,16 @@ A Rust CLI for SPQR wire-format interop testing between Go and Rust libsignal.
 cargo build --release --manifest-path tests/interop/rust/Cargo.toml
 ```
 
-Or via the project Makefile:
+Or via the project Makefile, which builds the crate's three binaries
+(`libsignal-interop`, `interop_runner` and `wire_emitter`):
 
 ```
 make interop-live-build
 ```
+
+The build needs `protoc` and a libsignal checkout at the `/RUST_REV` commit, in
+a directory named `libsignal` beside this repository: `Cargo.toml` refers to
+its crates by relative path, even for this binary.
 
 ## Subcommands
 
@@ -25,7 +30,8 @@ arguments are plain text.
 
 ### `spqr-init --seed <u64> --direction <a2b|b2a>`
 
-Initialises SPQR state from the hardcoded shared auth key.
+Initialises SPQR state from the hardcoded shared auth key. `--seed` is
+required but not used.
 Emits: `{"state_hex":"..."}`.
 
 ### `spqr-send --seed <u64> --state-hex <hex>`
