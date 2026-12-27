@@ -355,17 +355,7 @@ func (pub *ServerPublicParams) CreateReceiptCredentialPresentation(
 	// Point arguments
 	Z := new(ristretto255.Element).ScalarMult(z, I)
 
-	pointArgs := poksho.NewPointArgs()
-	pointArgs.Add("Z", Z)
-	pointArgs.Add("I", I)
-	pointArgs.Add("C_x0", Cx0)
-	pointArgs.Add("C_x1", Cx1)
-	pointArgs.Add("C_y1", Cy1)
-	pointArgs.Add("C_y2", Cy2)
-	pointArgs.Add("G_x0", legacySys.Gx0)
-	pointArgs.Add("G_x1", legacySys.Gx1)
-	pointArgs.Add("G_y1", legacySys.Gy[0])
-	pointArgs.Add("G_y2", legacySys.Gy[1])
+	pointArgs := receiptCredentialPresentationPointArgs(Z, I, Cx0, Cx1, Cy1, Cy2)
 
 	proofRandomness := sho.SqueezeAndRatchet(RandomnessLen)
 	st := receiptCredentialPresentationStatement()
@@ -394,7 +384,6 @@ func (pub *ServerPublicParams) CreateReceiptCredentialPresentation(
 func (s *ServerSecretParams) VerifyReceiptCredentialPresentation(
 	presentation *ReceiptCredentialPresentation,
 ) error {
-	legacySys := zkcredential.GetLegacySystemParams()
 	priv := s.ReceiptCredentialsKeyPair.PrivateKey()
 	credPubKey := s.ReceiptCredentialsKeyPair.PublicKey()
 
@@ -421,17 +410,9 @@ func (s *ServerSecretParams) VerifyReceiptCredentialPresentation(
 
 	I := credPubKey.GetI(LegacyReceiptCredentialConfig.NumAttrs)
 
-	pointArgs := poksho.NewPointArgs()
-	pointArgs.Add("Z", Z)
-	pointArgs.Add("I", I)
-	pointArgs.Add("C_x0", presentation.Cx0)
-	pointArgs.Add("C_x1", presentation.Cx1)
-	pointArgs.Add("C_y1", presentation.Cy1)
-	pointArgs.Add("C_y2", presentation.Cy2)
-	pointArgs.Add("G_x0", legacySys.Gx0)
-	pointArgs.Add("G_x1", legacySys.Gx1)
-	pointArgs.Add("G_y1", legacySys.Gy[0])
-	pointArgs.Add("G_y2", legacySys.Gy[1])
+	pointArgs := receiptCredentialPresentationPointArgs(
+		Z, I, presentation.Cx0, presentation.Cx1, presentation.Cy1, presentation.Cy2,
+	)
 
 	st := receiptCredentialPresentationStatement()
 	err := st.VerifyProof(presentation.PokshoProof, pointArgs, nil)
@@ -439,6 +420,25 @@ func (s *ServerSecretParams) VerifyReceiptCredentialPresentation(
 		return &ZkGroupVerificationFailure{Context: "receipt presentation verification failed"}
 	}
 	return nil
+}
+
+// receiptCredentialPresentationPointArgs builds the point arguments that
+// creating and verifying a presentation share.
+func receiptCredentialPresentationPointArgs(Z, I, Cx0, Cx1, Cy1, Cy2 *ristretto255.Element) *poksho.PointArgs {
+	legacySys := zkcredential.GetLegacySystemParams()
+
+	pointArgs := poksho.NewPointArgs()
+	pointArgs.Add("Z", Z)
+	pointArgs.Add("I", I)
+	pointArgs.Add("C_x0", Cx0)
+	pointArgs.Add("C_x1", Cx1)
+	pointArgs.Add("C_y1", Cy1)
+	pointArgs.Add("C_y2", Cy2)
+	pointArgs.Add("G_x0", legacySys.Gx0)
+	pointArgs.Add("G_x1", legacySys.Gx1)
+	pointArgs.Add("G_y1", legacySys.Gy[0])
+	pointArgs.Add("G_y2", legacySys.Gy[1])
+	return pointArgs
 }
 
 // receiptCredentialPresentationStatement returns the poksho statement for
@@ -477,7 +477,6 @@ func receiptCredentialIssuanceProofNew(
 ) ([]byte, error) {
 	legacySys := zkcredential.GetLegacySystemParams()
 	priv := keyPair.PrivateKey()
-	credPubKey := keyPair.PublicKey()
 
 	m1Scalar := CalcReceiptM1(receiptExpirationTime, receiptLevel)
 
@@ -490,28 +489,19 @@ func receiptCredentialIssuanceProofNew(
 	scalarArgs.Add("y2", priv.Y[1])
 	scalarArgs.Add("rprime", blindedCred.rprime)
 
-	I := credPubKey.GetI(LegacyReceiptCredentialConfig.NumAttrs)
-	GVminusI := new(ristretto255.Element).Subtract(legacySys.GV, I)
-	tU := new(ristretto255.Element).ScalarMult(blindedCred.t, blindedCred.U)
-	M1Point := new(ristretto255.Element).ScalarMult(m1Scalar, legacySys.Gm[0])
-
-	pointArgs := poksho.NewPointArgs()
-	pointArgs.Add("C_W", credPubKey.CW)
-	pointArgs.Add("G_w", legacySys.Gw)
-	pointArgs.Add("G_wprime", legacySys.Gwprime)
-	pointArgs.Add("G_V-I", GVminusI)
-	pointArgs.Add("G_x0", legacySys.Gx0)
-	pointArgs.Add("G_x1", legacySys.Gx1)
-	pointArgs.Add("G_y1", legacySys.Gy[0])
-	pointArgs.Add("G_y2", legacySys.Gy[1])
-	pointArgs.Add("S1", blindedCred.S1)
-	pointArgs.Add("D1", request.D1)
-	pointArgs.Add("S2", blindedCred.S2)
-	pointArgs.Add("D2", request.D2)
-	pointArgs.Add("Y", requestPublicKey)
-	pointArgs.Add("U", blindedCred.U)
-	pointArgs.Add("tU", tU)
-	pointArgs.Add("M1", M1Point)
+	M1 := new(ristretto255.Element).ScalarMult(m1Scalar, legacySys.Gm[0])
+	pointArgs := receiptCredentialIssuancePointArgs(
+		keyPair.PublicKey(),
+		requestPublicKey,
+		request,
+		&blindedReceiptCredential{
+			t:  blindedCred.t,
+			U:  blindedCred.U,
+			S1: blindedCred.S1,
+			S2: blindedCred.S2,
+		},
+		M1,
+	)
 
 	proofRandomness := sho.SqueezeAndRatchet(RandomnessLen)
 	st := receiptCredentialIssuanceStatement()
@@ -527,9 +517,23 @@ func receiptCredentialIssuanceProofVerify(
 	blindedCred *blindedReceiptCredential,
 	receiptStruct *ReceiptStruct,
 ) error {
-	legacySys := zkcredential.GetLegacySystemParams()
-
 	M := ConvertToPointsReceiptStruct(receiptStruct)
+	pointArgs := receiptCredentialIssuancePointArgs(credPubKey, requestPublicKey, request, blindedCred, M[0])
+
+	st := receiptCredentialIssuanceStatement()
+	return st.VerifyProof(proofBytes, pointArgs, nil)
+}
+
+// receiptCredentialIssuancePointArgs builds the point arguments that proving
+// and verifying an issuance share.
+func receiptCredentialIssuancePointArgs(
+	credPubKey *zkcredential.CredentialPublicKey,
+	requestPublicKey *ristretto255.Element,
+	request *receiptCredentialRequestCiphertext,
+	blindedCred *blindedReceiptCredential,
+	M1 *ristretto255.Element,
+) *poksho.PointArgs {
+	legacySys := zkcredential.GetLegacySystemParams()
 
 	I := credPubKey.GetI(LegacyReceiptCredentialConfig.NumAttrs)
 	GVminusI := new(ristretto255.Element).Subtract(legacySys.GV, I)
@@ -551,8 +555,7 @@ func receiptCredentialIssuanceProofVerify(
 	pointArgs.Add("Y", requestPublicKey)
 	pointArgs.Add("U", blindedCred.U)
 	pointArgs.Add("tU", tU)
-	pointArgs.Add("M1", M[0])
+	pointArgs.Add("M1", M1)
 
-	st := receiptCredentialIssuanceStatement()
-	return st.VerifyProof(proofBytes, pointArgs, nil)
+	return pointArgs
 }

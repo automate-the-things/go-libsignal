@@ -116,8 +116,10 @@ func (e *ErrUnexpectedReservedByte) Error() string {
 	return fmt.Sprintf("zkgroup: unexpected reserved byte %d", e.Value)
 }
 
-// ErrUnknownPresentationVersion indicates that the first byte of a serialized
-// credential presentation does not correspond to any known version (V1–V4).
+// ErrUnknownPresentationVersion indicates that the version byte of a serialized
+// presentation or auth credential is not one that the operation accepts. This
+// includes known versions that are not supported there, such as V1–V3 for auth
+// credential presentations.
 type ErrUnknownPresentationVersion struct {
 	Version byte
 }

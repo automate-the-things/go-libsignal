@@ -6,18 +6,6 @@ import (
 	"github.com/jeremyhahn/go-libsignal/pkg/zkcredential"
 )
 
-// authCredentialWithPniZkcLen is the wire length of a serialized
-// AuthCredentialWithPniZkc in bincode format:
-// 1 (version) + 96 (Credential: t:32 ‖ U:32 ‖ V:32)
-// + 80 (UIDStruct ACI: bytes:16 ‖ M1:32 ‖ M2:32)
-// + 80 (UIDStruct PNI: bytes:16 ‖ M1:32 ‖ M2:32)
-// + 8 (redemption_time LE u64)
-// = 265 bytes.
-//
-// Matches Rust constant AUTH_CREDENTIAL_WITH_PNI_LEN = 265 in
-// zkgroup/src/common/constants.rs.
-const authCredentialWithPniZkcLen = 265
-
 // authCredentialWithPniZkcLabel is the credential label for zkcredential-based
 // auth credentials. Matches Rust CREDENTIAL_LABEL in zkc.rs.
 var authCredentialWithPniZkcLabel = []byte("20240222_Signal_AuthCredentialZkc")
@@ -132,7 +120,7 @@ func (c *AuthCredentialWithPniZkc) Serialize() ([]byte, error) {
 	aciBytes := c.ACI.Serialize()
 	pniBytes := c.PNI.Serialize()
 
-	out := make([]byte, 0, authCredentialWithPniZkcLen)
+	out := make([]byte, 0, AuthCredentialWithPniLen)
 	out = append(out, byte(AuthCredentialWithPniVersionZkc))
 	out = append(out, credBytes...)
 	out = append(out, aciBytes...)
@@ -162,8 +150,8 @@ func (c *AuthCredentialWithPniZkc) Serialize() ([]byte, error) {
 // Mirrors Rust bincode::deserialize::<AuthCredentialWithPniZkc> from
 // zkgroup/src/api/auth/auth_credential_with_pni/zkc.rs.
 func DeserializeAuthCredentialWithPniZkc(b []byte) (*AuthCredentialWithPniZkc, error) {
-	if len(b) != authCredentialWithPniZkcLen {
-		return nil, &ErrInvalidCredentialLength{Got: len(b), Want: authCredentialWithPniZkcLen}
+	if len(b) != AuthCredentialWithPniLen {
+		return nil, &ErrInvalidCredentialLength{Got: len(b), Want: AuthCredentialWithPniLen}
 	}
 	if b[0] != byte(AuthCredentialWithPniVersionZkc) {
 		return nil, &ErrUnknownPresentationVersion{Version: b[0]}
@@ -198,6 +186,24 @@ func DeserializeAuthCredentialWithPniZkc(b []byte) (*AuthCredentialWithPniZkc, e
 	}, nil
 }
 
+// newAuthCredentialIssuanceBuilder returns the issuance proof builder that the
+// issuing and the receiving side share. op names the operation in errors.
+func newAuthCredentialIssuanceBuilder(
+	op string,
+	aci, pni *UIDStruct,
+	redemptionTime Timestamp,
+) (*zkcredential.IssuanceProofBuilder, error) {
+	builder := zkcredential.NewIssuanceProofBuilder(authCredentialWithPniZkcLabel)
+	if err := builder.AddAttribute(aci); err != nil {
+		return nil, &ZkGroupVerificationFailure{Context: "auth zkc " + op + ": add aci attribute: " + err.Error()}
+	}
+	if err := builder.AddAttribute(pni); err != nil {
+		return nil, &ZkGroupVerificationFailure{Context: "auth zkc " + op + ": add pni attribute: " + err.Error()}
+	}
+	builder.AddPublicAttribute(redemptionTime)
+	return builder, nil
+}
+
 // IssueAuthCredentialWithPniZkc issues an auth credential with PNI using the
 // zkcredential system. This is a server-side operation.
 //
@@ -211,14 +217,10 @@ func (s *ServerSecretParams) IssueAuthCredentialWithPniZkc(
 	aciStruct := NewUIDStructFromServiceID(aci)
 	pniStruct := NewUIDStructFromServiceID(pni)
 
-	builder := zkcredential.NewIssuanceProofBuilder(authCredentialWithPniZkcLabel)
-	if err := builder.AddAttribute(aciStruct); err != nil {
-		return nil, &ZkGroupVerificationFailure{Context: "auth zkc issue: add aci attribute: " + err.Error()}
+	builder, err := newAuthCredentialIssuanceBuilder("issue", aciStruct, pniStruct, redemptionTime)
+	if err != nil {
+		return nil, err
 	}
-	if err := builder.AddAttribute(pniStruct); err != nil {
-		return nil, &ZkGroupVerificationFailure{Context: "auth zkc issue: add pni attribute: " + err.Error()}
-	}
-	builder.AddPublicAttribute(redemptionTime)
 
 	proof, err := builder.Issue(s.GenericCredentialKeyPair, randomness)
 	if err != nil {
@@ -248,14 +250,10 @@ func (pub *ServerPublicParams) ReceiveAuthCredentialWithPniZkc(
 	aciStruct := NewUIDStructFromServiceID(aci)
 	pniStruct := NewUIDStructFromServiceID(pni)
 
-	builder := zkcredential.NewIssuanceProofBuilder(authCredentialWithPniZkcLabel)
-	if err := builder.AddAttribute(aciStruct); err != nil {
-		return nil, &ZkGroupVerificationFailure{Context: "auth zkc receive: add aci attribute: " + err.Error()}
+	builder, err := newAuthCredentialIssuanceBuilder("receive", aciStruct, pniStruct, redemptionTime)
+	if err != nil {
+		return nil, err
 	}
-	if err := builder.AddAttribute(pniStruct); err != nil {
-		return nil, &ZkGroupVerificationFailure{Context: "auth zkc receive: add pni attribute: " + err.Error()}
-	}
-	builder.AddPublicAttribute(redemptionTime)
 
 	credential, err := builder.Verify(pub.GenericCredentialPublicKey, response.Proof)
 	if err != nil {
@@ -350,8 +348,9 @@ func (s *ServerSecretParams) VerifyAuthCredentialWithPniZkcPresentation(
 //	[proof+128..proof+136] redemption_time (8-byte LE u64, seconds since epoch)
 //
 // Returns ErrUnknownPresentationVersion for any version byte other than 0x03,
-// ErrDataTooShort for empty or truncated input, and ZkGroupDeserializationFailure
-// for malformed point encodings.
+// ErrDataTooShort for empty input or input that ends after the proof but before
+// the last field, and ZkGroupDeserializationFailure for a truncated or malformed
+// proof and for malformed point encodings.
 func DeserializeAnyAuthCredentialPresentation(data []byte) (*AnyAuthCredentialPresentation, error) {
 	if len(data) == 0 {
 		return nil, &ErrDataTooShort{}

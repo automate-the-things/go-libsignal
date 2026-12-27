@@ -28,7 +28,8 @@ const (
 	presentationProofLenSize    = 8                                                   // bincode u64 length prefix
 	presentationCiphertextSize  = 64                                                  // EA1 (32) + EA2 (32)
 
-	// presentationV1MinLen is the minimum meaningful length: version + 8 points + 8-byte vec-len prefix.
+	// presentationV1MinLen is the minimum meaningful length of every version:
+	// version + 8 points + 8-byte vec-len prefix.
 	presentationV1MinLen = 1 + presentationProofPointsLen + presentationProofLenSize // 265
 )
 
@@ -114,11 +115,11 @@ func decodeCiphertextAt(data []byte, off int) (*zkcredential.Ciphertext, error) 
 }
 
 // decodeRistrettoPoint decodes a single compressed Ristretto255 point from
-// a 32-byte slice.
-func decodeRistrettoPoint(b []byte, name string) (*ristretto255.Element, error) {
+// a 32-byte slice. typeName is used in the error.
+func decodeRistrettoPoint(b []byte, typeName string) (*ristretto255.Element, error) {
 	el := ristretto255.NewIdentityElement()
 	if _, err := el.SetCanonicalBytes(b); err != nil {
-		return nil, &ZkGroupDeserializationFailure{TypeName: "presentation point " + name}
+		return nil, &ZkGroupDeserializationFailure{TypeName: typeName}
 	}
 	return el, nil
 }
@@ -137,9 +138,7 @@ func decodeRistrettoPoint(b []byte, name string) (*ristretto255.Element, error) 
 //	[N+64..N+128] profile_key_enc_ciphertext (EA1 ∥ EA2)
 //	[N+128..N+136] credential_expiration_time (8-byte LE u64, seconds since epoch)
 func deserializeExpiringProfileKeyCredentialPresentation(data []byte) (*ExpiringProfileKeyCredentialPresentation, error) {
-	// 8 proof points + 8-byte vec length prefix, minimum before proof bytes.
-	const minLen = 1 + presentationProofPointsLen + presentationProofLenSize
-	if len(data) < minLen {
+	if len(data) < presentationV1MinLen {
 		return nil, &ErrDataTooShort{}
 	}
 
@@ -147,7 +146,7 @@ func deserializeExpiringProfileKeyCredentialPresentation(data []byte) (*Expiring
 	pts := make([]*ristretto255.Element, 8)
 	names := [8]string{"C_x0", "C_x1", "C_y1", "C_y2", "C_y3", "C_y4", "C_y5", "C_V"}
 	for i := range pts {
-		p, err := decodeRistrettoPoint(data[off:off+32], names[i])
+		p, err := decodeRistrettoPoint(data[off:off+32], "presentation point "+names[i])
 		if err != nil {
 			return nil, err
 		}
@@ -182,9 +181,6 @@ func deserializeExpiringProfileKeyCredentialPresentation(data []byte) (*Expiring
 	}
 	off += presentationCiphertextSize
 
-	if len(data) < off+8 {
-		return nil, &ErrDataTooShort{}
-	}
 	expSeconds := binary.LittleEndian.Uint64(data[off : off+8])
 	off += 8
 
@@ -217,7 +213,6 @@ func deserializeExpiringProfileKeyCredentialPresentation(data []byte) (*Expiring
 // (the Rust reference also marks V1 verification as removed), but the
 // ciphertexts remain structurally accessible.
 type ProfileKeyCredentialPresentationV1 struct {
-	proof                   *profileKeyCredentialPresentationProofV1
 	UIDEncCiphertext        *UUIDCiphertext
 	ProfileKeyEncCiphertext *ProfileKeyCiphertext
 }
@@ -239,7 +234,6 @@ func (p *ProfileKeyCredentialPresentationV1) GetProfileKeyCiphertext() *ProfileK
 // structure. Like V1, it is deserialization-only; no new V2 credentials are
 // issued.
 type ProfileKeyCredentialPresentationV2 struct {
-	proof                   *profileKeyCredentialPresentationProofV1
 	UIDEncCiphertext        *UUIDCiphertext
 	ProfileKeyEncCiphertext *ProfileKeyCiphertext
 }
@@ -254,36 +248,46 @@ func (p *ProfileKeyCredentialPresentationV2) GetProfileKeyCiphertext() *ProfileK
 	return p.ProfileKeyEncCiphertext
 }
 
-// deserializeProfileKeyCredentialPresentationV1 parses a full V1 presentation
-// from bytes. The leading version byte must already have been validated as
-// PresentationVersion1 (0x00) by the caller.
-func deserializeProfileKeyCredentialPresentationV1(data []byte) (*ProfileKeyCredentialPresentationV1, error) {
+// decodeLegacyPresentation parses the wire format that V1 and V2 share and
+// returns its two ciphertexts. The proof must be well-formed, but it is not
+// kept, because V1 and V2 proofs are not verified. typeName is used in errors.
+func decodeLegacyPresentation(data []byte, typeName string) (*UUIDCiphertext, *ProfileKeyCiphertext, error) {
 	if len(data) < presentationV1MinLen {
-		return nil, &ErrDataTooShort{}
+		return nil, nil, &ErrDataTooShort{}
 	}
-	proof, consumed, err := decodeProfileKeyCredentialPresentationProofV1(data[1:])
+	_, consumed, err := decodeProfileKeyCredentialPresentationProofV1(data[1:])
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	off := 1 + consumed
 	uidCT, err := decodeCiphertextAt(data, off)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	off += presentationCiphertextSize
 	pkCT, err := decodeCiphertextAt(data, off)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	off += presentationCiphertextSize
 	// Rust's reject_trailing_bytes(): the entire input must be consumed.
 	if off != len(data) {
-		return nil, &ErrTrailingBytes{TypeName: "ProfileKeyCredentialPresentationV1", Count: len(data) - off}
+		return nil, nil, &ErrTrailingBytes{TypeName: typeName, Count: len(data) - off}
+	}
+	return &UUIDCiphertext{Ciphertext: uidCT}, &ProfileKeyCiphertext{Ciphertext: pkCT}, nil
+}
+
+// deserializeProfileKeyCredentialPresentationV1 parses a full V1 presentation
+// from bytes. The leading version byte must already have been validated as
+// PresentationVersion1 (0x00) by the caller.
+func deserializeProfileKeyCredentialPresentationV1(data []byte) (*ProfileKeyCredentialPresentationV1, error) {
+	uidCT, pkCT, err := decodeLegacyPresentation(data, "ProfileKeyCredentialPresentationV1")
+	if err != nil {
+		return nil, err
 	}
 	return &ProfileKeyCredentialPresentationV1{
-		proof:                   proof,
-		UIDEncCiphertext:        &UUIDCiphertext{Ciphertext: uidCT},
-		ProfileKeyEncCiphertext: &ProfileKeyCiphertext{Ciphertext: pkCT},
+		UIDEncCiphertext:        uidCT,
+		ProfileKeyEncCiphertext: pkCT,
 	}, nil
 }
 
@@ -291,32 +295,13 @@ func deserializeProfileKeyCredentialPresentationV1(data []byte) (*ProfileKeyCred
 // from bytes. The leading version byte must already have been validated as
 // PresentationVersion2 (0x01) by the caller.
 func deserializeProfileKeyCredentialPresentationV2(data []byte) (*ProfileKeyCredentialPresentationV2, error) {
-	if len(data) < presentationV1MinLen {
-		return nil, &ErrDataTooShort{}
-	}
-	proof, consumed, err := decodeProfileKeyCredentialPresentationProofV1(data[1:])
+	uidCT, pkCT, err := decodeLegacyPresentation(data, "ProfileKeyCredentialPresentationV2")
 	if err != nil {
 		return nil, err
-	}
-	off := 1 + consumed
-	uidCT, err := decodeCiphertextAt(data, off)
-	if err != nil {
-		return nil, err
-	}
-	off += presentationCiphertextSize
-	pkCT, err := decodeCiphertextAt(data, off)
-	if err != nil {
-		return nil, err
-	}
-	off += presentationCiphertextSize
-	// Rust's reject_trailing_bytes(): the entire input must be consumed.
-	if off != len(data) {
-		return nil, &ErrTrailingBytes{TypeName: "ProfileKeyCredentialPresentationV2", Count: len(data) - off}
 	}
 	return &ProfileKeyCredentialPresentationV2{
-		proof:                   proof,
-		UIDEncCiphertext:        &UUIDCiphertext{Ciphertext: uidCT},
-		ProfileKeyEncCiphertext: &ProfileKeyCiphertext{Ciphertext: pkCT},
+		UIDEncCiphertext:        uidCT,
+		ProfileKeyEncCiphertext: pkCT,
 	}, nil
 }
 

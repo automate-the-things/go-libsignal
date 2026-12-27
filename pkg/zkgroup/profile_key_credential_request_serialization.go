@@ -76,31 +76,24 @@ func DeserializeProfileKeyCredentialRequest(data []byte) (*ProfileKeyCredentialR
 		return nil, &ErrUnexpectedReservedByte{Value: data[0]}
 	}
 
-	decode := func(b []byte) (*ristretto255.Element, error) {
-		el := new(ristretto255.Element)
-		if _, err := el.SetCanonicalBytes(b); err != nil {
-			return nil, &ZkGroupDeserializationFailure{TypeName: "ProfileKeyCredentialRequest"}
-		}
-		return el, nil
-	}
-
-	publicKey, err := decode(data[1:33])
+	const typeName = "ProfileKeyCredentialRequest"
+	publicKey, err := decodeRistrettoPoint(data[1:33], typeName)
 	if err != nil {
 		return nil, err
 	}
-	d1, err := decode(data[33:65])
+	d1, err := decodeRistrettoPoint(data[33:65], typeName)
 	if err != nil {
 		return nil, err
 	}
-	d2, err := decode(data[65:97])
+	d2, err := decodeRistrettoPoint(data[65:97], typeName)
 	if err != nil {
 		return nil, err
 	}
-	e1, err := decode(data[97:129])
+	e1, err := decodeRistrettoPoint(data[97:129], typeName)
 	if err != nil {
 		return nil, err
 	}
-	e2, err := decode(data[129:161])
+	e2, err := decodeRistrettoPoint(data[129:161], typeName)
 	if err != nil {
 		return nil, err
 	}
@@ -149,23 +142,16 @@ func DeserializeProfileKeyCommitment(data []byte) (*ProfileKeyCommitment, error)
 		return nil, &ErrUnexpectedReservedByte{Value: data[0]}
 	}
 
-	decode := func(b []byte) (*ristretto255.Element, error) {
-		el := new(ristretto255.Element)
-		if _, err := el.SetCanonicalBytes(b); err != nil {
-			return nil, &ZkGroupDeserializationFailure{TypeName: "ProfileKeyCommitment"}
-		}
-		return el, nil
-	}
-
-	j1, err := decode(data[1:33])
+	const typeName = "ProfileKeyCommitment"
+	j1, err := decodeRistrettoPoint(data[1:33], typeName)
 	if err != nil {
 		return nil, err
 	}
-	j2, err := decode(data[33:65])
+	j2, err := decodeRistrettoPoint(data[33:65], typeName)
 	if err != nil {
 		return nil, err
 	}
-	j3, err := decode(data[65:97])
+	j3, err := decodeRistrettoPoint(data[65:97], typeName)
 	if err != nil {
 		return nil, err
 	}
@@ -219,27 +205,20 @@ func DeserializeExpiringProfileKeyCredentialResponse(data []byte) (*ExpiringProf
 		return nil, &ErrUnexpectedReservedByte{Value: data[0]}
 	}
 
-	decodeEl := func(b []byte) (*ristretto255.Element, error) {
-		el := new(ristretto255.Element)
-		if _, err := el.SetCanonicalBytes(b); err != nil {
-			return nil, &ZkGroupDeserializationFailure{TypeName: "ExpiringProfileKeyCredentialResponse"}
-		}
-		return el, nil
-	}
-
+	const typeName = "ExpiringProfileKeyCredentialResponse"
 	tScalar := new(ristretto255.Scalar)
 	if _, err := tScalar.SetCanonicalBytes(data[1:33]); err != nil {
 		return nil, &ZkGroupDeserializationFailure{TypeName: "ExpiringProfileKeyCredentialResponse"}
 	}
-	u, err := decodeEl(data[33:65])
+	u, err := decodeRistrettoPoint(data[33:65], typeName)
 	if err != nil {
 		return nil, err
 	}
-	s1, err := decodeEl(data[65:97])
+	s1, err := decodeRistrettoPoint(data[65:97], typeName)
 	if err != nil {
 		return nil, err
 	}
-	s2, err := decodeEl(data[97:129])
+	s2, err := decodeRistrettoPoint(data[97:129], typeName)
 	if err != nil {
 		return nil, err
 	}

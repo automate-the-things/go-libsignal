@@ -176,24 +176,6 @@ func TestServiceID(t *testing.T) {
 	})
 }
 
-func TestEncodeRedemptionTime(t *testing.T) {
-	sc := encodeRedemptionTime(1000)
-	if sc == nil {
-		t.Fatal("returned nil")
-	}
-	// Same input should produce same scalar
-	sc2 := encodeRedemptionTime(1000)
-	if sc.Equal(sc2) != 1 {
-		t.Error("not deterministic")
-	}
-
-	// Different inputs should differ
-	sc3 := encodeRedemptionTime(2000)
-	if sc.Equal(sc3) == 1 {
-		t.Error("different inputs produced same scalar")
-	}
-}
-
 func TestEncodeReceiptSerialBytes(t *testing.T) {
 	var serial ReceiptSerialBytes
 	for i := range serial {
@@ -206,13 +188,6 @@ func TestEncodeReceiptSerialBytes(t *testing.T) {
 	sc2 := encodeReceiptSerialBytes(serial)
 	if sc.Equal(sc2) != 1 {
 		t.Error("not deterministic")
-	}
-}
-
-func TestHexEncode(t *testing.T) {
-	result := hexEncode([]byte{0xAB, 0xCD})
-	if result != "abcd" {
-		t.Errorf("hexEncode = %q, want %q", result, "abcd")
 	}
 }
 
@@ -257,25 +232,6 @@ func TestDeserialize(t *testing.T) {
 	})
 }
 
-func TestEncodeRedemptionTimeZero(t *testing.T) {
-	sc := encodeRedemptionTime(0)
-	if sc == nil {
-		t.Fatal("returned nil for zero")
-	}
-}
-
-func TestEncodeRedemptionTimeMaxUint32(t *testing.T) {
-	sc := encodeRedemptionTime(^uint32(0))
-	if sc == nil {
-		t.Fatal("returned nil for max uint32")
-	}
-	// Should produce a valid non-zero scalar.
-	sc2 := encodeRedemptionTime(0)
-	if sc.Equal(sc2) == 1 {
-		t.Error("max uint32 should differ from zero")
-	}
-}
-
 func TestEncodeReceiptSerialBytesZero(t *testing.T) {
 	var serial ReceiptSerialBytes
 	sc := encodeReceiptSerialBytes(serial)
@@ -298,13 +254,6 @@ func TestEncodeReceiptSerialBytesMaxValue(t *testing.T) {
 	sc2 := encodeReceiptSerialBytes(serial)
 	if sc.Equal(sc2) != 1 {
 		t.Error("not deterministic for max serial")
-	}
-}
-
-func TestHexEncodeEmpty(t *testing.T) {
-	result := hexEncode(nil)
-	if result != "" {
-		t.Errorf("hexEncode(nil) = %q, want empty", result)
 	}
 }
 

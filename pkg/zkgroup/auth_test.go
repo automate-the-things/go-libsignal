@@ -390,8 +390,8 @@ func TestAuthCredentialWithPniZkcSerializeRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Serialize: %v", err)
 	}
-	if len(wire) != authCredentialWithPniZkcLen {
-		t.Fatalf("Serialize produced %d bytes, want %d", len(wire), authCredentialWithPniZkcLen)
+	if len(wire) != AuthCredentialWithPniLen {
+		t.Fatalf("Serialize produced %d bytes, want %d", len(wire), AuthCredentialWithPniLen)
 	}
 	// Version byte must be AuthCredentialWithPniVersionZkc (0x03).
 	if wire[0] != byte(AuthCredentialWithPniVersionZkc) {
@@ -476,8 +476,8 @@ func TestDeserializeAuthCredentialWithPniZkc_InvalidLength(t *testing.T) {
 			if !found {
 				t.Fatalf("expected *ErrInvalidCredentialLength, got %T: %v", err, err)
 			}
-			if lenErr.Want != authCredentialWithPniZkcLen {
-				t.Errorf("Want = %d, expected %d", lenErr.Want, authCredentialWithPniZkcLen)
+			if lenErr.Want != AuthCredentialWithPniLen {
+				t.Errorf("Want = %d, expected %d", lenErr.Want, AuthCredentialWithPniLen)
 			}
 		})
 	}
