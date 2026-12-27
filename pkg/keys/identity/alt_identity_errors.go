@@ -19,8 +19,8 @@ func (e *ErrAltIdentitySignFailedType) Error() string {
 	return "identity: alternate-identity sign operation failed"
 }
 
-// ErrAltIdentitySignFailed is returned when SignAlternateIdentity fails to
-// produce a signature (e.g., nil private key).
+// ErrAltIdentitySignFailed is not returned by this package: SignAlternateIdentity
+// reports a failed signature as *ErrAltIdentitySignOperation.
 var ErrAltIdentitySignFailed error = &ErrAltIdentitySignFailedType{}
 
 // ErrAltIdentitySignOperation wraps an underlying sign error with context.

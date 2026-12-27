@@ -31,7 +31,8 @@ type Loggable interface {
 	Configure(settings string)
 }
 
-// Setup configures the shared logger to use the provided logger.
+// Setup configures the shared logger to use the provided logger. Neither the
+// pointer nor the Loggable it points to may be nil.
 // It is safe to call from multiple goroutines.
 func Setup(logger *Loggable) {
 	atomicLogger.Store(&loggerHolder{l: *logger})
@@ -83,7 +84,9 @@ func getCaller() string {
 }
 
 /*
- * Package-level logging functions used by the library.
+ * Package-level logging functions used by the library. When no logger has
+ * been set, the first of them to run installs a default logger and prints a
+ * notice to standard output.
  */
 
 // Debug prints debug level logs.

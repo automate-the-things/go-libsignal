@@ -36,7 +36,8 @@ func (r *Restore1) Zeroize() {
 
 // NewRestore1 creates a new first-phase restore request set for the given
 // servers. The password is used to derive the OPRF input. A random blinding
-// scalar is generated internally.
+// scalar is generated internally. No servers gives ErrBadData and an empty
+// password ErrEmptyPIN.
 func NewRestore1(serverIDs []uint64, password []byte) (*Restore1, error) {
 	if len(serverIDs) == 0 {
 		return nil, ErrBadData
@@ -94,7 +95,10 @@ func NewRestore1(serverIDs []uint64, password []byte) (*Restore1, error) {
 //
 // responses1 contains the serialized Response4 from each server.
 // handshakeHashes contains the TLS handshake hash for each server connection,
-// used as a channel binding in the Schnorr proof.
+// used as a channel binding in the Schnorr proof. Both must have one entry per
+// server, in the order of the server IDs, or an ErrNumServers error is returned.
+// A non-OK status gives an ErrRestoreFailed error when a tries count is known,
+// and ErrNoUsableVersion is returned when no version is common to all servers.
 func (r *Restore1) Restore2(responses1 [][]byte, handshakeHashes [][]byte) (*Restore2Result, error) {
 	n := len(r.serverIDs)
 	if len(responses1) != n || len(handshakeHashes) != n {
@@ -310,7 +314,7 @@ func (r *Restore2Result) Zeroize() {
 // Restore processes the second-phase responses and reconstructs the encryption
 // key by XOR-combining the encryption secret shares from all servers. The
 // returned secret is in guarded memory and must be destroyed by the caller
-// when no longer needed.
+// when no longer needed. A non-OK status gives an ErrRestoreFailed error.
 func (r *Restore2Result) Restore(responses2 [][]byte) (*secret.Secret, error) {
 	n := len(r.serverIDs)
 	if len(responses2) != n {

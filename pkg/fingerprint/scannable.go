@@ -65,7 +65,9 @@ func (s *Scannable) Serialize() ([]byte, error) {
 }
 
 // DeserializeScannable decodes a protobuf-encoded CombinedFingerprints message
-// into a Scannable.
+// into a Scannable. It returns a *ParsingError if the message does not decode
+// or lacks the version or either fingerprint. Fingerprint contents are not
+// length-checked: each is truncated or zero-padded to 32 bytes.
 func DeserializeScannable(data []byte) (*Scannable, error) {
 	combined := &fingerprintpb.CombinedFingerprints{}
 	if err := proto.Unmarshal(data, combined); err != nil {
@@ -92,7 +94,9 @@ func DeserializeScannable(data []byte) (*Scannable, error) {
 // Compare verifies that a scanned fingerprint (from the remote party) matches
 // this fingerprint. The remote party's local fingerprint should equal our
 // remote fingerprint, and vice versa. Comparison uses constant-time operations
-// to avoid timing side channels.
+// to avoid timing side channels. It returns a *VersionMismatchError if the
+// versions differ, and a *ParsingError if the data does not decode or lacks
+// either fingerprint.
 func (s *Scannable) Compare(scannedData []byte) (bool, error) {
 	combined := &fingerprintpb.CombinedFingerprints{}
 	if err := proto.Unmarshal(scannedData, combined); err != nil {

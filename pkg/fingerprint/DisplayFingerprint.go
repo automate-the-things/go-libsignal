@@ -11,7 +11,9 @@ import (
 const minFingerprintLength = 30
 
 // NewDisplay will return a new displayable fingerprint.
-// Both local and remote fingerprint byte slices must be at least 30 bytes long.
+// Both local and remote fingerprint byte slices must be at least 30 bytes long;
+// otherwise it returns a *FingerprintTooShortError. Only the first 30 bytes
+// of each are used.
 func NewDisplay(localFingerprint, remoteFingerprint []byte) (*Display, error) {
 	if len(localFingerprint) < minFingerprintLength || len(remoteFingerprint) < minFingerprintLength {
 		shortest := len(localFingerprint)
@@ -32,7 +34,8 @@ type Display struct {
 	remoteFingerprintNumbers string
 }
 
-// DisplayText will return a string of the fingerprint numbers.
+// DisplayText returns the 60-digit fingerprint: the local and remote 30-digit
+// halves, the lexically smaller one first, so both parties see the same text.
 func (d *Display) DisplayText() string {
 	if d.localFingerprintNumbers < d.remoteFingerprintNumbers {
 		return d.localFingerprintNumbers + d.remoteFingerprintNumbers

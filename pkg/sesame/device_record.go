@@ -57,7 +57,8 @@ func (d *DeviceRecord) ActiveSession() *SessionWrapper {
 	return d.activeSession
 }
 
-// InactiveSessions returns the ordered list of inactive sessions.
+// InactiveSessions returns the ordered list of inactive sessions, most
+// recently deactivated first. The slice is the record's own, not a copy.
 func (d *DeviceRecord) InactiveSessions() []*SessionWrapper {
 	return d.inactiveSessions
 }
@@ -84,8 +85,8 @@ func (d *DeviceRecord) InsertSession(session *SessionWrapper, config *Config, no
 // section 4.2, a MAXSEND-expired session cannot be activated (only InsertSession
 // bypasses this check). If there is an existing active session, it is moved to
 // the front of the inactive sessions list.
-// Returns true if the session was activated, false if it was rejected
-// due to send expiration.
+// A nil config skips the expiration check. Returns true if the session was
+// activated, false if it was rejected due to send expiration.
 func (d *DeviceRecord) ActivateSession(session *SessionWrapper, config *Config, now time.Time) bool {
 	if config != nil && session.IsSendExpired(config, now) {
 		return false
@@ -136,8 +137,9 @@ func (d *DeviceRecord) ClearStale() {
 	d.staledAt = time.Time{}
 }
 
-// IsExpired returns true if any of the device's sessions have expired
-// according to the provided config and current time.
+// IsExpired returns true if the active session has exceeded MaxSend
+// according to the provided config and current time. Inactive sessions are
+// not checked.
 func (d *DeviceRecord) IsExpired(config *Config, now time.Time) bool {
 	if d.activeSession != nil && d.activeSession.IsSendExpired(config, now) {
 		return true
@@ -178,7 +180,7 @@ func (d *DeviceRecord) IsEmpty() bool {
 }
 
 // Clone creates a deep copy of the DeviceRecord. SessionWrappers are
-// deep-cloned to prevent mutable state leakage.
+// deep-cloned to prevent mutable state leakage; the identity key is shared.
 func (d *DeviceRecord) Clone() (*DeviceRecord, error) {
 	inactive := make([]*SessionWrapper, len(d.inactiveSessions))
 	for i, sw := range d.inactiveSessions {
@@ -218,8 +220,8 @@ func (d *DeviceRecord) SessionCount() int {
 // PromoteInactiveSession moves the inactive session at the given index to
 // the active position. Per Sesame spec section 4.2, the session is checked
 // for MAXSEND expiration BEFORE removing from the inactive list. If the
-// session is expired, it remains in the inactive list and the method
-// returns false. The previously active session (if any) is moved to the
+// session is expired, or the index is out of range, the inactive list is
+// unchanged and the method returns false. A nil config skips the check. The previously active session (if any) is moved to the
 // inactive list on success.
 func (d *DeviceRecord) PromoteInactiveSession(index int, config *Config, now time.Time) bool {
 	if index < 0 || index >= len(d.inactiveSessions) {

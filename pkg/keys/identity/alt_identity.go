@@ -41,7 +41,9 @@ func buildAltIdentityMessage(other *Key) []byte {
 // IdentityKeyPair::sign_alternate_identity (rust/protocol/src/identity_key.rs:138).
 //
 // randomness must be 64 bytes of cryptographically secure random data.
-// Use SignAlternateIdentityRandom for automatic randomness.
+// Use SignAlternateIdentityRandom for automatic randomness. Returns
+// ErrNilOtherKey for a nil other, or *ErrAltIdentitySignOperation when signing
+// fails.
 func (kp *KeyPair) SignAlternateIdentity(other *Key, randomness [64]byte) ([]byte, error) {
 	if other == nil {
 		return nil, ErrNilOtherKey

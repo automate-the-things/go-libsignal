@@ -85,6 +85,9 @@ func (k *KeyPair) PrivateKey() ecc.ECPrivateKeyable {
 //   - public_key  = 33-byte DjbType-prefixed (0x05) Curve25519 public key
 //   - private_key = 32-byte raw Curve25519 scalar
 //
+// The returned bytes hold the private key; the caller should zeroize them
+// after use.
+//
 // Rust source: rust/protocol/src/identity_key.rs — IdentityKeyPair::serialize (line 127)
 func (k *KeyPair) Serialize() ([]byte, error) {
 	privBytes := k.privateKey.Serialize()

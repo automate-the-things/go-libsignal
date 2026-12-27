@@ -14,7 +14,9 @@ import (
 // along with authentication commitments, then produces serialized protobuf
 // requests to send to each server.
 type OPRFBackup4 struct {
-	// Requests contains one serialized Request4 per server.
+	// Requests contains one serialized Request4 per server, in the order of
+	// the server IDs. Each carries that server's secret shares: send it only to
+	// its server and erase it once sent.
 	Requests [][]byte
 	// Output is the derived encryption key that the client uses to encrypt
 	// its secret before storing it. It is held in guarded memory and must be
@@ -31,7 +33,8 @@ func (b *OPRFBackup4) Zeroize() {
 
 // NewOPRFBackup4 creates a new OPRF-based backup request set for the given
 // servers. The password is used to derive the OPRF input, and maxTries sets
-// the server-side rate limit for restore attempts.
+// the server-side rate limit for restore attempts. No servers or a maxTries of
+// 0 gives ErrBadData, and an empty password ErrEmptyPIN.
 func NewOPRFBackup4(serverIDs []uint64, password []byte, maxTries uint32) (*OPRFBackup4, error) {
 	if len(serverIDs) == 0 {
 		return nil, ErrBadData
@@ -148,6 +151,7 @@ var authSecretAlloc = authSecret
 
 // FinalizeBackup4 processes server responses to backup requests. It verifies
 // that all servers returned OK status and returns the minimum tries remaining.
+// No responses, or a malformed one, gives ErrBadData.
 func FinalizeBackup4(responses [][]byte) (uint32, error) {
 	return minTriesRemaining(responses, (*svrpb.Response4).GetCreate)
 }

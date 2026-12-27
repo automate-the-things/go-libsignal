@@ -10,7 +10,8 @@ import (
 )
 
 // NewBundle returns a Bundle structure that contains a remote PreKey
-// and collection of associated items.
+// and collection of associated items. It stores the values as given and
+// verifies no signature.
 func NewBundle(registrationID, deviceID uint32, preKeyID *optional.Uint32, signedPreKeyID uint32,
 	preKeyPublic, signedPreKeyPublic ecc.ECPublicKeyable, signedPreKeySig [64]byte,
 	identityKey *identity.Key) *Bundle {
@@ -30,7 +31,8 @@ func NewBundle(registrationID, deviceID uint32, preKeyID *optional.Uint32, signe
 }
 
 // NewBundleWithKyber returns a Bundle that includes Kyber pre-key fields
-// for post-quantum key exchange support.
+// for post-quantum key exchange support. It stores the values as given and
+// verifies no signature.
 func NewBundleWithKyber(registrationID, deviceID uint32, preKeyID *optional.Uint32, signedPreKeyID uint32,
 	preKeyPublic, signedPreKeyPublic ecc.ECPublicKeyable, signedPreKeySig [64]byte,
 	identityKey *identity.Key,
@@ -74,12 +76,13 @@ func (b *Bundle) DeviceID() uint32 {
 	return b.deviceID
 }
 
-// PreKeyID returns the unique key ID for this PreKey.
+// PreKeyID returns the unique key ID for this PreKey, which is nil or empty
+// when the bundle carries no one-time PreKey.
 func (b *Bundle) PreKeyID() *optional.Uint32 {
 	return b.preKeyID
 }
 
-// PreKey returns the public key for this PreKey.
+// PreKey returns the public key for this PreKey, or nil if none was given.
 func (b *Bundle) PreKey() ecc.ECPublicKeyable {
 	return b.preKeyPublic
 }

@@ -50,7 +50,8 @@ func NewVarintDelimitedReader(r io.Reader) *VarintDelimitedReader {
 
 // ReadNext reads the next varint-delimited message. It returns the message
 // bytes and nil error on success, nil and nil at EOF, or nil and an error
-// if reading fails or the message is truncated.
+// if reading fails or the message is truncated. A declared length above
+// math.MaxUint32 gives *ErrVarintOverflow.
 func (v *VarintDelimitedReader) ReadNext() ([]byte, error) {
 	length, err := v.readNextVarint()
 	if err != nil {

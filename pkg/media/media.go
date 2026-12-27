@@ -313,7 +313,11 @@ func DetectMediaType(data []byte) MediaType {
 // Rust source: libsignal/rust/media/src/sanitize/mp4.rs and
 // libsignal/rust/media/src/sanitize/webp.rs.
 //
-// Returns ErrUnsupportedMediaType if the media type cannot be detected.
+// For MP4 the output holds only ftyp, moov and mdat; other top-level boxes
+// are dropped.
+//
+// Returns ErrDataTooShort for input shorter than 3 bytes and
+// ErrUnsupportedMediaType if the media type is not MP4 or WebP.
 // For JPEG, PNG, and GIF, use pkg/media/goextensions.Sanitize instead.
 func Validate(data []byte) (*ValidateResult, error) {
 	if len(data) < 3 {
@@ -426,7 +430,8 @@ func readCapped(r io.Reader) ([]byte, error) {
 
 // ValidateReader performs streaming validation by reading all data from r and
 // then calling Validate. Input is capped at maxMediaSize (100 MiB); reads
-// exceeding this limit return ErrMediaTooLarge.
+// exceeding this limit return an *ErrMediaTooLarge, and so does a read error,
+// with Size -1.
 func ValidateReader(r io.Reader) (*ValidateResult, error) {
 	data, err := readCapped(r)
 	if err != nil {
@@ -438,7 +443,8 @@ func ValidateReader(r io.Reader) (*ValidateResult, error) {
 // SanitizeReader is a backward-compatible streaming shim. It reads all data
 // from r (capped at maxMediaSize, 100 MiB) and delegates to Sanitize, which
 // auto-routes JPEG/PNG/GIF through pkg/media/goextensions and MP4/WebP through
-// Validate.  Input exceeding maxMediaSize returns ErrMediaTooLarge.
+// Validate.  Input exceeding maxMediaSize returns an *ErrMediaTooLarge, and so
+// does a read error, with Size -1.
 //
 // Deprecated: for JPEG/PNG/GIF call pkg/media/goextensions.Sanitize directly;
 // for MP4/WebP call ValidateReader. This wrapper auto-routes for back-compat.
@@ -1367,7 +1373,9 @@ func ValidateMP4(data []byte) error {
 // ValidateWebP performs full RIFF chunk-structure validation of a WebP file.
 // It validates the RIFF header, WEBP fourcc, and walks every chunk verifying
 // lengths stay within the declared RIFF payload boundary. Every chunk type
-// is validated against the known WebP chunk vocabulary.
+// is validated against the known WebP chunk vocabulary; unknown chunks and
+// bytes after the RIFF payload are rejected. VP8L bitstreams are decoded and
+// checked; VP8 lossy chunk bodies are not.
 //
 // Rust source: libsignal crate webpsan — structural validation of WebP
 // containers.

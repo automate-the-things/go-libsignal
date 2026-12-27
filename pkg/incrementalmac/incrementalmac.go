@@ -265,7 +265,8 @@ func (inc *Incremental) Bytes() []byte {
 
 // Destroy zeroizes the HMAC outer key to prevent sensitive key material
 // from lingering in memory. It should be called when the Incremental is
-// no longer needed.
+// no longer needed; the instance must not be used afterwards, as its MACs
+// would be wrong and no error is returned.
 func (inc *Incremental) Destroy() {
 	if inc.hmac != nil {
 		utilcrypto.Zeroize(inc.hmac.outer)
@@ -391,7 +392,8 @@ func (v *Validating) Finalize() error {
 
 // Destroy zeroizes the underlying HMAC outer key to prevent sensitive key
 // material from lingering in memory. It should be called when the
-// Validating instance is no longer needed.
+// Validating instance is no longer needed; the instance must not be used
+// afterwards.
 func (v *Validating) Destroy() {
 	if v.inc != nil {
 		v.inc.Destroy()
@@ -417,7 +419,8 @@ func CalculateChunkSize(dataLength int64) int {
 // length and hash function. The algorithm is generic over the digest output
 // size, matching Rust's calculate_chunk_size::<D>(data_size) where D: FixedOutput.
 // Supported hashes: crypto.SHA256 (output 32 B → 256 target chunks),
-// crypto.SHA512 (output 64 B → 128 target chunks).
+// crypto.SHA512 (output 64 B → 128 target chunks). It panics for any other
+// hash. A dataLength of zero or less returns MinChunkSize.
 //
 // Rust source: rust/protocol/src/incremental_mac.rs:29-46
 func CalculateChunkSizeForHash(dataLength int64, h gocrypto.Hash) int {

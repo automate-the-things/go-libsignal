@@ -91,7 +91,8 @@ type RotateStart4 struct {
 // NewRotateStart4 creates rotation-start requests for n servers. Each request
 // carries the same version, oprfDelta, and encDelta values. In a real
 // protocol flow the deltas would be computed per-server; this constructor
-// accepts pre-computed values for symmetry with NewOPRFBackup4.
+// accepts pre-computed values for symmetry with NewOPRFBackup4. An n below 1
+// gives ErrBadData.
 //
 // Rust libsignal ref: rust/svrb/src/svrb.proto Request4.RotateStart
 func NewRotateStart4(n int, version uint32, oprfDelta, encDelta []byte) (*RotateStart4, error) {
@@ -106,7 +107,8 @@ func NewRotateStart4(n int, version uint32, oprfDelta, encDelta []byte) (*Rotate
 }
 
 // FinalizeRotateStart4 processes server responses to RotateStart requests.
-// It verifies that all servers returned OK status.
+// It verifies that all servers returned OK status; no responses gives
+// ErrBadData.
 //
 // Rust libsignal ref: rust/svrb/src/svrb.proto Response4.RotateStart
 func FinalizeRotateStart4(responses [][]byte) error {
@@ -122,7 +124,8 @@ type RotateCommit4 struct {
 	Requests [][]byte
 }
 
-// NewRotateCommit4 creates rotation-commit requests for n servers.
+// NewRotateCommit4 creates rotation-commit requests for n servers. An n below 1
+// gives ErrBadData.
 //
 // Rust libsignal ref: rust/svrb/src/svrb.proto Request4.RotateCommit
 func NewRotateCommit4(n int, version uint32) (*RotateCommit4, error) {
@@ -137,7 +140,8 @@ func NewRotateCommit4(n int, version uint32) (*RotateCommit4, error) {
 }
 
 // FinalizeRotateCommit4 processes server responses to RotateCommit requests.
-// It verifies that all servers returned OK status.
+// It verifies that all servers returned OK status; no responses gives
+// ErrBadData.
 //
 // Rust libsignal ref: rust/svrb/src/svrb.proto Response4.RotateCommit
 func FinalizeRotateCommit4(responses [][]byte) error {
@@ -153,7 +157,8 @@ type RotateRollback4 struct {
 	Requests [][]byte
 }
 
-// NewRotateRollback4 creates rotation-rollback requests for n servers.
+// NewRotateRollback4 creates rotation-rollback requests for n servers. An n
+// below 1 gives ErrBadData.
 //
 // Rust libsignal ref: rust/svrb/src/svrb.proto Request4.RotateRollback
 func NewRotateRollback4(n int, version uint32) (*RotateRollback4, error) {
@@ -168,7 +173,8 @@ func NewRotateRollback4(n int, version uint32) (*RotateRollback4, error) {
 }
 
 // FinalizeRotateRollback4 processes server responses to RotateRollback
-// requests. It verifies that all servers returned OK status.
+// requests. It verifies that all servers returned OK status; no responses gives
+// ErrBadData.
 //
 // Rust libsignal ref: rust/svrb/src/svrb.proto Response4.RotateRollback
 func FinalizeRotateRollback4(responses [][]byte) error {

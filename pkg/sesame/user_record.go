@@ -69,7 +69,8 @@ func (u *UserRecord) GetDevice(deviceID uint32) *DeviceRecord {
 // AddDevice creates and adds a new DeviceRecord for the given device ID.
 // If a record already exists for that device, it is returned unchanged.
 // The maxDevices parameter limits the total number of devices per user;
-// a value of 0 disables the limit.
+// a value of 0 or less disables the limit. A new device past the limit
+// returns an ErrorKindMaxDevicesExceeded error.
 func (u *UserRecord) AddDevice(deviceID uint32, maxDevices int) (*DeviceRecord, error) {
 	return u.AddDeviceWithIdentity(deviceID, nil, maxDevices)
 }
@@ -77,7 +78,8 @@ func (u *UserRecord) AddDevice(deviceID uint32, maxDevices int) (*DeviceRecord, 
 // AddDeviceWithIdentity creates and adds a new DeviceRecord for the given
 // device ID and identity key. If a record already exists for that device,
 // it is returned unchanged. The maxDevices parameter limits the total number
-// of devices per user; a value of 0 disables the limit.
+// of devices per user; a value of 0 or less disables the limit. A new device
+// past the limit returns an ErrorKindMaxDevicesExceeded error.
 func (u *UserRecord) AddDeviceWithIdentity(deviceID uint32, identityKey *identity.Key, maxDevices int) (*DeviceRecord, error) {
 	if existing, ok := u.devices[deviceID]; ok {
 		return existing, nil
@@ -95,7 +97,8 @@ func (u *UserRecord) RemoveDevice(deviceID uint32) {
 	delete(u.devices, deviceID)
 }
 
-// DeviceIDs returns a slice of all device IDs in this user record.
+// DeviceIDs returns a slice of all device IDs in this user record, in no
+// particular order.
 func (u *UserRecord) DeviceIDs() []uint32 {
 	ids := make([]uint32, 0, len(u.devices))
 	for id := range u.devices {
