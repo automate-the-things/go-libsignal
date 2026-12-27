@@ -135,27 +135,6 @@ func DeserializeBraid(data []byte) (*Braid, error)
 
 `Braid.State`, `BraidFromState`, `NewEncoderFromInner`, `NewDecoderFromInner`, `Encoder.InnerEncoder`, `Decoder.InnerDecoder`, `NumPolyChannels` and the names that start with `Proto` are exported for the SPQR state codec. Other callers do not need them.
 
-## Constants
+## Constants, kinds and errors
 
-| Name | Value |
-|------|-------|
-| `HeaderSize` | 64 (`ek_seed` and `hek`) |
-| `MacSize` | 32 |
-| `DefaultChunkSize` | 32 |
-| `ChunkDataSize` | 32, the payload of one chunk |
-| `MaxChunkIndex` | 65535 |
-| `EKSeedSize` | 32 |
-| `MLKEM768EKSize` | 1152, the `ek_vector` |
-| `MLKEM768FullEKSize` | 1184 |
-| `MLKEM768CT1Size` | 960 |
-| `MLKEM768CT2Size` | 128 |
-| `MLKEM768FullCTSize` | 1088 |
-| `MLKEM768EncapStateSize` | 2080 |
-| `SPQRVersion` | 1, the first byte of a wire message |
-| `ProtocolInfo` | `"Signal_PQCKA_V1_MLKEM768"` |
-
-`MessageType` has the values `MessageTypeNone`, `MessageTypeHdr`, `MessageTypeEk`, `MessageTypeEkCt1Ack`, `MessageTypeCt1Ack`, `MessageTypeCt1` and `MessageTypeCt2`. `StateKind` has one value for each state in [engineering.md](engineering.md); both types have a `String` method.
-
-## Errors
-
-The package's own errors are pointers to these types: `ErrInvalidState`, `ErrInvalidEpoch`, `ErrInvalidMessageType`, `ErrMACVerification`, `ErrDecoderIncomplete`, `ErrKEMOperation` (which unwraps to its cause), `ErrInvalidInput`, `ErrChunkSize`, `ErrHeaderFormat`, `ErrChunkFormat`, `ErrChunkIndex`, `ErrChunkCount`, `ErrEpochOverflow`, `ErrEpochOutOfRange`, `ErrSCKADecode` (from `DeserializeSCKA`), and `ErrSerialize` and `ErrDeserialize` (from the deprecated state format).
+The size constants (`HeaderSize`, `MacSize`, `DefaultChunkSize`, `ChunkDataSize`, `MaxChunkIndex`, the `MLKEM768` sizes, `SPQRVersion` and `ProtocolInfo`) are listed in [Sizes](engineering.md#sizes). The `StateKind` values are in [State machine](engineering.md#state-machine), the `MessageType` values in [Message types](engineering.md#message-types), and the error types in [Errors](engineering.md#errors). `StateKind` and `MessageType` both have a `String` method. Each error is returned as a pointer, for example `*ErrInvalidInput`.
