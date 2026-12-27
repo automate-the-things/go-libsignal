@@ -32,4 +32,8 @@ type Serializer struct {
 
 `groupRecord` is `pkg/groups/state/record`, and `record` is `pkg/state/record`.
 
+Each field holds one exported serializer type with `Serialize` and `Deserialize` methods. `NewProtobufSerializer` sets the `Protobuf...Serializer` types, such as `ProtobufSessionSerializer`, and `NewJSONSerializer` sets the `JSON...Serializer` types, such as `JSONSessionSerializer`. You can set one of these types in a field of your own `Serializer`. Note that the JSON type for the `SenderKeyRecord` field is `JSONSenderKeySessionSerializer`.
+
+The error types are `*MessageDeserializeError`, `*ErrInvalidProtobufEncoding`, `*BoundsExceededError` and `*FieldLengthError`. They are described in [errors](engineering.md#errors).
+
 The formats, bounds and errors are in [engineering.md](engineering.md).
