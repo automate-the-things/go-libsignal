@@ -23,6 +23,8 @@ Each package has its own `MediaType` and its own `DetectMediaType`. The two type
 | `media` | `MediaTypeUnknown`, `MediaTypeMP4`, `MediaTypeWebP` |
 | `goextensions` | `MediaTypeUnknown`, `MediaTypeJPEG`, `MediaTypePNG`, `MediaTypeGIF` |
 
+`media.DetectMediaType` also detects JPEG, PNG and GIF and returns the deprecated constants for them (see [Deprecated](#deprecated)). `media.Validate` rejects these types with `ErrUnsupportedMediaType`.
+
 `MIMEType` returns `application/octet-stream` for an unknown type.
 
 ## Validate MP4 and WebP

@@ -5,7 +5,7 @@
 
 ## Problem
 
-The Double Ratchet gives forward secrecy with elliptic curves (EC). A quantum computer could break that part. A post-quantum (PQ) ratchet alone would rely on newer algorithms only. Each message key must depend on both, so that an attacker must break both.
+The Double Ratchet gives forward secrecy with elliptic curves (EC). A quantum computer could break that part. A post-quantum (PQ) ratchet alone would rely on newer algorithms only. Each message key must depend on both, so that it stays protected while either one holds.
 
 ## Shape
 
@@ -22,13 +22,14 @@ The package is standalone. `session.Cipher` does not use it. It combines the Dou
 
 `ECCipher` returns message keys and headers. It does not encrypt or decrypt, because the triple ratchet does that itself with the hybrid keys.
 
-The EC cipher must also support a snapshot. `Decrypt` changes state before it can check the MAC. If the message is forged, the state must go back to what it was. Without this step, a forged message with a valid-looking EC header could move the EC receive chain forward for good. The constructors refuse an EC cipher that has no snapshot.
+The EC cipher must also support a snapshot. `Decrypt` changes state before it can check the MAC. If the MAC check fails, the state must go back to what it was. Without this step, a message that fails the check could still move the EC receive chain forward for good. The constructors refuse an EC cipher that has no snapshot.
 
 ## Components
 
 | Path | Responsibility |
 |---|---|
 | `pkg/tripleratchet/triple_ratchet.go` | State, `Encrypt`, `Decrypt`, snapshot, epochs, skipped keys |
+| `pkg/tripleratchet/braid_snapshot.go` | Serializes and restores the Braid state for the snapshot |
 | `pkg/tripleratchet/kdf.go` | The hybrid key derivation |
 | `pkg/tripleratchet/composite_header.go` | The header that carries the EC, PQ and Braid parts |
 | `pkg/tripleratchet/errors.go` | The error types |
