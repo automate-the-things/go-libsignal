@@ -33,6 +33,8 @@ func SealedSenderMultiRecipientEncrypt(
 ) ([]byte, error)
 ```
 
+`SealedSenderEncrypt` encrypts with the session cipher, which stores the advanced session through `sessionStore` before the message is sealed. The caller stores nothing. When a later step fails, the stored session stays advanced. `SealedSenderEncryptFromUSMC` and `SealedSenderMultiRecipientEncrypt` change no session, and the second only reads `destinationSessions`. With them, the caller encrypts the inner message with the [session cipher](../session-cipher/api.md), which stores the session, before it seals the message.
+
 ## Decrypt
 
 `SealedSenderDecrypt` does the full decryption. `SealedSenderDecryptWithKyber` does the same and supports PQXDH sessions. The `ToUSMC` functions do not validate the sender certificate. If you use them, call `Validate` on `usmc.Sender()` before you trust the sender.
@@ -82,6 +84,8 @@ func SealedSenderV2DecryptReceivedToUSMC(
     identityStore store.IdentityKey,
 ) (*UnidentifiedSenderMessageContent, error)
 ```
+
+`SealedSenderDecrypt` and `SealedSenderDecryptWithKyber` store the changed session through `sessionStore` before they return the plaintext. For a pre-key message they also save the sender's identity key, mark the Kyber pre-key used and remove the one-time pre-key, in that order. When the inner message does not decrypt, they store nothing. The caller stores nothing. The `ToUSMC` functions change no session: the caller decrypts `usmc.Contents()` with the session cipher, which stores the session.
 
 ## Certificates
 
