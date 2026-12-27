@@ -74,6 +74,8 @@ func (c *GroupCipher) Encrypt(distributionID [16]byte, plaintext []byte) (protoc
 	if err != nil {
 		return nil, err
 	}
+	// The message key is this call's own: release it on every return.
+	defer senderKey.Zeroize()
 
 	// Encrypt the plaintext.
 	// Iv and CipherKey hand out owned heap copies: take each once and wipe it.
@@ -99,11 +101,14 @@ func (c *GroupCipher) Encrypt(distributionID [16]byte, plaintext []byte) (protoc
 		return nil, err
 	}
 
-	nextChainKey, err := senderKeyState.SenderChainKey().Next()
+	nextChainKey, err := chainKey.Next()
 	if err != nil {
 		return nil, err
 	}
 	senderKeyState.SetSenderChainKey(nextChainKey)
+	// The replaced chain key is no longer reachable from the record, and
+	// nothing else holds it: release it.
+	chainKey.Zeroize()
 	if err := c.senderKeyStore.StoreSenderKey(c.senderKeyID, keyRecord); err != nil {
 		return nil, err
 	}
@@ -168,6 +173,9 @@ func (c *GroupCipher) Decrypt(senderKeyMessage *protocol.SenderKeyMessage) ([]by
 	if err != nil {
 		return nil, err
 	}
+	// getSenderKey hands over a key the state no longer holds: release it on
+	// every return.
+	defer senderKey.Zeroize()
 
 	// Decrypt the message ciphertext.
 	// Iv and CipherKey hand out owned heap copies: take each once and wipe it.
@@ -218,25 +226,46 @@ func (c *GroupCipher) getSenderKey(senderKeyState *record.SenderKeyState, iterat
 		return nil, &Error{kind: errTooManyFutureMessages}
 	}
 
+	// Each chain key derived here is this call's own, except the state's
+	// current one, which the state keeps until SetSenderChainKey replaces it.
+	stateChainKey := senderChainKey
+	releaseDerived := func(chainKey *ratchet.SenderChainKey) {
+		if chainKey != stateChainKey {
+			chainKey.Zeroize()
+		}
+	}
+
 	for senderChainKey.Iteration() < iteration {
 		senderMessageKey, err := senderChainKey.SenderMessageKey()
 		if err != nil {
+			releaseDerived(senderChainKey)
 			return nil, err
 		}
 		senderKeyState.AddSenderMessageKey(senderMessageKey)
 		nextKey, err := senderChainKey.Next()
 		if err != nil {
+			releaseDerived(senderChainKey)
 			return nil, err
 		}
+		releaseDerived(senderChainKey)
 		senderChainKey = nextKey
 	}
 
 	nextKey, err := senderChainKey.Next()
 	if err != nil {
+		releaseDerived(senderChainKey)
 		return nil, err
 	}
 	senderKeyState.SetSenderChainKey(nextKey)
-	return senderChainKey.SenderMessageKey()
+	messageKey, err := senderChainKey.SenderMessageKey()
+	// The state now holds nextKey: the chain key it replaced and the last
+	// derived one are released.
+	releaseDerived(senderChainKey)
+	stateChainKey.Zeroize()
+	if err != nil {
+		return nil, err
+	}
+	return messageKey, nil
 }
 
 // DistributionIDToGroupID formats a 16-byte distribution UUID as a standard

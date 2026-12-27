@@ -40,10 +40,16 @@ const (
 	paymentFeeMob = "0.1"
 )
 
-// ScrambleBackup scrambles all sensitive data in a raw varint-delimited
+// ScrambleBackup replaces selected known fields in a raw varint-delimited
 // backup stream. The first frame is treated as BackupInfo; all subsequent
 // frames are treated as Frame protos. The returned byte slices preserve
 // the original frame ordering.
+//
+// Only the fields that the scramble handlers recognize are replaced. Every
+// other field, including fields this version does not know and fixed-width
+// or varint fields without a handler, is copied to the output unchanged. The
+// output of a real backup can therefore still hold personal data and must be
+// treated as sensitive.
 //
 // A Scrambler with seed 0 is used to produce deterministic, consistent
 // replacements across the entire backup (the same phone number / UUID always

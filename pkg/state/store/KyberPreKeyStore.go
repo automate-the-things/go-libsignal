@@ -11,8 +11,12 @@ import (
 // Mirrors the Rust libsignal trait KyberPreKeyStore at
 // rust/protocol/src/storage/traits.rs.
 type KyberPreKey interface {
-	// LoadKyberPreKey loads the Kyber pre-key with the given ID,
-	// returning (nil, nil) if not found.
+	// LoadKyberPreKey loads the Kyber pre-key with the given ID.
+	//
+	// If the key is not found, the implementation MUST return an error,
+	// preferably *ErrStoreNotFound, so that session setup fails with it.
+	// Session setup also treats a (nil, nil) return as not found and
+	// returns *ErrStoreNotFound for it.
 	LoadKyberPreKey(kyberPreKeyID uint32) (*record.KyberPreKey, error)
 
 	// StoreKyberPreKey stores a Kyber pre-key with the given ID.
