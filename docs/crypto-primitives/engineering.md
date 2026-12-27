@@ -1,6 +1,6 @@
 # Crypto primitives: engineering
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The exported functions are in [api.md](api.md). This page holds the algorithms, formats, limits and errors.
@@ -193,7 +193,7 @@ The function panics on a hash that it does not support.
 
 **Validation.** `Validating` compares each MAC with `subtle.ConstantTimeCompare`. After a mismatch it still processes the rest of the data in that call, then returns the error. This avoids a timing difference that shows where the mismatch was. If a chunk ends and no expected MAC is left, it returns `ErrTooFewMACs` at once. `FinalizeValidated` checks the last MAC and requires that exactly one expected MAC is left.
 
-Use `UpdateValidated` and `FinalizeValidated`. `Validating.Update` and `Validating.Finalize` are older forms that return only the error.
+Use `UpdateValidated` and `FinalizeValidated`. `Validating.Update` and `Validating.Finalize` are deprecated: they return only the error, without the count of bytes.
 
 ## Errors
 

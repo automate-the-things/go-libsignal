@@ -1,6 +1,6 @@
 # KEM: architecture
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 ## Problem
@@ -14,7 +14,7 @@ A quantum computer could break X25519. An attacker can record traffic now and de
 | Algorithm | Standard | Use in this library |
 |---|---|---|
 | Kyber-1024 | Round 3 of the NIST competition | PQXDH, the post-quantum form of the X3DH key agreement |
-| ML-KEM-768 | FIPS 203 | The [ML-KEM Braid](../mlkem-braid/architecture.md) |
+| ML-KEM-768 | FIPS 203 | The `MLKEM768IncrementalKEM` type of the [ML-KEM Braid](../mlkem-braid/architecture.md) |
 | ML-KEM-1024 | FIPS 203 | Exported for applications |
 
 The sender encapsulates to a public key and gets a shared secret and a ciphertext. The recipient decapsulates the ciphertext and gets the same shared secret:
@@ -49,6 +49,7 @@ For production use, keep secret keys and shared secrets in locked memory. The gu
 | `pkg/kem/kyber.go` | Kyber-1024, on `cloudflare/circl` |
 | `pkg/kem/mlkem768.go`, `pkg/kem/mlkem1024.go` | ML-KEM, on the standard library's `crypto/mlkem` |
 | `pkg/kem/guarded_kem.go`, `pkg/kem/guarded_secret.go` | Guarded keys, secrets and operations |
+| `pkg/kem/errors.go` | The error types of the operations |
 
 ## Trust boundaries
 

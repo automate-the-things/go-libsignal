@@ -1,6 +1,6 @@
 # KEM: engineering
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The exported functions are in [api.md](api.md). This page holds the types, sizes, checks and errors.
@@ -37,12 +37,12 @@ The exported functions are in [api.md](api.md). This page holds the types, sizes
 | Type | Content | Checks |
 |---|---|---|
 | `PublicKey` | Key type and raw key | `DeserializePublicKey` checks type and length. `NewPublicKey` does not |
-| `SecretKey` | Key type and raw key | `NewSecretKey` checks the length for the key type |
+| `SecretKey` | Key type and raw key | `NewSecretKey` checks type and length |
 | `Ciphertext` | Key type and raw data | `DeserializeCiphertext` checks type and length. `NewCiphertext` does not |
 | `SharedSecret` | `[32]byte` | |
 | `KeyPair` | `Public *PublicKey` and `Secret *SecretKey` | |
 
-`Data()` on a public or secret key returns a copy. `SecretKey.Zeroize()` wipes the key.
+`Data()` on a public key, a secret key or a ciphertext returns a copy. The caller wipes a copy of a secret key. `SecretKey.Zeroize()` wipes the key.
 
 `Encapsulate` and `Decapsulate` check that the key type matches the algorithm. They return `KeyTypeMismatchError` if it does not.
 
@@ -77,7 +77,7 @@ This type wraps a `secret.Secret32`.
 
 ### GuardedKeyPair
 
-This type holds a `*PublicKey` and a `*GuardedSecretKey`. `Destroy` wipes only the secret key, because a public key is not sensitive.
+This type holds a `*PublicKey` and a `*GuardedSecretKey`. `GuardedFromPublicAndPrivate` makes one from a serialized public key and a raw secret key. It checks the type and both lengths, and wipes the secret key slice on success and on error. `Destroy` wipes only the secret key, because a public key is not sensitive.
 
 ## Errors
 
@@ -94,7 +94,7 @@ This type holds a `*PublicKey` and a `*GuardedSecretKey`. `Destroy` wipes only t
 | `KeyGenError` | Key generation failed |
 | `MarshalError`, `UnmarshalError` | A key could not be serialized or deserialized |
 | `EncapsulationError`, `DecapsulationError` | The operation failed |
-| `GuardedKeyAllocationError` | A constructor, a clone or a guarded operation could not get locked memory. The constructors that take a slice also return it for nil, and `NewGuardedSharedSecretFromSlice` for a length other than 32 bytes |
+| `GuardedKeyAllocationError` | A constructor, a clone or a guarded operation could not get locked memory, or it recovered from a panic. The constructors that take a slice also return it for nil, and `NewGuardedSharedSecretFromSlice` for a length other than 32 bytes |
 | `GuardedKeyDestroyedError` | The guarded key was already destroyed |
 | `DeserializeError` | A ciphertext could not be deserialized |
 

@@ -1,6 +1,6 @@
 # Elliptic curves: engineering
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The exported functions are in [api.md](api.md). This page holds the key formats, algorithms and errors.
@@ -50,6 +50,8 @@ private[31] &= 127   // clear bit 255
 private[31] |= 64    // set bit 254
 ```
 
+`NewGuardedECPrivateKeyFromSecret` stores the bytes as they are. Signing and agreement clamp the key again when they use it.
+
 `curve25519.ScalarBaseMult` gives the public key.
 
 ### Key pairs
@@ -72,7 +74,7 @@ private[31] |= 64    // set bit 254
 4. Compute `s = (r + h*a) mod L`.
 5. Put the sign bit into the top bit of `signature[63]`. That bit is always 0 in a scalar below L, so it is free. The verifier uses it to pick the correct Edwards point.
 
-`Z` is 64 random bytes. `CalculateSignature` and `GuardedECPrivateKey.Sign` make `Z` and wipe their array with `defer crypto.Zeroize()`. The copy of the key is wiped in the same way. A leaked nonce would let an attacker recover the private key, as with Ed25519. `CalculateSignatureWithRandomness` takes `Z` from the caller, for test vectors and for callers that must control it.
+`Z` is 64 random bytes. `CalculateSignature` reads `Z` from `crypto/rand`. `GuardedECPrivateKey.Sign` reads it from its `rand` argument, which must be a cryptographic random source. Both wipe their array with `defer crypto.Zeroize()`. The copy of the key is wiped in the same way. A leaked nonce would let an attacker recover the private key, as with Ed25519. `CalculateSignatureWithRandomness` takes `Z` from the caller, for test vectors and for callers that must control it.
 
 ### Verify
 
@@ -114,13 +116,15 @@ The specification defines `hash_i(X) = SHA-512(prefix_i || X)`. Each prefix is 3
 ### Verify
 
 1. Clear bit 255 of the Montgomery public key and reject a value that is not canonical. Convert it to Edwards form with sign bit 0.
-2. Split the signature into `V (32) || h (32) || s (32)`.
+2. Split the signature into `V (32) || h (32) || s (32)`. Reject it if `V` is not on the curve, or if `h` or `s` is not a canonical scalar.
 3. Compute `B_v = hashToPoint(A || M)`.
 4. Reject small-order points: `cA == I`, `cV == I` or `B_v == I`.
 5. Compute `R = s*B - h*A` and `R_v = s*B_v - h*V`.
 6. Compute `h_check = hash_4(A || V || R || R_v || M) mod q`.
 7. Compare `h` and `h_check` in constant time.
 8. If they match, return the VRF output `hash_5(cV)`, cut to 32 bytes.
+
+For a signature that it rejects, `VXEdDSAVerify` returns `false`, no VRF output and no error. It returns an error only for a nil key or a signature of the wrong length.
 
 ### Hash to point
 
@@ -179,6 +183,8 @@ Both functions reject a low-order peer key in two steps. `curve25519.X25519` ret
 
 ### `pkg/ecc`
 
+`ErrBadKeyType`, `ErrGuardedKeyAllocation`, `ErrGuardedKeyClone`, `ErrAllocatingSharedSecret`, `ErrReadingRandomness`, `ErrGeneratingKeyMaterial` and `ErrX25519Agreement` are struct types: match a pointer to them with `errors.As`. The others are values for `errors.Is`.
+
 | Error | Condition |
 |---|---|
 | `ErrInputTooShort`, `ErrBadKeyType`, `ErrBadKeyLength` | `DecodePoint` got a short buffer or an unknown type |
@@ -188,12 +194,13 @@ Both functions reject a low-order peer key in two steps. `curve25519.X25519` ret
 | `ErrReadingRandomness`, `ErrGeneratingKeyMaterial` | `GuardedECPrivateKey.Sign` or `VRFSign` could not read random bytes, or `GenerateGuardedKeyPair` could not. The other functions return the error of the random source unchanged |
 | `ErrX25519Agreement`, `ErrInvalidKeyAgreement` | Key agreement failed. See [X25519 agreement](#x25519-agreement) |
 | `ErrInvalidVXEdDSASignatureLength` | The VXEdDSA signature is not 96 bytes |
-| `ErrHashToPointFailed` | The hash-to-point step failed |
+| `ErrHashToPointFailed` | The hash-to-point step failed during signing |
+| `ErrInvalidVRFPoint` | Exported, but no function returns it. `VXEdDSAVerify` returns `false` for such a signature |
 | `ErrNilPrivateKey`, `ErrNilPublicKey` | `CalculateSignature`, `CalculateSignatureWithRandomness` or `VXEdDSASign` got a nil private key, or `VXEdDSAVerify` got a nil public key |
 
 ### `pkg/crypto/keyops`
 
-The type is `*keyops.Error`. An external implementation makes these errors with the `New...Error` constructors.
+The type is `*keyops.Error`. An external implementation makes these errors with the `New...Error` constructors. `ErrHardwareKeyExport` has no constructor, so the implementation returns the value itself. `errors.Is` matches an error to its sentinel by kind and ignores the cause text.
 
 | Sentinel | Condition |
 |---|---|
@@ -204,4 +211,4 @@ The type is `*keyops.Error`. An external implementation makes these errors with 
 
 ## Tests
 
-The tests are next to the code in `pkg/ecc/*_test.go`, `pkg/crypto/keyops/*_test.go` and `pkg/crypto/elligator/*_test.go`. `pkg/ecc/xeddsa_kat_test.go` and `pkg/ecc/vxeddsa_vectors_test.go` hold known-answer vectors.
+The tests are next to the code in `pkg/ecc/*_test.go`, `pkg/crypto/keyops/*_test.go` and `pkg/crypto/elligator/*_test.go`. `pkg/ecc/xeddsa_kat_test.go` holds known-answer vectors from the Rust library. `pkg/ecc/vxeddsa_vectors_test.go` holds regression vectors that this implementation generated.
