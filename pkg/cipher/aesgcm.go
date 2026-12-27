@@ -140,8 +140,8 @@ func NewAES256GCMEncryption(key, nonce, aad []byte) (*AES256GCMEncryption, error
 	return &AES256GCMEncryption{st}, nil
 }
 
-// Encrypt encrypts buf in-place, appending the resulting ciphertext to the
-// internal buffer. The caller should not read the result until ComputeTag.
+// Encrypt appends a copy of the plaintext in buf to the internal buffer and
+// leaves buf unchanged. The ciphertext is produced by ComputeTag.
 //
 // Mirrors Rust Aes256GcmEncryption::encrypt(&mut buf).
 // Rust source: rust/crypto/src/aes_gcm.rs:142-148
@@ -152,7 +152,7 @@ func (e *AES256GCMEncryption) Encrypt(buf []byte) {
 // ComputeTag finalises encryption, returning the 16-byte authentication tag.
 // After this call the AES256GCMEncryption must not be reused.
 //
-// Returns the encrypted ciphertext (in-place in the internal buffer) and the
+// Returns the ciphertext of all buffered plaintext, in a new slice, and the
 // 16-byte GCM authentication tag.
 //
 // Mirrors Rust Aes256GcmEncryption::compute_tag(self) -> [u8; TAG_SIZE].
@@ -174,8 +174,7 @@ func (e *AES256GCMEncryption) ComputeTag() (ciphertext []byte, tag [AESGCMTagSiz
 // AES256GCMDecryption is a streaming AES-256-GCM decryptor. Feed ciphertext
 // chunks via Decrypt, then call VerifyTag to authenticate and obtain the
 // plaintext. If the tag is invalid, VerifyTag returns ErrAESGCMAuthFailed and
-// the
-// buffered ciphertext is zeroed; no plaintext is returned.
+// the buffered ciphertext is zeroed; no plaintext is returned.
 //
 // Mirrors Rust signal_crypto::Aes256GcmDecryption.
 // Rust source: rust/crypto/src/aes_gcm.rs:163-191

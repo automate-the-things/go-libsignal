@@ -100,13 +100,17 @@ func (c *AES256CTR) reserve(n int) error {
 // and a 32-bit big-endian counter (matching Rust ctr::Ctr32BE).
 // In CTR mode, encryption and decryption are identical XOR operations,
 // so this function can also be used for decryption.
+//
+// The key must be 32 bytes (ErrAESCTRKeySize otherwise). Because the IV is
+// fixed, a key must be used for one message only.
 func AESCTREncrypt(key, plaintext []byte) ([]byte, error) {
 	return aesCTR32BE(key, plaintext)
 }
 
 // AESCTRDecrypt decrypts ciphertext using AES-256-CTR with a zero IV
 // and a 32-bit big-endian counter (matching Rust ctr::Ctr32BE).
-// In CTR mode, decryption is the same operation as encryption.
+// In CTR mode, decryption is the same operation as encryption. The key must
+// be 32 bytes (ErrAESCTRKeySize otherwise).
 func AESCTRDecrypt(key, ciphertext []byte) ([]byte, error) {
 	return aesCTR32BE(key, ciphertext)
 }
