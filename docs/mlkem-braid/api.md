@@ -32,6 +32,8 @@ type OutputKey struct {
 
 `Send` returns the message and the sending epoch, which is the latest epoch that the other side is sure to know when it gets the message. `Receive` returns the receiving epoch.
 
+`OutputKey.Epoch` is the epoch of the authenticator, which a round does not change. In a Braid that stays in memory it is 1 in every round. Do not use it to number the keys. See [authenticator](engineering.md#authenticator).
+
 ## Inspect and wipe
 
 ```go

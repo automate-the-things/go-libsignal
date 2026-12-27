@@ -80,9 +80,9 @@ The two sides change roles at the end of a round.
 | Higher than the current epoch | `ErrEpochOutOfRange` |
 | Current epoch + 1, in `StateCt2Sampled` | Accepted. It ends the round. |
 
-An epoch at the largest `uint64` value gives `ErrEpochOverflow`. A message type that does not fit the state gives `ErrInvalidMessageType`. `MessageTypeNone` always fits. `StateKeysUnsampled` ignores the content of what it receives.
+When the key side ends a round at the largest `uint64` epoch, `Receive` gives `ErrEpochOverflow`. A message type that does not fit the state gives `ErrInvalidMessageType`. `MessageTypeNone` always fits. `StateKeysUnsampled` and `StateCt2Sampled` do not check the type and ignore the content of what they receive.
 
-The epoch number that `Send` and `Receive` return is the current Braid epoch minus one.
+The epoch number that `Send` and `Receive` return is the current Braid epoch minus one. There is one exception: when a message moves `StateCt2Sampled` to the next epoch, `Receive` returns the epoch before the change, minus one.
 
 ## Message types
 
@@ -124,9 +124,9 @@ A type with a chunk but no bytes after the type byte gives a message with nil `D
 
 ### Code
 
-The data is read as 16-bit elements of the field GF(2^16) and spread over 16 channels. One chunk holds one element of each channel, which is 32 bytes. The first `ceil(length / 32)` chunks hold the data itself. Each later chunk holds the value of the interpolated polynomials at the next index. The index keeps counting and does not go back to 0.
+The data is read as 16-bit elements of the field GF(2^16) and spread over 16 channels. One chunk holds one element of each channel, which is 32 bytes. The first `ceil(length / 32)` chunks hold the data itself. Each later chunk holds the value of the interpolated polynomials at the next index. The index keeps counting after the first pass. After `MaxChunkIndex` it starts again at 0.
 
-The chunk on the wire is `varint(index) | data(32)`. A short last chunk is filled with zeros.
+The chunk on the wire is `varint(index) | data(32)`. If the length is odd, one zero byte is added. If the last chunk is still short, the rest of it holds values of the interpolated polynomials, not zeros. The Braid only sends data that fills all its chunks.
 
 The chunk size is always 32. The `chunkSize` arguments must be positive in `InitAlice` and `InitBob`, but they do not change the size.
 
@@ -155,15 +155,15 @@ Both header layouts are 64 bytes: a 32-byte seed and a 32-byte hash.
 
 `IncrementalMLKEM768KEM.Encaps1` needs only the header. It returns the real `ct1`, the shared secret and a 3072-byte value that holds the encapsulation state (2080), `ct1` (960) and the shared secret (32). `Encaps2` uses that state and the vector to make `ct2`.
 
-`MLKEM768IncrementalKEM.Encaps1` only keeps `ek_seed | hek` and returns nil for `ct1` and the shared secret. `Encaps2` and `CompleteEncaps2` do the encapsulation when the vector is there.
+`MLKEM768IncrementalKEM.Encaps1` only keeps `ek_seed | hek` and returns nil for `ct1` and the shared secret. `Encaps2` and `CompleteEncaps2` do the encapsulation when the vector is there. `Encaps2` returns only `ct2` and drops the `ct1` and the shared secret that belong to it. Use `CompleteEncaps2` to get all three.
 
-The state machine calls `CompleteEncaps2` for both types. This method is not part of the `IncrementalKEM` interface. A KEM without it cannot finish the ciphertext side and gives `ErrKEMOperation`.
+For both types the state machine calls `CompleteEncaps2`, or `FullEncaps` when the side sent nothing in `StateHeaderReceived` and `Encaps1` did not run. These methods are not part of the `IncrementalKEM` interface. A KEM without both of them cannot finish the ciphertext side and gives `ErrKEMOperation`.
 
 ## Authenticator
 
 The authenticator holds a root key and a MAC key. It starts with a root key of 32 zero bytes and one update with the session's shared secret. Each round updates it with the new output key.
 
-`epoch` is 8 bytes, big-endian.
+`epoch` is the epoch of the authenticator: 8 bytes, big-endian. It is 1 when the Braid is made, and a round does not change it. A Braid that is read from an SPQR state gets the Braid epoch here. The MACs of the two sides match only when this value is the same on both sides. Therefore, from the second round on, both sides must store and read the state around each call, as `spqr.Send` and `spqr.Recv` do, or both must keep the Braid in memory.
 
 ```
 KDF_AUTH = HKDF(salt = zeros(32),
@@ -211,7 +211,7 @@ The state part holds, in this order:
 3. Eleven optional secrets: `dk`, `ekSeed`, `ekVector`, `bobEkSeed`, `bobHek`, `bobEncapSecret`, `bobEkVector`, `bobCt1`, `bobCt2`, `bobSS`, `receivedCt1`. Each has a flag (1), and if set a length (4 BE) and the data.
 4. Four optional encoders and four optional decoders.
 
-The reader rejects a secret or an encoder message longer than 4096 bytes, and a decoder with more than 65536 chunks. `DeserializeBraid` always attaches `MLKEM768IncrementalKEM`.
+The reader rejects a secret or an encoder message longer than 4096 bytes, a decoder with more than 65536 chunks, and an encoder that has made more chunks than its `TotalChunks`. `Serialize` writes such an encoder without an error, so a Braid that has sent extra `ct1` or `ct2` chunks cannot be read back. `DeserializeBraid` always attaches `MLKEM768IncrementalKEM`.
 
 ## Errors
 
@@ -224,10 +224,10 @@ The reader rejects a secret or an encoder message longer than 4096 bytes, and a 
 | `ErrInvalidMessageType` | The type does not fit the state |
 | `ErrMACVerification` | The MAC of the header or the ciphertext is wrong |
 | `ErrDecoderIncomplete` | Not enough chunks yet |
-| `ErrKEMOperation` | A KEM operation failed. It wraps the cause. |
+| `ErrKEMOperation` | A KEM or authenticator operation failed, or a secret could not be stored. It wraps the cause. |
 | `ErrInvalidInput` | An argument is not valid |
 | `ErrChunkSize` | The chunk size is not positive |
-| `ErrHeaderFormat` | The header is not valid or does not match the vector |
+| `ErrHeaderFormat` | The key vector does not match the header or is not valid |
 | `ErrChunkFormat` | A chunk is not valid |
 | `ErrChunkIndex` | A decoder got too many different indexes |
 | `ErrChunkCount` | The data needs too many chunks |

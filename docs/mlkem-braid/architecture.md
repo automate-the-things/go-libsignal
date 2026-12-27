@@ -69,7 +69,7 @@ Each arrow is a series of normal messages in one direction. The Braid sends noth
 - **The header and the ciphertext have a MAC.** The MAC key comes from the shared secret of the session and changes with each round. Bob does not encapsulate to a key from an unchecked header.
 - **The key vector is bound to the header.** Bob rejects a vector that does not match the hash in the header.
 - **Sizes have limits.** The decoder and the state readers bound what a peer or a stored state can make them hold.
-- **Secrets stay in locked memory.** Output keys and MAC keys are `secret.Secret` values. See [protected memory](../protected-memory/architecture.md).
+- **Secrets are kept in locked memory between calls.** Output keys and MAC keys are `secret.Secret` values. See [protected memory](../protected-memory/architecture.md).
 
 ## What it does not do
 
