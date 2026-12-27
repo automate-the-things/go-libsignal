@@ -182,7 +182,7 @@ The `pkg/attest` package verifies SGX/DCAP attestation evidence before the libra
 2. Check the validity periods of the evidence, TCB info, QE identity and certificate revocation lists (CRLs)
 3. Verify the certificate chains against Intel's pinned root key
 4. Verify the CRL signatures and check for revoked certificates; both CRLs are required
-5. Verify the quoting enclave's identity, the quote signatures and the platform's TCB status
+5. Verify the quoting enclave's identity, the quote signatures and the platform's TCB status. A platform that needs software hardening is accepted only when each of its advisory IDs is in the caller's list of accepted advisories
 6. Verify that the custom claims match the hash in the quote, and that the enclave is not in debug mode
 7. Compare the enclave measurement (MRENCLAVE) with the expected value
 8. Run a Noise handshake (NK, or NKhfs with a post-quantum KEM) with the attested enclave public key
@@ -191,7 +191,7 @@ For SVR2, the raft configuration is checked as well. Only enclave identity versi
 
 Successful attestation shows that the enclave runs the expected binary. The privacy of the data sent to it then rests on that code and on the security of SGX itself.
 
-The package also has a verification path for HSM enclaves (`hsm_enclave.go`).
+The package also has a verification path for HSM enclaves (`hsm_enclave.go`). It runs a Noise NK handshake with a trusted public key, and accepts the connection only when the code hash that the enclave returns is one of the trusted code hashes.
 
 ## Key Transparency
 
