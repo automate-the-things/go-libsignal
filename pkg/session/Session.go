@@ -296,6 +296,10 @@ func (b *Builder) processV3(sessionRecord *record.Session,
 		if kyberErr != nil {
 			return nil, nil, kyberErr
 		}
+		if kyberPreKeyRecord == nil {
+			logger.Error("Kyber pre-key store returned a nil record")
+			return nil, nil, &store.ErrStoreNotFound{Op: "LoadKyberPreKey", ID: message.KyberPreKeyID().Value}
+		}
 		guardedKP, guardErr := kyberPreKeyRecord.GuardedKeyPair()
 		if guardErr != nil {
 			return nil, nil, guardErr
