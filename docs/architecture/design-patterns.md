@@ -1,6 +1,6 @@
 # Design Patterns
 
-> **Status: REFERENCE** · Last verified: 2026-12-23
+> **Status: REFERENCE** · Last verified: 2026-12-27
 > As-built description of go-libsignal code owned by this repository.
 
 This document covers the major design patterns used throughout go-libsignal.
@@ -51,14 +51,16 @@ s, err := secret.New(tmp)
 The `ecc` and `kem` packages build on `secret.Secret32` and `secret.Secret`:
 
 **`ecc.GuardedECPrivateKey`** wraps a `secret.Secret32` and implements:
-- `ECPrivateKeyable` -- backward compatibility with the original key interface
+- `ECPrivateKeyable` -- backward compatibility with the original key interface; its `Serialize` returns a copy of the raw private key, which the caller wipes
 - `keyops.Signer` -- XEdDSA signing without exposing raw bytes
 - `keyops.VRFSigner` -- VXEdDSA for key transparency
 - `keyops.KeyAgreement` -- X25519 DH returning a guarded `Secret32`
 - `keyops.PrivateKey` -- composite of Signer + KeyAgreement
 
 **`kem.GuardedSecretKey`** wraps a `secret.Secret` and implements:
-- `keyops.Decapsulator` -- Kyber decapsulation returning a guarded `Secret32`
+- `keyops.Decapsulator` -- KEM decapsulation returning a guarded `Secret32`
+
+Its `Data` method returns a copy of the raw secret key, which the caller wipes.
 
 **`kem.GuardedSharedSecret`** wraps a `secret.Secret32` for KEM shared secrets.
 
