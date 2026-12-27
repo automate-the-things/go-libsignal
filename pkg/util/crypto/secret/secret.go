@@ -63,8 +63,8 @@ func NewRandom(size int) (out *Secret, retErr error) {
 		return &Secret{}, nil
 	}
 	// Draw the randomness into a writable locked region, then move it into a
-	// frozen enclave. go-enclave has no post-fill freeze, and the move keeps the
-	// material locked the whole way — it never lands on the ordinary heap.
+	// frozen enclave. The move keeps the material locked the whole way — it
+	// never lands on the ordinary heap.
 	scratch, err := newLockedSized(size)
 	if err != nil {
 		return nil, newAllocError(err)

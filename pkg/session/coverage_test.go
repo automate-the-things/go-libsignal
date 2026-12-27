@@ -25,6 +25,7 @@ import (
 	"github.com/jeremyhahn/go-libsignal/pkg/session"
 	"github.com/jeremyhahn/go-libsignal/pkg/spqr"
 	"github.com/jeremyhahn/go-libsignal/pkg/state/record"
+	"github.com/jeremyhahn/go-libsignal/pkg/state/store"
 	"github.com/jeremyhahn/go-libsignal/pkg/util/keyhelper"
 	"github.com/jeremyhahn/go-libsignal/pkg/util/optional"
 )
@@ -2084,6 +2085,179 @@ func TestProcessV3_LoadKyberPreKeyError(t *testing.T) {
 	_, err = bob.sessionBuilder.Process(preKeyMsg)
 	if err == nil {
 		t.Fatal("expected error when LoadKyberPreKey fails")
+	}
+}
+
+// TestProcessV3_MissingKyberPreKeyNilRecord verifies that processV3 returns
+// store.ErrStoreNotFound, and does not panic, when the Kyber pre-key store
+// returns (nil, nil) for the pre-key that the message names.
+func TestProcessV3_MissingKyberPreKeyNilRecord(t *testing.T) {
+	serializer := serialize.NewJSONSerializer()
+	alice := newTestUser(t, "Alice", 1, serializer)
+	bob := newTestUser(t, "Bob", 2, serializer)
+
+	alice.buildSession(t, bob.address, serializer)
+	bob.sessionBuilder = session.NewBuilderWithKyber(
+		bob.sessionStore,
+		bob.preKeyStore,
+		bob.signedPreKeyStore,
+		bob.identityStore,
+		bob.kyberPreKeyStore,
+		alice.address,
+		serializer,
+	)
+
+	if err := alice.sessionBuilder.ProcessBundle(bob.kyberBundle()); err != nil {
+		t.Fatal(err)
+	}
+
+	aliceCipher := session.NewCipher(alice.sessionBuilder, bob.address)
+	msg, err := aliceCipher.Encrypt([]byte("kyber missing record test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgBytes, err := msg.Serialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	preKeyMsg, err := protocol.NewPreKeySignalMessageFromBytes(msgBytes,
+		serializer.PreKeySignalMessage, serializer.SignalMessage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preKeyMsg.KyberPreKeyID() == nil {
+		t.Fatal("expected the message to name a Kyber pre-key")
+	}
+
+	// Remove the Kyber pre-key, as MarkKyberPreKeyUsed does for a one-time
+	// key, so that LoadKyberPreKey returns (nil, nil).
+	delete(bob.kyberPreKeyStore.store, preKeyMsg.KyberPreKeyID().Value)
+
+	_, err = bob.sessionBuilder.Process(preKeyMsg)
+	var notFound *store.ErrStoreNotFound
+	if !errors.As(err, &notFound) {
+		t.Fatalf("expected *store.ErrStoreNotFound, got: %v", err)
+	}
+	if notFound.Op != "LoadKyberPreKey" || notFound.ID != preKeyMsg.KyberPreKeyID().Value {
+		t.Fatalf("unexpected ErrStoreNotFound fields: %+v", notFound)
+	}
+}
+
+// destroyingKyberPreKeyStore deletes a used Kyber pre-key and destroys its
+// record, as the store in the README does.
+type destroyingKyberPreKeyStore struct {
+	*inMemoryKyberPreKey
+}
+
+func (d *destroyingKyberPreKeyStore) MarkKyberPreKeyUsed(id uint32, _ uint32, _ ecc.ECPublicKeyable) error {
+	r := d.store[id]
+	delete(d.store, id)
+	if r != nil {
+		r.Destroy()
+	}
+	return nil
+}
+
+// destroyingPreKeyStore deletes a used one-time pre-key and destroys its
+// private key, as the store in the README does.
+type destroyingPreKeyStore struct {
+	*inMemoryPreKey
+}
+
+func (d *destroyingPreKeyStore) RemovePreKey(id uint32) error {
+	r := d.store[id]
+	delete(d.store, id)
+	if r != nil {
+		r.KeyPair().ZeroizePrivateKey()
+	}
+	return nil
+}
+
+// TestDecryptPreKeyMessage_StoresDestroyConsumedPreKeys verifies that a store
+// can release the private keys of consumed pre-keys: the session does not
+// depend on them, and messages still flow in both directions.
+func TestDecryptPreKeyMessage_StoresDestroyConsumedPreKeys(t *testing.T) {
+	serializer := serialize.NewJSONSerializer()
+	alice := newTestUser(t, "Alice", 1, serializer)
+	bob := newTestUser(t, "Bob", 2, serializer)
+
+	alice.buildSession(t, bob.address, serializer)
+	bob.sessionBuilder = session.NewBuilderWithKyber(
+		bob.sessionStore,
+		&destroyingPreKeyStore{bob.preKeyStore},
+		bob.signedPreKeyStore,
+		bob.identityStore,
+		&destroyingKyberPreKeyStore{bob.kyberPreKeyStore},
+		alice.address,
+		serializer,
+	)
+	if err := alice.sessionBuilder.ProcessBundle(bob.kyberBundle()); err != nil {
+		t.Fatal(err)
+	}
+
+	aliceCipher := session.NewCipher(alice.sessionBuilder, bob.address)
+	bobCipher := session.NewCipher(bob.sessionBuilder, alice.address)
+
+	msg, err := aliceCipher.Encrypt([]byte("first"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgBytes, err := msg.Serialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	preKeyMsg, err := protocol.NewPreKeySignalMessageFromBytes(msgBytes,
+		serializer.PreKeySignalMessage, serializer.SignalMessage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preKeyMsg.PreKeyID() == nil || preKeyMsg.KyberPreKeyID() == nil {
+		t.Fatal("expected the message to name both one-time pre-keys")
+	}
+	preKeyID, kyberID := preKeyMsg.PreKeyID().Value, preKeyMsg.KyberPreKeyID().Value
+	preKeyRecord := bob.preKeyStore.store[preKeyID]
+	kyberRecord := bob.kyberPreKeyStore.store[kyberID]
+	if preKeyRecord == nil || kyberRecord == nil {
+		t.Fatal("expected both pre-keys in the stores")
+	}
+
+	plaintext, _, err := bobCipher.DecryptPreKeyMessage(bob.sessionBuilder, preKeyMsg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(plaintext) != "first" {
+		t.Fatalf("unexpected plaintext: %q", plaintext)
+	}
+
+	if bob.preKeyStore.store[preKeyID] != nil || bob.kyberPreKeyStore.store[kyberID] != nil {
+		t.Error("consumed pre-keys are still in the stores")
+	}
+	if kp, err := kyberRecord.GuardedKeyPair(); err == nil {
+		kp.Destroy()
+		t.Error("the consumed Kyber private key was not released")
+	}
+	if guarded, ok := preKeyRecord.KeyPair().PrivateKey().(*ecc.GuardedECPrivateKey); !ok || !guarded.IsDestroyed() {
+		t.Error("the consumed one-time private key was not released")
+	}
+
+	reply, err := bobCipher.Encrypt([]byte("reply"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	replyBytes, err := reply.Serialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	replyMsg, err := protocol.NewSignalMessageFromBytes(replyBytes, serializer.SignalMessage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plaintext, err = aliceCipher.Decrypt(replyMsg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(plaintext) != "reply" {
+		t.Fatalf("unexpected reply: %q", plaintext)
 	}
 }
 

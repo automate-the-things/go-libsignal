@@ -405,13 +405,13 @@ var dependencyClassification = map[string]string{
 	"github.com/kr/pretty":            "test output formatting, indirect; no cryptography",
 	"github.com/rogpeppe/go-internal": "test tooling, indirect; no cryptography",
 
-	// go-enclave is the portfolio locked-memory primitive (mlock + guard pages
+	// go-enclave is the locked-memory library (mlock + guard pages
 	// + canary) that replaced memguard. This repository uses only its locked
 	// memory, which holds material in plaintext with no at-rest cipher: its
 	// crypto is crypto/rand (SP 800-90A) for the canary and crypto/subtle for
 	// constant-time compares. The module also has a sealing API, unused here,
 	// built on the standard library's AES-256-GCM and HKDF.
-	"github.com/jeremyhahn/go-enclave": "the portfolio locked-memory primitive (mlock, guard pages, canary); only FIPS-approved crypto/rand and crypto/subtle on the paths used here",
+	"github.com/jeremyhahn/go-enclave": "the locked-memory library (mlock, guard pages, canary); only FIPS-approved crypto/rand and crypto/subtle on the paths used here",
 }
 
 // skipDirs are trees the audit does not own: generated protobuf code, the

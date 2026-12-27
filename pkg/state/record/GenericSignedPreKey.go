@@ -24,8 +24,9 @@ type GenericSignedPreKey interface {
 	// ID returns the numeric identifier for this pre-key record.
 	ID() uint32
 
-	// Timestamp returns the creation timestamp of this record in
-	// milliseconds since the Unix epoch.
+	// Timestamp returns the creation timestamp of this record, unchanged from
+	// the value given to its constructor. keyhelper.GenerateSignedPreKey and
+	// keyhelper.GenerateKyberPreKey set it in seconds since the Unix epoch.
 	Timestamp() int64
 
 	// SignatureBytes returns the identity-key signature over the serialized

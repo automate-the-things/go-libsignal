@@ -42,7 +42,8 @@ func (b *SessionBuilder) Process(senderKeyName *protocol.SenderKeyName,
 	if err != nil {
 		return err
 	}
-	if senderKeyRecord == nil {
+	made := senderKeyRecord == nil
+	if made {
 		senderKeyRecord = record.NewSenderKey(b.serializer.SenderKeyRecord, b.serializer.SenderKeyState)
 	}
 	// ChainKey returns an owned plaintext copy. The receiver state copies it
@@ -50,7 +51,16 @@ func (b *SessionBuilder) Process(senderKeyName *protocol.SenderKeyName,
 	chainKey := distributionChainKey(msg)
 	defer crypto.Zeroize(chainKey)
 	senderKeyRecord.AddSenderKeyState(msg.Version(), msg.ID(), msg.Iteration(), chainKey, msg.SignatureKey())
-	return b.senderKeyStore.StoreSenderKey(senderKeyName, senderKeyRecord)
+	if err := b.senderKeyStore.StoreSenderKey(senderKeyName, senderKeyRecord); err != nil {
+		// A store that refused the record has not kept it. A record this
+		// call made is then nobody else's: release it. A record the store
+		// handed out stays the store's.
+		if made {
+			senderKeyRecord.Destroy()
+		}
+		return err
+	}
+	return nil
 }
 
 // distributionChainKey returns the owned chain key copy Process wipes. It is
@@ -73,7 +83,6 @@ func (b *SessionBuilder) Create(distributionID [16]byte, senderKeyName *protocol
 
 	// If the record is empty, generate new keys.
 	if senderKeyRecord == nil || senderKeyRecord.IsEmpty() {
-		senderKeyRecord = record.NewSenderKey(b.serializer.SenderKeyRecord, b.serializer.SenderKeyState)
 		signingKey, err := keyhelper.GenerateSenderSigningKey()
 		if err != nil {
 			return nil, err
@@ -82,6 +91,7 @@ func (b *SessionBuilder) Create(distributionID [16]byte, senderKeyName *protocol
 		if err != nil {
 			return nil, err
 		}
+		senderKeyRecord = record.NewSenderKey(b.serializer.SenderKeyRecord, b.serializer.SenderKeyState)
 		senderKeyRecord.SetSenderKeyState(
 			protocol.SenderKeyCurrentVersion,
 			keyhelper.GenerateSenderKeyID(), 0,
@@ -89,6 +99,10 @@ func (b *SessionBuilder) Create(distributionID [16]byte, senderKeyName *protocol
 			signingKey,
 		)
 		if err := b.senderKeyStore.StoreSenderKey(senderKeyName, senderKeyRecord); err != nil {
+			// The store refused the record this call made and has not
+			// kept it: release it. Once StoreSenderKey has accepted it,
+			// the record is the store's.
+			senderKeyRecord.Destroy()
 			return nil, err
 		}
 	}
