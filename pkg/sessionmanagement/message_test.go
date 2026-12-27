@@ -785,8 +785,6 @@ func establishSignalMessageSession(t *testing.T, alice, bob *testParty, ser *ser
 // TestMessageDecryptSignal_WithMatchingLocalAddress verifies that when both
 // addresses are known and match the message's embedded binding, decryption
 // succeeds via the VerifyMacWithAddresses path.
-//
-// Codex finding P1 — with both addresses known + matching → decrypt succeeds.
 func TestMessageDecryptSignal_WithMatchingLocalAddress(t *testing.T) {
 	ser := serialize.NewJSONSerializer()
 	alice := newTestParty(t, "alice_bind", 1, ser)
@@ -815,8 +813,6 @@ func TestMessageDecryptSignal_WithMatchingLocalAddress(t *testing.T) {
 // localAddress does not match the recipient embedded in the message's
 // addresses binding field, MessageDecryptSignal fails with the address-mismatch
 // typed error from pkg/protocol.
-//
-// Codex finding P1 — mismatched localAddress → decrypt FAILS with typed error.
 func TestMessageDecryptSignal_MismatchedLocalAddress(t *testing.T) {
 	ser := serialize.NewJSONSerializer()
 	alice := newTestParty(t, "alice_mm", 1, ser)
@@ -848,8 +844,6 @@ func TestMessageDecryptSignal_MismatchedLocalAddress(t *testing.T) {
 // TestMessageDecryptSignal_NilLocalAddress verifies that passing a nil
 // localAddress skips address-binding enforcement, retaining backward
 // compatibility with legacy callers that do not supply a local address.
-//
-// Codex finding P1 — localAddress nil (legacy path) → decrypt succeeds.
 func TestMessageDecryptSignal_NilLocalAddress(t *testing.T) {
 	ser := serialize.NewJSONSerializer()
 	alice := newTestParty(t, "alice_nil", 1, ser)
@@ -1135,16 +1129,10 @@ func TestBackCompat_PNIBothEndpoints(t *testing.T) {
 }
 
 // =============================================================================
-// Finding 1 regression: double-commit of deferred.Complete()
-//
-// Before the fix, sessionmanagement.MessageDecryptPreKey called
-// deferred.Complete() AFTER SessionCipher.DecryptPreKeyMessage had ALREADY
-// called it internally. For a non-idempotent store (one that errors on the
-// second call to MarkKyberPreKeyUsed/RemovePreKey), this caused a spurious
-// error on what was otherwise a successful first message decrypt.
-//
-// The fix discards the returned *DeferredActions with `_`, so Complete() is
-// only called once — inside DecryptPreKeyMessage.
+// MessageDecryptPreKey must complete the deferred pre-key actions only once:
+// SessionCipher.DecryptPreKeyMessage already calls deferred.Complete(), so a
+// second call would fail on a store that errors on the second
+// MarkKyberPreKeyUsed/RemovePreKey.
 // =============================================================================
 
 // oneShotKyberStore wraps memKyberPreKeyStore and makes MarkKyberPreKeyUsed
@@ -1166,7 +1154,7 @@ func (s *oneShotKyberStore) MarkKyberPreKeyUsed(id uint32, regID uint32, ik ecc.
 
 var _ store.KyberPreKey = (*oneShotKyberStore)(nil)
 
-// TestMessageDecryptPreKey_NoDoubleCommit verifies Finding 1: that
+// TestMessageDecryptPreKey_NoDoubleCommit verifies that
 // MessageDecryptPreKey does NOT call deferred.Complete() a second time after
 // SessionCipher.DecryptPreKeyMessage has already called it internally.
 //
