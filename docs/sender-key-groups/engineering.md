@@ -12,7 +12,7 @@ The exported functions are in [api.md](api.md).
 | `maxForwardJumps` | 25000 | `pkg/groups/GroupCipher.go` |
 | `maxMessageKeys` | 2000 | `pkg/groups/state/record/SenderKeyState.go` |
 | `maxSenderKeyStates` | 5 | `pkg/groups/state/record/SenderKeyState.go` |
-| `SenderKeyCurrentVersion` | 3 | `pkg/protocol/CiphertextMessage.go` |
+| `SenderKeyCurrentVersion` | 3 | `pkg/protocol/ciphertext_message.go` |
 | `KdfInfo` | `"WhisperGroup"` | `pkg/groups/ratchet/SenderMessageKey.go` |
 | `messageKeySeed` | `0x01` | `pkg/groups/ratchet/SenderChainKey.go` |
 | `chainKeySeed` | `0x02` | `pkg/groups/ratchet/SenderChainKey.go` |

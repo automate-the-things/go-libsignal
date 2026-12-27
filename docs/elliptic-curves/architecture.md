@@ -31,13 +31,13 @@ VXEdDSA adds a VRF. For one key and one message, the VRF output is always the sa
 
 | Path | Responsibility |
 |---|---|
-| `pkg/ecc/Curve.go` | Key generation, decoding, and the sign and verify functions |
-| `pkg/ecc/DjbECPublicKey.go` | The public key and its canonical check |
+| `pkg/ecc/curve.go` | Key generation, decoding, and the sign and verify functions |
+| `pkg/ecc/djb_ec_public_key.go` | The public key and its canonical check |
 | `pkg/ecc/guarded_private_key.go`, `pkg/ecc/guarded_key_pair.go` | The private key in locked memory |
-| `pkg/ecc/DkbECPrivateKey.go` | A plain private key for test vectors |
-| `pkg/ecc/SignCurve25519.go` | XEdDSA |
+| `pkg/ecc/djb_ec_private_key.go` | A plain private key for test vectors |
+| `pkg/ecc/sign_curve25519.go` | XEdDSA |
 | `pkg/ecc/vxeddsa.go` | VXEdDSA, Elligator 2 and hash-to-point |
-| `pkg/kdf/HKDF.go` | `CalculateSharedSecret`, X25519 on plain arrays |
+| `pkg/kdf/hkdf.go` | `CalculateSharedSecret`, X25519 on plain arrays |
 | `pkg/crypto/keyops` | Interfaces for signers, key agreement, KEM and RSA keys |
 | `pkg/crypto/elligator` | The inverse Elligator map for ristretto, used by `pkg/zkgroup` |
 

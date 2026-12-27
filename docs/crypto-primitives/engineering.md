@@ -98,7 +98,7 @@ The nonce of the one-shot functions is fixed, so a key must encrypt one message 
 
 ## AES-256-CBC
 
-**Files:** `pkg/cipher/Cipher.go`, `pkg/cipher/aescbc.go`
+**Files:** `pkg/cipher/cipher.go`, `pkg/cipher/aescbc.go`
 
 Two pairs of functions give the same result. `Encrypt` and `Decrypt` call `AESCBCEncrypt` and `AESCBCDecrypt`. All four accept a 32-byte key only.
 
@@ -141,7 +141,7 @@ One type exists: `0x01`, Base mode with X25519, HKDF-SHA256 and AES-256-GCM. `Op
 
 ## HKDF
 
-**File:** `pkg/kdf/HKDF.go`
+**File:** `pkg/kdf/hkdf.go`
 
 HKDF uses SHA-256. `Expand` and `DeriveSecrets` call `golang.org/x/crypto/hkdf`, and `Extract` calls `crypto/hmac`.
 

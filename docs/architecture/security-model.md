@@ -112,12 +112,12 @@ The library compares MACs, authentication tags, fingerprints and keys with `subt
 | Location | What is compared |
 |---|---|
 | `state/record`, `Session.HasSessionState` | Sender base keys |
-| `protocol/SignalMessage.go` | Message MAC and address binding |
+| `protocol/signal_message.go` | Message MAC and address binding |
 | `sealed/sealed_sender.go` | HMAC tags and the sender's static key |
 | `ecc`, `GuardedECPrivateKey.Agreement` | All-zero shared secret rejection |
-| `ecc/DjbECPublicKey.go` | Public keys |
+| `ecc/djb_ec_public_key.go` | Public keys |
 | `cipher/aesgcmsiv.go` | Authentication tags |
-| `cipher/Cipher.go` | CBC padding validation (with `subtle.ConstantTimeLessOrEq` and `subtle.ConstantTimeByteEq`) |
+| `cipher/cipher.go` | CBC padding validation (with `subtle.ConstantTimeLessOrEq` and `subtle.ConstantTimeByteEq`) |
 | `incrementalmac` | Chunk MACs |
 | `tripleratchet`, `mlkembraid` | Message and header MACs |
 | `fingerprint/scannable.go` | Fingerprint comparison |

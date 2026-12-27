@@ -212,7 +212,7 @@ it is a visible diff a reviewer sees, not a silent consequence of a build tag.
 A register entry whose file is gone, or whose primitive is no longer used,
 fails the audit too, so the list cannot rot into a blanket permission.
 
-**Each entry pins a count, not just a permission.** `pkg/ecc/Curve.go` is
+**Each entry pins a count, not just a permission.** `pkg/ecc/curve.go` is
 registered for *two* occurrences of X25519, not for X25519 in general. Every
 import of a denied package and every qualified reference into one is its own
 occurrence. The two in that file are the import and one call, so a second X25519
@@ -227,7 +227,7 @@ import would then stand in for any number of uses.
 ### Indirection: the reachability register
 
 Counting qualified references is exact for a direct call and blind to everything
-else. Once `pkg/kdf/HKDF.go` holds a `curve25519.X25519` call, a package that
+else. Once `pkg/kdf/hkdf.go` holds a `curve25519.X25519` call, a package that
 calls `kdf.DeriveSecrets` performs an X25519 operation while adding no selector
 anywhere — so no count rises, and nothing appears in a diff. A function-valued
 alias behaves the same way: `agree := curve25519.X25519` counts once, and every
@@ -434,7 +434,7 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `Curve_test.go` | 62 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `curve_test.go` | 62 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `coverage_boost_test.go` | 21 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `guarded_key_test.go` | 31 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `vxeddsa_consistency_test.go` | 3 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
@@ -465,7 +465,7 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `HKDF_fips_exempt_test.go` | 3 | X25519 and HMAC-SHA256 under a 13-byte key | CalculateSharedSecret is the X3DH DH function (X3DH section 2.1), and RFC 5869 Test Case 1 fixes the 13-byte salt that HKDF-Extract uses as the HMAC key |
+| `hkdf_fips_exempt_test.go` | 3 | X25519 and HMAC-SHA256 under a 13-byte key | CalculateSharedSecret is the X3DH DH function (X3DH section 2.1), and RFC 5869 Test Case 1 fixes the 13-byte salt that HKDF-Extract uses as the HMAC key |
 
 #### `pkg/keys/identity` — 23 exempt tests
 
@@ -492,12 +492,12 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `DecryptionErrorMessage_test.go` | 14 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `PlaintextContent_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `PreKeySignalMessage_test.go` | 12 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `SenderKeyDistributionMessage_test.go` | 6 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `SenderKeyMessage_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `SignalMessage_test.go` | 19 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `decryption_error_message_test.go` | 14 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `plaintext_content_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `pre_key_signal_message_test.go` | 12 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `sender_key_distribution_message_test.go` | 6 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `sender_key_message_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `signal_message_test.go` | 19 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `addresses_test.go` | 16 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `protocol_coverage_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `skdm_release_test.go` | 2 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
@@ -546,7 +546,7 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `sessionmanagement_coverage_test.go` | 16 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `message_test.go` | 16 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 
 #### `pkg/state/record` — 163 exempt tests
 
@@ -564,7 +564,7 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
-| `KeyHelper_test.go` | 28 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `key_helper_test.go` | 28 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 
 #### `tests` — 19 exempt tests
 

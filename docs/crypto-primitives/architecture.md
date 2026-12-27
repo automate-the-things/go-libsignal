@@ -32,13 +32,13 @@ Three packages hold the primitives. They know nothing about sessions, messages o
 
 | Path | Responsibility |
 |---|---|
-| `pkg/cipher/Cipher.go`, `pkg/cipher/aescbc.go` | AES-256-CBC and PKCS#7 padding |
+| `pkg/cipher/cipher.go`, `pkg/cipher/aescbc.go` | AES-256-CBC and PKCS#7 padding |
 | `pkg/cipher/aesctr.go` | AES-256-CTR, one-shot and streaming |
 | `pkg/cipher/aesgcm.go` | AES-256-GCM, one-shot and in parts |
 | `pkg/cipher/aesgcmsiv.go` | AES-256-GCM-SIV (RFC 8452) |
 | `pkg/cipher/polyval.go` | POLYVAL, the hash inside AES-GCM-SIV |
 | `pkg/cipher/hpke.go` | HPKE (RFC 9180) and the Signal type byte |
-| `pkg/kdf/HKDF.go` | HKDF-SHA256, X25519 shared secret, `KeyMaterial` |
+| `pkg/kdf/hkdf.go` | HKDF-SHA256, X25519 shared secret, `KeyMaterial` |
 | `pkg/incrementalmac/incrementalmac.go` | Chunked HMAC, computation and validation |
 
 `kdf.CalculateSharedSecret` is an elliptic-curve operation that lives in `pkg/kdf`. It is described in [elliptic curves](../elliptic-curves/engineering.md#x25519-agreement).

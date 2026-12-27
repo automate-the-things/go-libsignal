@@ -114,7 +114,7 @@ The unit tests are next to the code. The tests that run a session use X25519 key
 |---|---|
 | `pkg/sessionmanagement/internal_test.go` | the choice of the local address for each kind of name, and the `Kind` text of each message type |
 | `pkg/sessionmanagement/sessionmanagement_test.go` | the error text, and the rejection of nil and `PlaintextContent` |
-| `pkg/sessionmanagement/sessionmanagement_coverage_test.go` | round trips, dispatch, rejection of sender key messages, one commit, a store that fails, and address binding |
+| `pkg/sessionmanagement/message_test.go` | round trips, dispatch, rejection of sender key messages, one commit, a store that fails, and address binding |
 | `tests/sessionmanagement_facade_test.go` | a round trip from a pre-key bundle, and the rejection of other types |
 | `tests/sessionmanagement_stress_test.go` | 1000 messages in one session |
 

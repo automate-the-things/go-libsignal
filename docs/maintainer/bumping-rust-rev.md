@@ -96,8 +96,8 @@ For each drifted verbatim fixture, copy the file by its manifest `path` and `ups
 cp ../libsignal/rust/<upstream> tests/interop/fixtures/<path>
 ```
 
-If a file under `protocol/kem/` changes, copy it to `tests/interop/fixtures/kem/` as well. That
-directory holds a second copy which the manifest does not list.
+The four files under `protocol/src/kem/test-data/` are copied to `tests/interop/fixtures/kem/`
+under new names; `MANIFEST.toml` maps each one to its upstream file.
 
 Do not use `make interop-fixtures-refresh`. It ignores `upstream_kind`, so it overwrites extracted
 and computed fixtures with the upstream files they were derived from.
@@ -300,8 +300,8 @@ The Makefile has a target for alpha releases only. Do not create or push the tag
 1. In a pull request, rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z-alpha] - YYYY-MM-DD`
    and add a new empty `## [Unreleased]` above it. The target requires that version heading.
 2. In the same pull request, set `VERSION` to `X.Y.Z-alpha`, without a `v`, and add
-   `RELEASE_NOTES_vX.Y.Z-alpha.md` at the repository root. Without that file the release workflow
-   publishes `RELEASE_NOTES_v0.1.0.md` as the release body.
+   `RELEASE_NOTES_vX.Y.Z-alpha.md` at the repository root. Without that file the release body is
+   only the heading `## Release vX.Y.Z-alpha`.
 3. After the merge, from a clean and current `main` whose CI passed:
 
    ```sh

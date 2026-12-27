@@ -7,7 +7,7 @@ The constructors and methods are in [api.md](api.md). The field rules of the pro
 
 ## Versions
 
-Defined in `pkg/protocol/CiphertextMessage.go`:
+Defined in `pkg/protocol/ciphertext_message.go`:
 
 | Constant | Value | Meaning |
 |---|---|---|
@@ -36,7 +36,7 @@ All `New...FromBytes` constructors of these types check the version. Some of the
 
 ## Message types
 
-Defined in `pkg/protocol/CiphertextMessage.go`:
+Defined in `pkg/protocol/ciphertext_message.go`:
 
 | Constant | Value | Type |
 |---|---|---|
@@ -62,7 +62,7 @@ The high nibble is the version of the message. The low nibble is `CurrentVersion
 
 ## SignalMessage
 
-File: `pkg/protocol/SignalMessage.go`
+File: `pkg/protocol/signal_message.go`
 
 ```
 [version_byte] [protobuf_body] [mac: 8 bytes]
@@ -109,7 +109,7 @@ It returns nil unless both names are Service ID strings and both device IDs are 
 
 ## PreKeySignalMessage
 
-File: `pkg/protocol/PreKeySignalMessage.go`
+File: `pkg/protocol/pre_key_signal_message.go`
 
 ```
 [version_byte] [protobuf_body]
@@ -155,7 +155,7 @@ type PreKeySignalMessageStructure struct {
 
 ## SenderKeyMessage
 
-File: `pkg/protocol/SenderKeyMessage.go`
+File: `pkg/protocol/sender_key_message.go`
 
 ```
 [version_byte] [protobuf_body] [signature: 64 bytes]
@@ -176,7 +176,7 @@ The signature is an XEdDSA signature over the version byte and the body. Its len
 
 ## SenderKeyDistributionMessage
 
-File: `pkg/protocol/SenderKeyDistributionMessage.go`
+File: `pkg/protocol/sender_key_distribution_message.go`
 
 ```
 [version_byte] [protobuf_body]
@@ -199,7 +199,7 @@ The message keeps its chain key in locked memory. `Release()` frees it and can b
 
 ## DecryptionErrorMessage
 
-File: `pkg/protocol/DecryptionErrorMessage.go`
+File: `pkg/protocol/decryption_error_message.go`
 
 It is plain protobuf, defined in `pkg/proto/service.proto`, with no version byte. It holds the ratchet key of the message that failed (optional), its timestamp and the device ID of its sender. The Go value also keeps its serialized bytes.
 
@@ -218,7 +218,7 @@ It is plain protobuf, defined in `pkg/proto/service.proto`, with no version byte
 
 ## PlaintextContent
 
-File: `pkg/protocol/PlaintextContent.go`
+File: `pkg/protocol/plaintext_content.go`
 
 It carries content that is not encrypted, such as a `DecryptionErrorMessage`.
 
@@ -232,7 +232,7 @@ It carries content that is not encrypted, such as a `DecryptionErrorMessage`.
 
 ## ServiceId
 
-File: `pkg/protocol/ServiceId.go`
+File: `pkg/protocol/service_id.go`
 
 A `ServiceId` identifies a Signal user. It has a kind and a 16-byte UUID.
 

@@ -27,12 +27,12 @@ tests/interop/
 │   ├── core/                 # service ID encoding
 │   ├── crypto/               # AES-GCM, AES-CTR
 │   ├── curve/                # scalar range
-│   ├── kem/                  # same four files as protocol/kem/, read by
+│   ├── kem/                  # Kyber-1024 and ML-KEM-1024 keys, read by
 │   │                         # kem_interop_test.go
 │   ├── keytrans/             # VRF proofs, commitments
 │   ├── messagebackup/        # canonical backups, frame vectors, cases/
 │   ├── net/                  # chat search response
-│   ├── protocol/             # fingerprint, group ID, kem/
+│   ├── protocol/             # fingerprint, group ID
 │   ├── svr/                  # SVR4 protocol
 │   ├── usernames/            # username hash and proof
 │   ├── wire/                 # vectors written by wire_emitter
@@ -138,19 +138,18 @@ Do not edit the bytes of a `verbatim` or `emitted` fixture by hand.
 
 ### KEM fixtures
 
-`kem/` and `protocol/kem/` hold the same four files, copied from
-`rust/protocol/src/kem/test-data/`.
+`kem/` holds four files, copied from `rust/protocol/src/kem/test-data/`.
 
 | File | Size (bytes) | Content |
 |------|--------------|---------|
-| `pk.dat` | 1568 | Kyber-1024 public key, no type prefix |
-| `sk.dat` | 3168 | Kyber-1024 secret key, no type prefix |
-| `mlkem-pk.dat` | 1569 | ML-KEM-1024 encapsulation key, `0x0A` type prefix |
-| `mlkem-sk.dat` | 3169 | ML-KEM-1024 secret key in expanded form, `0x0A` type prefix |
+| `kyber1024_upstream_kat_public.dat` | 1568 | Kyber-1024 public key, no type prefix |
+| `kyber1024_upstream_kat_decaps.dat` | 3168 | Kyber-1024 secret key, no type prefix |
+| `mlkem1024_upstream_kat_public.dat` | 1569 | ML-KEM-1024 encapsulation key, `0x0A` type prefix |
+| `mlkem1024_upstream_kat_decaps.dat` | 3169 | ML-KEM-1024 secret key in expanded form, `0x0A` type prefix |
 
 Rust stores an ML-KEM-1024 secret key in the 3168-byte expanded form. Go's
 `crypto/mlkem` accepts only the 64-byte seed (`d || z`), so Go cannot import
-`mlkem-sk.dat`. The ML-KEM test parses the public key fixture, and checks
+`mlkem1024_upstream_kat_decaps.dat`. The ML-KEM test parses the public key fixture, and checks
 encapsulation and decapsulation with a key pair that Go generates.
 
 ### zkgroup presentations

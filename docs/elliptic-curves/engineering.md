@@ -62,7 +62,7 @@ private[31] |= 64    // set bit 254
 
 ## XEdDSA
 
-**File:** `pkg/ecc/SignCurve25519.go`
+**File:** `pkg/ecc/sign_curve25519.go`
 
 ### Sign
 
