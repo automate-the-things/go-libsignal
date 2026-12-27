@@ -6,7 +6,7 @@ import (
 
 // FuzzDecodePresentationProofBincode verifies that DecodePresentationProofBincode
 // never panics on arbitrary input. Seed corpus is a valid round-tripped encoding
-// derived from the same deterministic inputs used in existing coverage tests.
+// derived from the same deterministic inputs used in the unit tests.
 //
 // Matches the u64-LE length prefix protection added to address integer-overflow
 // / unbounded-alloc on attacker-controlled wire lengths (Rust bincode

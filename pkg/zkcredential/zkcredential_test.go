@@ -1,6 +1,7 @@
 package zkcredential
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gtank/ristretto255"
@@ -501,5 +502,14 @@ func TestCredentialEncodeDecode(t *testing.T) {
 	}
 	if cred.V.Equal(decoded.V) != 1 {
 		t.Fatal("V mismatch")
+	}
+}
+
+// TestErrVerificationType_Error verifies the ErrVerificationType error message.
+func TestErrVerificationType_Error(t *testing.T) {
+	err := &ErrVerificationType{}
+	msg := err.Error()
+	if !strings.Contains(msg, "verification failed") {
+		t.Fatalf("error message %q does not mention verification failed", msg)
 	}
 }
