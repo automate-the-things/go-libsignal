@@ -34,7 +34,7 @@ Design and boundaries are in [architecture.md](architecture.md).
 ```go
 result, err := goextensions.Sanitize(data)
 if err != nil {
-    // unsupported format or invalid structure
+    return err // unsupported format or invalid structure
 }
 
 fmt.Println(result.MediaType)        // for example "JPEG"
@@ -102,7 +102,7 @@ The output is a copy of the input.
 | `0xED` (APP13) | IPTC, Photoshop |
 | `0xFE` (COM) | comment |
 
-At the start-of-scan marker it copies that marker and all remaining data unchanged, because scan data has no length-prefixed segments.
+At the start-of-scan marker it copies that marker and all remaining data unchanged, because scan data has no length-prefixed segments. It does the same at an end-of-image marker, and at a byte that does not start a marker.
 
 **`SanitizePNG`** walks the chunks after the signature and drops `tEXt`, `zTXt`, `iTXt`, `eXIf`, `iCCP` and `tIME`. It keeps the critical chunks (`IHDR`, `PLTE`, `IDAT`, `IEND`) and all other chunks, and stops after `IEND`. A chunk that extends beyond the data is an error. A rest of less than 12 bytes, which is too short for a chunk, is dropped without an error.
 

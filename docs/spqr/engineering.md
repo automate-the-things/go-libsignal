@@ -126,7 +126,7 @@ The Braid path calls `advanceEpoch(outputKey)`, which adds 1 to the epoch. A cal
 
 Both derive a new root key and new chains with `KdfSckaRK`, destroy the old root key and remove old epochs.
 
-The kept epochs are `min(sendEpoch, epoch) - 1` up to the current one. Outside this window, chains and skipped keys are destroyed. Inside it, the send keys of epochs before `sendEpoch` are destroyed too. The Rust reference keeps the older chains and clears only their send keys. Skipped keys are stored apart from the chains in this library.
+The kept epochs are `min(sendEpoch, epoch) - 1` up to the current one. Outside this window, chains and skipped keys are destroyed. Inside it, the send keys of epochs before `sendEpoch` are destroyed too. Skipped keys are stored apart from the chains in this library.
 
 ## Braid operations
 

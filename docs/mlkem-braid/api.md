@@ -77,6 +77,17 @@ func IncrementalHeader(pk1 []byte) []byte   // for IncrementalMLKEM768KEM
 func IncrementalVerifyEKVector(pk1, pk2 []byte) error
 ```
 
+Both KEM types also have these methods, which the Braid uses to finish an encapsulation in one step. They return `ct1`, `ct2` and the shared secret.
+
+```go
+func (k *MLKEM768IncrementalKEM) FullEncaps(ekSeed, ekVector []byte) ([]byte, []byte, []byte, error)
+func (k *MLKEM768IncrementalKEM) CompleteEncaps2(encapsSecret, ekSeed, ekVector []byte) ([]byte, []byte, []byte, error)
+```
+
+`IncrementalMLKEM768KEM` has two more: `BuildHeader(ekSeed, _ []byte) []byte` and `EKSeedFromHeader(header []byte) []byte`.
+
+The caller owns every secret these functions return (`dk`, `encapsSecret`, the shared secret) and must erase it.
+
 ## Chunks
 
 The second argument of both constructors is ignored. The chunk size is always 32 bytes.
@@ -122,4 +133,8 @@ func (b *Braid) Serialize() ([]byte, error)
 func DeserializeBraid(data []byte) (*Braid, error)
 ```
 
-`Braid.State`, `BraidFromState`, `NewEncoderFromInner`, `NewDecoderFromInner` and the names that start with `Proto` are exported for the SPQR state codec. Other callers do not need them.
+`Braid.State`, `BraidFromState`, `NewEncoderFromInner`, `NewDecoderFromInner`, `Encoder.InnerEncoder`, `Decoder.InnerDecoder`, `NumPolyChannels` and the names that start with `Proto` are exported for the SPQR state codec. Other callers do not need them.
+
+## Constants, kinds and errors
+
+The size constants (`HeaderSize`, `MacSize`, `DefaultChunkSize`, `ChunkDataSize`, `MaxChunkIndex`, the `MLKEM768` sizes, `SPQRVersion` and `ProtocolInfo`) are listed in [Sizes](engineering.md#sizes). The `StateKind` values are in [State machine](engineering.md#state-machine), the `MessageType` values in [Message types](engineering.md#message-types), and the error types in [Errors](engineering.md#errors). `StateKind` and `MessageType` both have a `String` method. Each error is returned as a pointer, for example `*ErrInvalidInput`.
