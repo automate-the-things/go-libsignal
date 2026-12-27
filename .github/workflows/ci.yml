@@ -421,6 +421,9 @@ jobs:
           python3 -I .github/workflows/testdata/code-review-v51213-tests.py .github/workflows/code-review.yml
           python3 -I .github/workflows/testdata/code-review-v51214-tests.py .github/workflows/code-review.yml
           python3 -I .github/workflows/testdata/code-review-v51215-tests.py .github/workflows/code-review.yml
+          python3 -I .github/workflows/testdata/code-review-v5220-tests.py .github/workflows/code-review.yml
+          python3 -I .github/workflows/testdata/code-review-v5240-tests.py .github/workflows/code-review.yml
+          python3 -I .github/workflows/testdata/code-review-claude-v134-tests.py
 
       # Latest action major: devops.md §9. The linter itself is pinned.
       #
