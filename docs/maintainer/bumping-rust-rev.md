@@ -119,6 +119,15 @@ For every fixture whose bytes changed, update its entry in `MANIFEST.toml`:
 `wire/identity_key_pair.json` and `wire/kem/kyber1024_kat.json` are emitted but have no manifest
 entry, so only the diff above and the Go tests cover them.
 
+These fixtures have no manifest entry either, and the emitter does not write them. The check script
+never reads them, so review each one by hand against upstream:
+
+- `attest/sgx_x509_extension.der`
+- `keytrans/vrf_negative_proofs.json`
+- `usernames/proof_known_answers.json`
+- `zkgroup/presentations_test.go`
+- `zkgroup/profile_key_commitment_known_answers.json`
+
 Run the check again:
 
 ```sh
@@ -167,7 +176,8 @@ make interop-live
 
 `make ci` runs none of the other three. Its coverage gate requires 90% in total and does not check
 packages one by one. For each package you change, also run its own gate, for example
-`make coverage-pkg/kdf`.
+`make coverage-pkg/kdf`. That gate requires 90% too, unless the Makefile sets a different minimum for
+the package (`COVERAGE_MIN_<package>`).
 
 A failure can be the port work that this bump needs. Use Step 5 to find the cause, fix it, and run
 the gates again. Do not skip a gate.
@@ -262,7 +272,7 @@ Add an entry to `CHANGELOG.md` under `## [Unreleased]`:
 ```markdown
 ### Changed
 
-- **RUST_REV bump**: `<old-sha>` (<old-tag>) → `<new-sha>` (<new-tag>).
+- **RUST_REV bump**: `<old-sha>` (<old-tag>) -> `<new-sha>` (<new-tag>).
   - Fixtures regenerated: <paths>
   - Go-side changes: <one line per package: what changed and why>
   - New typed errors: <list or "none">
