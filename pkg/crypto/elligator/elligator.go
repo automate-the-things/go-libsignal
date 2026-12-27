@@ -326,8 +326,9 @@ func toJacobiQuarticRistretto(X, Y, Z *field.Element) [4]*jacobiPoint {
 // ElligatorRistrettoFlavorInverse computes the at most 8 positive field elements
 // f such that MAP(f) equals the ristretto point encoded by the given 32 bytes.
 //
-// Returns a bitmask indicating which of the 8 returned field elements are valid
-// preimages, and the 8 candidate field elements as 32-byte little-endian arrays.
+// Bit i of mask is set when candidates[i] is a valid preimage; each candidate
+// is a 32-byte little-endian field element. ok is false, with mask zero, when
+// encoded is not a 32-byte canonical ristretto255 encoding of a valid point.
 //
 // This is a direct port of the Rust elligator_ristretto_flavor_inverse method.
 func ElligatorRistrettoFlavorInverse(encoded []byte) (mask uint8, candidates [8][32]byte, ok bool) {
