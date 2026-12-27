@@ -1,10 +1,10 @@
 # go-libsignal Documentation
 
-> **Status: REFERENCE** · Last verified: 2026-12-23
+> **Status: REFERENCE** · Last verified: 2026-12-27
 > Index of the documents under `docs/`; each describes go-libsignal code owned by this repository.
 
 Each feature has its own folder. `architecture.md` gives the problem, the design and the boundaries.
-`engineering.md` gives the algorithms, formats, limits and errors. `api.md`, where there is one, gives the Go API.
+`engineering.md` gives the algorithms, formats, limits and errors. `api.md` gives the Go API.
 
 ## Architecture
 
