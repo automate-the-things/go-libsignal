@@ -1,6 +1,6 @@
 # Protected memory: architecture
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 ## Problem
@@ -34,7 +34,7 @@ A method that returned the bytes would make an ordinary heap copy. The library c
 | `pkg/util/crypto/secret/secret.go` | `Secret`, a secret of any length |
 | `pkg/util/crypto/secret/secret32.go` | `Secret32`, a secret of exactly 32 bytes |
 | `pkg/util/crypto/secret/serialize.go` | Value and optional forms, and JSON |
-| `pkg/util/crypto/secret/allocator.go` | A byte budget for all locked memory |
+| `pkg/util/crypto/secret/allocator.go` | A byte budget for the locked memory of `Secret` and `Secret32` values |
 | `pkg/util/crypto/secret/errors.go` | The error type and its sentinels |
 | `pkg/util/crypto/secret/secrettest` | Test helpers that compare secrets inside a borrow |
 
