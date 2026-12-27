@@ -104,9 +104,9 @@ func TestNewClientDecryptionKeyFromBlinding_Valid(t *testing.T) {
 	}
 }
 
-func TestNewClientDecryptionKeyForFirstPoint_CoverageBoost(t *testing.T) {
-	domain := newTestDomain("DecKeyBoostTest")
-	sho := NewShoHmacSha256Ext("dec_key_boost_test")
+func TestNewClientDecryptionKeyForFirstPoint_InvertsA1(t *testing.T) {
+	domain := newTestDomain("DecKeyFirstPointTest")
+	sho := NewShoHmacSha256Ext("dec_key_first_point_test")
 	kp, err := DeriveKeyPair(sho, domain)
 	if err != nil {
 		t.Fatalf("DeriveKeyPair failed: %v", err)

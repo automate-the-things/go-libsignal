@@ -135,13 +135,15 @@ ALL_PACKAGES := $(shell go list ./... 2>/dev/null | grep -v /vendor/)
 # Packages excluded from coverage reporting (generated code, test harness)
 COVERAGE_EXCLUDE_PATTERN := /pkg/proto/|/svrpb|go-libsignal/tests$$|/state/store$$|/groups/state/store$$|/util/medium$$
 
-# Testable packages (with actual source code, excluding store-only and proto)
+# Testable packages: every package under pkg/ that holds a _test.go file,
+# directly or through a listed parent directory (targets run ./<dir>/...)
 TESTABLE_PACKAGES := pkg/accountkeys pkg/attest pkg/backup pkg/cipher pkg/devicetransfer pkg/ecc \
 	pkg/fingerprint pkg/groups pkg/groups/ratchet pkg/groups/state/record pkg/incrementalmac \
 	pkg/internal/pkcs7 \
 	pkg/kdf pkg/kem pkg/keys/chain pkg/keys/identity pkg/keys/message pkg/keys/prekey pkg/keys/root \
 	pkg/keys/session pkg/keytrans pkg/logger pkg/media pkg/mlkembraid pkg/net pkg/poksho pkg/protocol \
-	pkg/ratchet pkg/sealed pkg/serialize pkg/sesame pkg/session pkg/spqr pkg/state/record pkg/svr \
+	pkg/ratchet pkg/sealed pkg/serialize pkg/sesame pkg/session pkg/sessionmanagement pkg/spqr pkg/state/record \
+	pkg/state/store pkg/svr \
 	pkg/tripleratchet \
 	pkg/usernames pkg/util/bytehelper pkg/util/crypto pkg/util/crypto/secret \
 	pkg/util/errorhelper pkg/util/keyhelper pkg/util/optional pkg/crypto/elligator pkg/crypto/keyops \

@@ -122,9 +122,9 @@ func TestErrUnexpectedReservedByte(t *testing.T) {
 	}
 }
 
-// TestErrUnknownPresentationVersion_Coverage checks Error() and Unwrap() of
+// TestErrUnknownPresentationVersion_MessageAndUnwrap checks Error() and Unwrap() of
 // ErrUnknownPresentationVersion.
-func TestErrUnknownPresentationVersion_Coverage(t *testing.T) {
+func TestErrUnknownPresentationVersion_MessageAndUnwrap(t *testing.T) {
 	err := &ErrUnknownPresentationVersion{Version: 0xFF}
 	msg := err.Error()
 	if !strings.Contains(msg, fmt.Sprintf("%d", 0xFF)) {
