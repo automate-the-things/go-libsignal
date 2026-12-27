@@ -40,7 +40,7 @@ The key agreement is PQXDH. It combines X25519 agreements with a Kyber-1024 enca
 
 - The bundle comes from a server and is untrusted. The builder verifies both pre-key signatures with the identity key in the bundle.
 - The identity key itself is accepted or rejected by the identity store of the caller. See [state and stores](../state-and-stores/engineering.md#identity-keys).
-- An incoming `PreKeySignalMessage` is untrusted until its inner message decrypts. This is why the side effects are deferred.
+- An incoming `PreKeySignalMessage` is untrusted until its inner message decrypts. This is why the side effects are deferred. The pre-keys stay in place after a message that does not decrypt only when the caller decrypts first: use `Cipher.DecryptPreKeyMessage`, or call `DeferredActions.Complete` only after the inner message decrypts.
 
 ## What it does not do
 
