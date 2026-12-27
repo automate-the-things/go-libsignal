@@ -1,11 +1,11 @@
 # Sealed sender: architecture
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 ## Problem
 
-A server that delivers messages can record who writes to whom. Sealed sender hides the sender from the server. The server sees only the recipient. The recipient still needs proof of who sent the message.
+A server that delivers messages can record who writes to whom. Sealed sender hides the sender from the server. The server sees the recipient, but not the sender. The recipient still needs proof of who sent the message.
 
 ## Shape
 
@@ -37,7 +37,7 @@ The recipient needs only the public key of the trust root. A sender certificate 
 | `pkg/sealed/sealed_sender_v2.go` | v2 encrypt, decrypt and message parser |
 | `pkg/sealed/sealed_sender_v2_mrm.go` | Server fan-out of a v2 message |
 | `pkg/sealed/secretaccess.go` | Access to key material in locked memory |
-| `pkg/sealed/errors.go` | Error types |
+| `pkg/sealed/errors.go` | Error types and most sentinel errors |
 | `pkg/proto/sealed_sender.proto` | Protobuf schema |
 
 ## Data flow for v2
