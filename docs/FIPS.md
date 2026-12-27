@@ -66,12 +66,12 @@ the next section.
 
 ## What the gate actually proves
 
-99 test files are exempted (below). Every other test in the default build runs
+106 test files are exempted (below). Every other test in the default build runs
 under `fips140=only`; tests behind another opt-in build tag (`interop_live`,
 `legacy_x3dh`, `slow`) do not. Count the exempt files with:
 
 ```
-git grep -lE '^//go:build .*!fips140only' -- '*_test.go' | wc -l   # 99
+git grep -lE '^//go:build .*!fips140only' -- '*_test.go' | wc -l   # 106
 ```
 
 The number of tests the toolchain registers in each build comes from
@@ -385,9 +385,13 @@ exemption at all. Their fixtures use these lengths:
 Each file below carries the build constraint `!fips140only`, which removes it
 from the FIPS job only. `make test` still runs every one of them except
 `pkg/session/proptest_session_test.go`, which `make test-proptest` runs. Each
-file has a header comment naming the primitive and the citation, except four:
-`pkg/groups/create_release_test.go`, `pkg/groups/process_wipe_test.go`,
-`pkg/keys/root/empty_root_key_test.go` and `pkg/protocol/skdm_release_test.go`.
+file has a header comment naming the primitive and the citation, except eleven:
+`examples/group-messaging/store_test.go`, `examples/sealed-sender/release_test.go`,
+`pkg/groups/create_keygen_release_test.go`, `pkg/groups/create_release_test.go`,
+`pkg/groups/process_wipe_test.go`, `pkg/groups/record_release_linux_test.go`,
+`pkg/groups/store_refused_release_test.go`, `pkg/keys/root/empty_root_key_test.go`,
+`pkg/protocol/skdm_release_test.go`, `pkg/session/late_failure_release_test.go` and
+`pkg/session/record_release_linux_test.go`.
 
 "Tests" counts the test and fuzz functions in the file, all of which the tag
 removes from the gate:
@@ -403,6 +407,18 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 `*_fips_exempt_test.go` instead, so the rest of the file stays gated
 (`pkg/accountkeys`, `pkg/attest/dcap_coverage`, `pkg/kdf`,
 `pkg/state/record/guarded_persistence`).
+
+#### `examples/group-messaging` — 2 exempt tests
+
+| File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
+|---|---:|---|---|
+| `store_test.go` | 2 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+
+#### `examples/sealed-sender` — 1 exempt test
+
+| File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
+|---|---:|---|---|
+| `release_test.go` | 1 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
 
 #### `pkg/accountkeys` — 1 exempt test
 
@@ -442,7 +458,7 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 | `vxeddsa_test.go` | 35 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `vxeddsa_vectors_test.go` | 10 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 
-#### `pkg/groups` — 55 exempt tests
+#### `pkg/groups` — 62 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
@@ -450,8 +466,11 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 | `GroupSessionBuilder_test.go` | 5 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `cipher_edge_cases_test.go` | 5 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `coverage_gaps_test.go` | 17 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `create_keygen_release_test.go` | 2 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `create_release_test.go` | 1 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `process_wipe_test.go` | 1 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `record_release_linux_test.go` | 3 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `store_refused_release_test.go` | 2 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 
 #### `pkg/groups/state/record` — 43 exempt tests
 
@@ -524,7 +543,7 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 | `sealed_sender_v2_received_test.go` | 14 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
 | `sealed_sender_v2_test.go` | 33 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
 
-#### `pkg/session` — 185 exempt tests
+#### `pkg/session` — 191 exempt tests
 
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
@@ -536,8 +555,10 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 | `decrypt_locked_memory_linux_test.go` | 5 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require the session pair these tests establish before measuring locked memory |
 | `coverage_test.go` | 40 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `encrypt_decrypt_errors_test.go` | 8 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
+| `late_failure_release_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `nil_prekey_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `proptest_session_test.go` | 4 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it. Also carries `//go:build proptest` for an unrelated reason — runtime, not FIPS — so it is excluded from `make test` as well as from the FIPS gate, and runs in its own CI job |
+| `record_release_linux_test.go` | 5 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require the session pair these tests establish before measuring locked memory |
 | `rust_integration_test.go` | 6 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `setidentitystore_test.go` | 2 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `store_errors_test.go` | 11 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
