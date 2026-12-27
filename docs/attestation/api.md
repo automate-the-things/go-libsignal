@@ -217,9 +217,9 @@ The first three types have an `Unwrap` method.
 | `EnclaveErrorKind` | `ErrAttestationFailure`, `ErrNoiseCommunication`, `ErrNoiseHandshake`, `ErrAttestationData`, `ErrInvalidBridgeState` |
 | `HSMErrorKind` | `ErrHSMCommunication`, `ErrHSMHandshake`, `ErrTrustedCode`, `ErrInvalidPublicKey`, `ErrInvalidCodeHash`, `ErrHSMInvalidBridgeState` |
 
-`ForSGX` and `ClaimsFromCustomClaims` return a `*RaftConfigDecodeError` when the Raft configuration in the claims does not decode. `Send`, `Recv`, `Encrypt` and `Decrypt` return an `*NKhfsNonceExhaustedError` when the message counter is at its maximum. `ProcessMessage1` returns `*NKhfsMsgTooShortError`, `*NKhfsDecryptError` or `*NKhfsDHError` for a bad message.
+`ForSGX` and `ClaimsFromCustomClaims` return a `*RaftConfigDecodeError` when the Raft configuration in the claims does not decode. `Encrypt` and `Decrypt`, and `Send` and `Recv` of a post-quantum session, return an `*NKhfsNonceExhaustedError` when the message counter is at its maximum. `ProcessMessage1` returns `*NKhfsMsgTooShortError` for a message of less than 1616 bytes and `*NKhfsDecryptError` when a part does not decrypt. For an X25519 or KEM key that is not valid it returns the error of the Go cryptography library.
 
-`DcapError` and `PostQuantumUnsupportedError` are never returned, so `IsDcapError` is always false for errors of this package:
+`DcapError`, `PostQuantumUnsupportedError` and `NKhfsDHError` are never returned, so `IsDcapError` is always false for errors of this package:
 
 ```go
 func IsDcapError(err error) bool
@@ -227,7 +227,7 @@ func IsDcapError(err error) bool
 
 ### Types of the single checks
 
-These types are exported, but `VerifyRemoteAttestation` and `ForSGX` give only their text. All have an `Error` method on the pointer.
+These types are exported, but `VerifyRemoteAttestation` and `ForSGX` give only their text. The text of `Uint16OverflowError` and `SignatureFormatError` does not appear either. All have an `Error` method on the pointer.
 
 | Part | Types |
 |---|---|

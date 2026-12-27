@@ -45,7 +45,7 @@ func ForSGX(
 | `SVR2LookupGroupID(mrenclave)` | the Raft group ID, and whether the enclave is known |
 | `GetSWAdvisories(mrenclave)` | the accepted advisories for an enclave |
 
-The two lookup functions know only the SVR2 enclaves. For SVRB, use `SVR2NewHandshake` with the matching `RaftConfigSVRB_*` value.
+The two lookup functions know only the SVR2 enclaves. For SVRB, use `SVR2NewHandshake` with the matching `RaftConfigSVRB_*` value. `EnclaveIDSVRB_2026Q1Staging` has the same value as `EnclaveIDSVR2_2026Q1Staging`, so for it the lookup gives the SVR2 configuration.
 
 CDS2 and SVR2 read a protobuf `ClientHandshakeStart` with `evidence` in field 2 and `endorsement` in field 3. Field 1 is the public key in CDS2 and reserved in SVR2. The client uses the key from the attested claims, not field 1. Both services always use `PostQuantum`.
 
@@ -151,7 +151,7 @@ server -> client: e, ee, ekem1
 
 Each message has 1632 bytes with an empty payload (`NoiseHandshakeOverheadHFS`): 32 for the X25519 key, 1568 for the KEM key or ciphertext, and two tags of 16.
 
-- An X25519 result of only zeros is rejected (`NKhfsDHError`).
+- A peer key that gives an X25519 result of only zeros is rejected. The error comes from the Go cryptography library, not from `NKhfsDHError`.
 - The KEM ciphertext is decrypted before the KEM secret is mixed into the key.
 - `NKhfsCipherState` uses a 64-bit counter as nonce, little-endian in bytes 4 to 11. At the maximum value it returns `NKhfsNonceExhaustedError`. A failed decryption does not advance the counter.
 
@@ -161,7 +161,7 @@ Each message has 1632 bytes with an empty payload (`NoiseHandshakeOverheadHFS`):
 
 ## HSM enclaves
 
-`NewHSMClientConnectionEstablishment(trustedPublicKey, trustedCodeHashes)` takes a key of `PubKeySize` (32) bytes and at least one hash of `CodeHashSize` (32) bytes. The payload of the first message is all hashes in order. `Complete` requires a payload of exactly 32 bytes and compares it with every trusted hash in constant time.
+`NewHSMClientConnectionEstablishment(trustedPublicKey, trustedCodeHashes)` takes a key of `PubKeySize` (32) bytes and at least one hash of `CodeHashSize` (32) bytes. The payload of the first message is all hashes in order. `Complete` requires a payload of exactly 32 bytes and compares it with the trusted hashes in order, until one is equal. Each comparison is in constant time.
 
 ## ClientConnection
 
@@ -191,17 +191,18 @@ The library accepts the advisories `INTEL-SA-00615` and `INTEL-SA-00657` for the
 | Error | Condition |
 |---|---|
 | `*EnclaveError`, `ErrAttestationFailure` | the attestation is not valid |
-| `*EnclaveError`, `ErrAttestationData` | a message or a claim does not parse |
+| `*EnclaveError`, `ErrAttestationData` | a service message does not parse, an argument has the wrong length or is empty, the claim `pk` is missing, the enclave is not in the lookup table, or the Raft configuration is missing or not the expected one |
+| `*RaftConfigDecodeError` | the Raft configuration in the claims does not decode |
 | `*EnclaveError`, `ErrNoiseHandshake` | the Noise handshake failed |
 | `*HSMError`, `ErrHSMHandshake` | the HSM handshake failed |
 | `*HSMError`, `ErrInvalidCodeHash` | no trusted code hash was given |
-| `*HSMError`, `ErrTrustedCode` | the server runs code that is not trusted |
+| `*HSMError`, `ErrTrustedCode` | the code hash of the server is not in the list, or the payload of the answer is not 32 bytes |
 | `*ClientConnectionError` | encryption or decryption of transport data failed |
 | `HandshakeIncompleteError` | the handshake gave no cipher states |
 
-These exported values are never returned: `ErrNoiseCommunication`, `ErrInvalidBridgeState`, `ErrHSMCommunication`, `ErrInvalidPublicKey`, `ErrHSMInvalidBridgeState`, `PostQuantumUnsupportedError` and `DcapError`.
+These exported values are never returned: `ErrNoiseCommunication`, `ErrInvalidBridgeState`, `ErrHSMCommunication`, `ErrInvalidPublicKey`, `ErrHSMInvalidBridgeState`, `PostQuantumUnsupportedError`, `DcapError` and `NKhfsDHError`.
 
-The checks inside the DCAP verification use these types, and their text appears in the message:
+The checks inside the DCAP verification use these types, and their text appears in the message, except for `Uint16OverflowError` and `SignatureFormatError`:
 
 | Check | Error types |
 |---|---|

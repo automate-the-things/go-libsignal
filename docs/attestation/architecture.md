@@ -32,11 +32,11 @@ The evidence contains the quote: a signed statement about the code that runs in 
 The checks run in this order. The first failure stops the verification.
 
 1. **Parse.** The evidence must hold an SGX quote of version 3 with ECDSA-P256 and the custom claims. The endorsements must hold the certificate chains, the revocation lists, the TCB information and the identity of the quoting enclave. The JSON of the TCB information and of the enclave identity is signed. The signatures are checked with the first certificate of the related issuer chain.
-2. **Time.** The certificates, the revocation lists and the signed JSON documents must be valid at the given time. The client adds 24 hours to its clock to allow for clock skew.
-3. **Certificates.** The root certificate must be self-signed, and its public key must be the Intel root key that is compiled into the library. The PCK chain, the TCB issuer chain and the chain for the quoting enclave identity must lead to this root. No certificate may be on the revocation lists in the endorsements.
-4. **Quoting enclave.** Its identity must match the endorsements: vendor, signer, product number, attributes. Its own security status must be `UpToDate`.
+2. **Time.** The certificates and the revocation lists must be valid at the given time. The signed JSON documents must not be past their `nextUpdate`, when they have one. The client adds 24 hours to its clock to allow for clock skew.
+3. **Certificates.** The root certificate must be self-signed, and its public key must be the Intel root key that is compiled into the library. The PCK chain, the TCB issuer chain and the chain for the quoting enclave identity must lead to this root. The certificates are checked against the revocation lists in the endorsements. The table in [engineering.md](engineering.md#verification-details) shows which list applies to which chain.
+4. **Quoting enclave.** Its vendor must be Intel. Its signer, product number, `miscselect` and attributes must match the endorsements. Its own security status must be `UpToDate`.
 5. **Signatures.** The PCK certificate signs the report of the quoting enclave. That report contains the hash of the attestation key. The attestation key signs the quote.
-6. **Platform status.** The security level of the platform must be `UpToDate` or `SWHardeningNeeded`. The second value is accepted only when the caller accepts every advisory that Intel lists for it.
+6. **Platform status.** The security level of the platform must be `UpToDate` or `SWHardeningNeeded`. The second value is accepted only when the caller accepts every advisory that Intel lists for it. The advisories are compared after step 8.
 7. **Claims.** The hash of the custom claims must be in the quote. This binds the public key of the enclave to the quote.
 8. **Debug.** An enclave in debug mode is rejected.
 
@@ -83,4 +83,4 @@ The package also contains the server side of the post-quantum handshake (`NewNKh
 - It does not create quotes or endorsements.
 - It does not download certificates or revocation lists. The server sends them.
 - It does not open network connections. That is the task of the [network client](../network-client/architecture.md).
-- It does not select the enclave. The known measurements are constants, and the environment configuration in `pkg/net` selects from them.
+- It does not select the enclave. The known measurements are compiled into the library, and the environment configuration in `pkg/net` selects from them.
