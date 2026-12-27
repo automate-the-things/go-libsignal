@@ -46,17 +46,7 @@ On both sides, the SPQR forward jump limit is 25000 for a normal session and `ma
 
 ### The one-time pre-key lookup
 
-`ProcessBundle` accepts a bundle without a one-time pre-key. The message it produces then has no one-time pre-key ID.
-
-When that ID is absent, parsing gives an empty optional value (`IsEmpty` is true and `Value` is 0), not nil. `Process` checks only for nil. So it calls `LoadPreKey` for every new session, and for a message without the ID the store sees ID 0.
-
-| The store returns for ID 0 | Result |
-|---|---|
-| An error | `Process` returns that error |
-| Nil and no error | `Process` returns `ErrNilOneTimePreKey` |
-| A record | `Process` uses its key pair for DH4. The sender computed no DH4, so the derived keys differ and the inner message does not decrypt |
-
-None of these sets up the session. In this version, the receiver cannot set up a session from a message without a one-time pre-key, whatever the store returns. A receiver must publish bundles that include a one-time pre-key.
+A receiver must publish bundles that include a one-time pre-key. This version needs one to set up a session.
 
 ## Deferred actions
 
@@ -139,7 +129,7 @@ Errors that `pkg/session` creates are of type `*session.Error`. Match them with 
 | `ErrX3DHNoLongerSupported` | The message is an X3DH (version 3) pre-key message |
 | `ErrMissingPQPreKeyID` | A message of version 4 or later has no Kyber pre-key ID |
 | `ErrMissingPQCiphertext` | A message of version 4 or later has no Kyber ciphertext |
-| `ErrNilOneTimePreKey` | The pre-key store returned nil for the one-time pre-key. For a message without a one-time pre-key ID, the ID looked up is 0; see [the one-time pre-key lookup](#the-one-time-pre-key-lookup) |
+| `ErrNilOneTimePreKey` | The pre-key store returned nil for the one-time pre-key. See [the one-time pre-key lookup](#the-one-time-pre-key-lookup) |
 
 Errors from other packages for a missing Kyber pre-key:
 

@@ -83,11 +83,11 @@ type ServerResponse struct {
 - `Send` encrypts for the given devices. `SendWithServerLoop` encrypts for all known devices that are not stale, and sends the result. Both skip the local device.
 - The loop does not act on `Accepted`. To fail on a rejection, return an error from the callback.
 - In `PrepForEncrypting`, a nil `identityKey` skips the identity key check.
-- The manager does not store the session state that the `EncryptFunc` produces. See below.
+- The `EncryptFunc` must store the session state that it produces. See below.
 
 ### Keep the encrypted session
 
-`Send` and `SendWithServerLoop` do not keep the change that encryption makes to the session record. The callback stores it itself, before it returns. The reasons are in [who stores the encrypted session](engineering.md#who-stores-the-encrypted-session).
+The callback must store the encrypted session itself, before it returns. The reasons are in [who stores the encrypted session](engineering.md#who-stores-the-encrypted-session).
 
 ```go
 // recordStore is a store.Session that serves the record of the wrapper and
