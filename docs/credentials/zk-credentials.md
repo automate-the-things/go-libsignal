@@ -1,17 +1,17 @@
 # ZK Credentials (Chase-Perrin-Zaverucha)
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: REFERENCE** · Last verified: 2026-12-23
 > As-built description of go-libsignal code owned by this repository.
 
-Package `zkcredential` implements the anonymous credential scheme from "The Signal Private Group System and Anonymous Credentials Supporting Efficient Verifiable Encryption" by Chase, Perrin, and Zaverucha. All operations use the Ristretto255 group over Curve25519.
+Package `zkcredential` implements the anonymous credential scheme from "The Signal Private Group System and Anonymous Credentials Supporting Efficient Verifiable Encryption" by Chase, Perrin, and Zaverucha. All operations use the Ristretto255 group over Curve25519. Source files are in `pkg/zkcredential/`.
 
 ## Credential System
 
-A credential is a MAC over a set of attribute points, issued by a server and presented by a client without revealing the attributes to the verifying server.
+A credential is a MAC over a set of attribute points, issued by a server and presented by a client without revealing the hidden attributes to the verifying server. The verifying server does see the public and revealed attributes.
 
 ### System Parameters
 
-`SystemParams` contains shared generator points (G_w, G_wprime, G_x0, G_x1, G_V, G_z, G_y[0..6]) derived deterministically from the label `"Signal_ZKCredential_ConstantSystemParams_generate_20230410"` using `ShoSha256Ext`. Call `GetSystemParams()` to access them (computed once via `sync.Once`).
+`SystemParams` contains shared generator points (G_w, G_wprime, G_x0, G_x1, G_V, G_z, G_y[0..6]) derived deterministically from the label `"Signal_ZKCredential_ConstantSystemParams_generate_20230410"` using the `ShoExt` that `NewShoSha256Ext` returns. Call `GetSystemParams()` to access them (computed once via `sync.Once`).
 
 **Legacy system parameters**: Credential types that predate the modern zkcredential system (auth, profile key, receipt, PNI, expiring profile key, auth-with-PNI) use hardcoded system parameters parsed from a 544-byte blob (`legacyCredentialSystemHardcoded`). These are 17 Ristretto255 points in bincode struct field order. Call `GetLegacySystemParams()` to access them.
 
@@ -33,11 +33,11 @@ Attributes come in several forms:
 
 ### Hidden Attributes
 
-`Attribute` values are represented as pairs of Ristretto255 points `(M1, M2)` and are hidden from the server via encryption. `PointPairAttribute` is the basic implementation.
+`Attribute` values are represented as pairs of Ristretto255 points `(M1, M2)` and are hidden from the verifying server via encryption. The issuing server sees them unless blind issuance is used. `PointPairAttribute` is the basic implementation. A credential holds at most `NumSupportedAttrs - 1` = 6 hidden points, which is three hidden attributes.
 
 ### Revealed Attributes
 
-`RevealedAttribute` values are hidden from the issuing server but revealed to the verifying server. They consist of a single Ristretto255 point. `PointAttribute` is the basic implementation.
+`RevealedAttribute` values are blinded from the issuing server during blind issuance but revealed to the verifying server. They consist of a single Ristretto255 point. `PointAttribute` is the basic implementation.
 
 ## Encryption Domains
 
@@ -52,9 +52,9 @@ E_A1 = a1 * M1
 E_A2 = a2 * E_A1 + M2
 ```
 
-`InverseKeyPair(other, newDomain)` creates a key pair whose encryption undoes the other's, allowing re-encryption between domains.
+`InverseKeyPair(other, newDomain)` returns a `(*KeyPair, error)` whose encryption undoes the other's, allowing re-encryption between domains. The new domain's ID must differ from the original's, otherwise it returns `*ErrMissingInverseDomain`.
 
-`DecryptToSecondPoint(ct)` recovers M2: `M2 = E_A2 - a2 * E_A1`. Returns an error if E_A1 equals the generator point (indicating a1 is not encrypting).
+`DecryptToSecondPoint(ct)` recovers M2: `M2 = E_A2 - a2 * E_A1`. Returns `ErrVerification` if E_A1 equals the generator point (indicating a1 is not encrypting).
 
 ## Credential Key Pair
 
@@ -84,7 +84,7 @@ kp := zkcredential.GenerateCredentialKeyPairFromSHOWithStorage(sho, storageLen, 
 
 ### Credential Core
 
-`CredentialPrivateKey.CredentialCore(M, sho)` computes the MAC:
+`CredentialPrivateKey.CredentialCore(M, sho)` computes the MAC and returns `(*Credential, error)`:
 
 ```
 V = W + (x0 + x1*t) * U + sum(y_i * M_i)
@@ -101,9 +101,13 @@ where `t` and `U` are derived from the SHO.
 ```go
 builder := zkcredential.NewIssuanceProofBuilder(label)
 builder.AddPublicAttribute(somePublicAttr)
-builder.AddAttribute(someHiddenAttr)
+if err := builder.AddAttribute(someHiddenAttr); err != nil {
+    // more than 6 hidden points: ErrTooManyHiddenAttributes
+}
 proof, err := builder.Issue(keyPair, randomness)
 ```
+
+At least one hidden attribute is required; without one, `Issue` returns `*ErrMissingHiddenAttributes`. `randomness` is a `[RandomnessLen]byte`.
 
 The proof statement (section 3.2) asserts three equations:
 
@@ -118,9 +122,13 @@ Fresh randomness is critical for each issuance. Reusing randomness reveals the s
 ```go
 builder := zkcredential.NewIssuanceProofBuilder(label)
 builder.AddPublicAttribute(somePublicAttr)
-builder.AddAttribute(someHiddenAttr)
+if err := builder.AddAttribute(someHiddenAttr); err != nil {
+    // handle error
+}
 credential, err := builder.Verify(publicKey, proof)
 ```
+
+`Verify` returns `ErrVerification` if the proof does not verify.
 
 ## Blind Issuance
 
@@ -135,7 +143,7 @@ bkp, err := zkcredential.GenerateBlindingKeyPair(sho)
 blindedAttr, err := bkp.Encrypt(attr, sho)
 ```
 
-`BlindedPoint` consists of `D1 = r * G` and `D2 = r * Y + M`, where `r` is a random nonce and `Y` is the blinding public key. The client sends `BlindedPointWithoutNonce` (stripping the nonce) to the server.
+`BlindedPoint` consists of `D1 = r * G` and `D2 = r * Y + M`, where `r` is a random nonce and `Y` is the blinding public key. The client calls `StripNonce()` and sends the resulting `BlindedAttributeWithoutNonce` (or `BlindedPointWithoutNonce` for a revealed attribute) to the server.
 
 ### Server: Issue Blinded Credential
 
@@ -143,13 +151,17 @@ blindedAttr, err := bkp.Encrypt(attr, sho)
 inner := zkcredential.NewIssuanceProofBuilder(label)
 inner.AddPublicAttribute(publicAttr)
 builder := zkcredential.NewBlindedIssuanceProofBuilder(inner)
-builder.AddBlindedAttribute(blindedAttrWithoutNonce)
+if err := builder.AddBlindedAttribute(blindedAttrWithoutNonce); err != nil {
+    // handle error
+}
 proof, err := builder.Issue(keyPair, blindingPubKey, randomness)
 ```
 
 The blinded credential contains `(T, U, S1, S2)` where:
 - `S1 = rprime * G + sum(y_i * D1_i)`
 - `S2 = rprime * Y + V + sum(y_i * D2_i)`
+
+Here `V` is the MAC over the attributes that are not blinded, and the sums run over the blinded points.
 
 ### Client: Verify and Unblind
 
@@ -167,13 +179,15 @@ Unblinding recovers `V = S2 - y * S1`, producing a standard `Credential`.
 
 ```go
 builder := zkcredential.NewPresentationProofBuilder(label)
-builder.AddAttribute(encryptedAttr, keyPair)
+builder.AddAttribute(attr, keyPair) // the plaintext attribute
 proof, err := builder.Present(publicKey, credential, randomness)
 ```
 
-The presentation commits to each attribute: `C_y_i = z * G_y_i + M_i`, where `z` is a random blinding scalar. The proof demonstrates knowledge of `z`, the credential's `t`, and the encryption key scalars.
+The client passes the plaintext attribute and its encryption key pair; `Present` computes the ciphertext the proof refers to. The client does not add public attributes: they, and the label, are hashed in by the verifier only.
 
-Attributes can be added with verified keys (`AddAttribute`), without key verification (`AddAttributeWithoutVerifiedKey`), or as revealed values (`AddRevealedAttribute`).
+The presentation commits to each hidden attribute point: `C_y_i = z * G_y_i + M_i`, where `z` is a random blinding scalar. For public and revealed attributes the commitment is `C_y_i = z * G_y_i`. The proof demonstrates knowledge of `z`, the credential's `t`, and the encryption key scalars.
+
+Attributes can be added with verified keys (`AddAttribute`), without key verification (`AddAttributeWithoutVerifiedKey`), or as revealed values (`AddRevealedAttribute`). These methods return no error, on the builder and on the verifier; they panic beyond 6 points.
 
 ### Server: Verify
 
@@ -184,7 +198,9 @@ verifier.AddAttribute(ciphertext, publicKey)
 err := verifier.Verify(keyPair, proof)
 ```
 
-The verifier reconstructs `Z = C_V - W - x0*C_x0 - x1*C_x1 - sum(y_i * C_y_i) - y0*M0` and verifies the poksho proof against the statement.
+The verifier passes the ciphertext the client sent. Its `AddAttributeWithoutVerifiedKey` takes the encryption domain's ID instead of a public key.
+
+The verifier reconstructs `Z = C_V - W - x0*C_x0 - x1*C_x1 - sum(y_i * C_y_i) - y0*M0`, subtracts `y_i * M_i` for each revealed attribute, and verifies the poksho proof against the statement.
 
 ## Endorsements
 
@@ -194,10 +210,10 @@ Endorsements are lightweight token-based credentials used for group send authori
 
 ```go
 rootKP, err := zkcredential.GenerateServerRootKeyPair(randomness)
-derivedKP, err := rootKP.DeriveKey(tagInfo)  // tagInfo encodes expiration
+derivedKP, err := rootKP.DeriveKey(tagInfo)  // tagInfo is a *ShoExt that has absorbed the expiration
 ```
 
-`ServerRootKeyPair` holds a scalar `sk` and point `PK = sk * G`. `DeriveKey` computes `sk' = (sk + t)^{-1}` where `t` is derived from the tag info SHO.
+`ServerRootKeyPair` holds a scalar `sk` and, in its public key, the point `PK = sk * G`. `DeriveKey` computes `sk' = (sk + t)^{-1}` where `t` is derived from the tag info SHO.
 
 ### Issuing Endorsements
 
@@ -220,14 +236,17 @@ Weights are derived from a deterministic SHO to compress multiple equations into
 received, err := response.Receive(hiddenPoints, derivedPublicKey)
 ```
 
-`Receive` decompresses the endorsement points, recomputes the weights, and verifies the poksho proof.
+`Receive` decompresses the endorsement points, recomputes the weights, and verifies the poksho proof. It returns a `*ReceivedEndorsements` with `Compressed` and `Decompressed` slices, or `ErrVerification`.
 
 ### Combining and Converting to Tokens
 
 ```go
-combined := zkcredential.CombineEndorsements(endorsements)
+clientDecryptionKey := zkcredential.NewClientDecryptionKeyForFirstPoint(clientKeyPair)
+combined := zkcredential.CombineEndorsements(received.Decompressed)
 token := combined.ToToken(clientDecryptionKey)
 ```
+
+For points blinded by a scalar rather than encrypted with a `KeyPair`, use `NewClientDecryptionKeyFromBlinding(scalar)`.
 
 `ToToken` unblinds the endorsement (`P = aInv * R`) and hashes: `SHA-256(P.Bytes())[:16]`.
 
@@ -245,12 +264,16 @@ Recomputes `P = sk' * point`, hashes it, and performs constant-time comparison w
 |----------|--------|
 | `EncodeCredential` / `DecodeCredential` | 96 bytes: [32 scalar T][32 point U][32 point V] |
 | `EncodeCiphertext` / `DecodeCiphertext` | 64 bytes: [32 point EA1][32 point EA2] |
-| `EncodeIssuanceProof` | Credential bytes + poksho proof bytes |
-| `EncodePresentationProof` | [32 Cx0][32 Cx1][32 CV][4 numCy][32*N Cy...][proof] |
+| `EncodeBlindedCredential` / `DecodeBlindedCredential` | 128 bytes: [32 scalar T][32 point U][32 point S1][32 point S2] |
+| `EncodeIssuanceProof` | Credential bytes + poksho proof bytes (encode only) |
+| `EncodePresentationProof` | [32 Cx0][32 Cx1][32 CV][4 numCy, big-endian][32*N Cy...][proof] (encode only) |
+| `EncodePresentationProofBincode` / `DecodePresentationProofBincode` | Bincode layout of the presentation proof |
 
 ## ShoExt
 
 `ShoExt` wraps `poksho.SHO` with methods for deriving Ristretto255 group elements:
+
+Each method also returns an error. The `MustGetPoint`, `MustGetScalar` and `MustGetPointSingleElligator` variants panic instead.
 
 | Method | Output | Bytes Squeezed |
 |--------|--------|---------------|
