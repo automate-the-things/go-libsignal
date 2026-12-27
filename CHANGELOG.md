@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`Session.Destroy`** in `pkg/state/record` and **`SenderKey.Destroy`** in
+  `pkg/groups/state/record` release the guarded memory of a record. Both are
+  idempotent and safe on a nil record. Call one only on a record you own and
+  will not use again. The library never releases a record a store handed out
+  or was given. The store interface comments say which records a store
+  releases.
+
+### Changed
+
+- The library releases the guarded memory of the copies it makes itself. The
+  session builder releases its copy of the session record when the copy is not
+  passed on: after an identity error, a refused identity, a failed build, a
+  failed decryption or a refused `StoreSession`. `GroupCipher.Encrypt` and
+  `GroupCipher.Decrypt` release the sender message key they use, the chain
+  keys they derive, and the chain key they replace.
+
 ### Security
 
 - Bumped `golang.org/x/net` from v0.62.0 to v0.64.0 in the `tools/` module
