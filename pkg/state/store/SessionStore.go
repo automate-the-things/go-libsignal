@@ -23,6 +23,9 @@ import (
 // call that loaded it has returned. Calls for one address run one at a time,
 // so the next LoadSession for that address is a safe point. The library
 // releases the copies it makes itself, unless it hands them to the caller.
+// One exception: when StoreSession returns an error, the library takes it
+// that the store kept nothing and releases the record it passed. A store that
+// keeps the record it was given must not then return an error.
 //
 // Mirrors the Rust libsignal trait SessionStore at
 // rust/protocol/src/storage/traits.rs.
