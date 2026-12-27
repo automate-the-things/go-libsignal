@@ -26,8 +26,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The library releases the guarded memory of the copies it makes itself. The
   session builder releases its copy of the session record when the copy is not
-  passed on: after an identity error, a refused identity, a failed build, a
-  failed decryption or a refused `StoreSession`. `GroupCipher.Encrypt` and
+  passed on: after an identity error, a refused identity or a failed build.
+  `Cipher.DecryptPreKeyMessage` releases that copy after a failed decryption.
+  When `StoreSession` returns an error, the library takes it that the store
+  kept nothing and releases only a record it made itself: the copy that
+  `Builder.Process` made, which `Cipher.DecryptPreKeyMessage` passed to
+  `StoreSession`. The record that `LoadSession` returned, which
+  `Cipher.Encrypt`, `Cipher.Decrypt`, `Cipher.DecryptAndGetKey` and
+  `Builder.ProcessBundle` pass, stays the store's, and after an error from
+  `DeferredActions.Complete()` its record stays the caller's. A store that
+  keeps the record it was given must not return an error from `StoreSession`. `GroupCipher.Encrypt` and
   `GroupCipher.Decrypt` release the sender message key they use, the chain
   keys they derive, and the chain key they replace.
 - `Cipher.DecryptPreKeyMessage` returns its `DeferredActions`, with a nil
@@ -38,8 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Destroy()` on `DeferredActions.SessionRecord` in this case too. A caller
   whose store keeps the record it receives leaves it alone. Every other error
   still comes with nil actions.
-- `GroupSessionBuilder.Create` and `Process` release the sender key record
-  they made for an unknown name when `StoreSenderKey` refuses it. The
+- `GroupSessionBuilder.Create` and `GroupSessionBuilder.Process` release a
+  sender key record they made for an unknown name when `StoreSenderKey`
+  returns an error. A record that `LoadSenderKey` returned stays the store's,
+  whether `StoreSenderKey` accepts it or not. The
   `examples/group-messaging` store releases a record `StoreSenderKey`
   received and did not hand out, such as that first record, at the next load
   for the name or in its new `close`, once even when it receives it twice.
