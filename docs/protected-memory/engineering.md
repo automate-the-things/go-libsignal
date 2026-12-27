@@ -1,6 +1,6 @@
 # Protected memory: engineering
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The exported functions are in [api.md](api.md). This page holds the rules, limits and errors.
@@ -46,7 +46,7 @@ Every secret that is not empty uses at least one page.
 
 `Secret` holds a secret of any length.
 
-- **`New` moves the data.** It puts the bytes in a frozen (read-only) enclave and wipes the source slice. If the source must survive, copy it first:
+- **`New` moves the data.** It puts the bytes in a frozen (read-only) enclave and wipes the source slice, also when it fails. If the source must survive, copy it first:
 
   ```go
   k := make([]byte, len(original))
@@ -59,9 +59,9 @@ Every secret that is not empty uses at least one page.
 - **`Destroy`** wipes and frees the memory. It can be called more than once and on a nil pointer. It panics if the enclave reports that the release failed.
 - **`Size`** returns 0 for a secret that is destroyed or empty.
 - **`Clone`** makes an independent copy in new, writable locked memory. For an empty or destroyed secret it returns `ErrSecretDestroyed`.
-- **`EqualTo`** compares in constant time.
+- **`EqualTo`** compares in a time that does not depend on the contents. For an empty or destroyed secret it returns `false`.
 
-`New` with nil input returns `ErrNilInput`. With an empty slice it returns a `Secret` that holds no material.
+`New` with nil input returns `ErrNilInput`. With an empty slice it returns a `Secret` that holds no material. `NewRandom(0)` and `NewEmpty(0)` do the same. A negative size is an error.
 
 ## Secret32
 
@@ -89,11 +89,11 @@ The other methods behave as they do on `Secret`, with these differences: `Secret
 
 A struct can hold a `Secret` by value. `NewValue` and `FromSecret` make that form. `NewOptional` returns a nil pointer and no error for empty input.
 
-`Secret` implements `json.Marshaler` and `json.Unmarshaler`. The encoding is a base64 string, or `null` for an empty or destroyed secret. Tag the field with `json:",omitzero"` to leave out an empty one. The JSON output contains the plaintext, so protect and wipe that buffer.
+`Secret` implements `json.Marshaler` and `json.Unmarshaler`. The encoding is a base64 string, or `null` for an empty or destroyed secret. Tag the field with `json:",omitzero"` to leave out an empty one. Decoding destroys the material that the secret held before. If the decode fails, that material stays. The JSON output contains the plaintext, so protect and wipe that buffer.
 
 ## Budget
 
-`SetAllocator(maxBytes)` sets a limit on the locked memory of the whole process. Call it one time, before the first secret is made. Without it, only the system limit applies. `Destroy` gives the bytes of a secret back to the budget.
+`SetAllocator(maxBytes)` sets a limit on the locked memory of all `Secret` and `Secret32` values in the process. It does not count memory that other code locks. Call it one time, before the first secret is made. Without it, only the system limit applies. `Destroy` gives the bytes of a secret back to the budget.
 
 ## System limits
 
@@ -127,20 +127,20 @@ LimitMEMLOCK=64M
 
 ## Errors
 
-The errors in this section are of type `*secret.Error`. `errors.Is` matches them by kind. `Unwrap` returns the enclave's error, if there is one. Other errors come back unchanged: those of a callback, of the enclave during a borrow, and of the JSON decoder. If `NewRandom` cannot release its temporary enclave, it returns a joined error.
+The errors in this section are of type `*secret.Error`. `errors.Is` matches them by kind. `Unwrap` returns the cause, if there is one. This is normally the enclave's error. Other errors come back unchanged: those of a callback, of the enclave during a borrow, and of the JSON decoder. If `NewRandom` cannot release its temporary enclave, it returns a joined error.
 
 | Sentinel | Condition |
 |---|---|
 | `ErrSecretDestroyed` | The secret was already destroyed, or `Clone` was called on an empty secret |
 | `ErrNilInput` | `New` or `NewSecret32FromSlice` got nil data, or a borrow got a nil callback. `NewValue` and `NewOptional` accept nil |
 | `ErrInvalidBudget` | `SetAllocator` got zero or a negative number |
-| `ErrAllocatorAlreadySet` | `SetAllocator` was called a second time |
-| `ErrAllocatorAfterAllocation` | `SetAllocator` was called after the first allocation |
+| `ErrAllocatorAlreadySet` | `SetAllocator` was called again after a call with a valid number, even if that call failed |
+| `ErrAllocatorAfterAllocation` | The first call of `SetAllocator` with a valid number came after the first allocation |
 
 Two kinds have no sentinel:
 
 - **Wrong length.** `NewSecret32FromSlice` reports the expected and the actual length in the message.
-- **Failed allocation.** The constructors return an error. They do not panic or exit. Match the cause: `enclave.ErrBudgetExhausted` if the budget is full, `enclave.ErrLockedMemoryUnavailable` if the kernel refused.
+- **Failed allocation.** The constructors return an error. They do not panic or exit. Match the cause: `enclave.ErrBudgetExhausted` if the budget is full, `enclave.ErrLockedMemoryUnavailable` if the kernel refused, `enclave.ErrInvalidSize` if the size is negative or too large.
 
 ## Tests
 
