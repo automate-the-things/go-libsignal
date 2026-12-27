@@ -91,11 +91,10 @@ For the check against the Intel root key, `verifyRootCRLAgainstIntelKey` builds 
 
 | Field | Rule |
 |---|---|
-| Identity type | `QE` |
 | Vendor ID | `939a7233f79c4ca9940a0db3957f0607` |
 | `mrsigner`, `isvprodid` | equal |
 | `miscselect`, `attributes` | equal after the mask from the endorsements |
-| Security status | the first level whose ISVSVN is not above that of the enclave must be `UpToDate` |
+| Security status | a matching level with a status other than `UpToDate` is rejected |
 
 **Signatures.** Both are ECDSA-P256 with SHA-256, stored as 64 bytes `r || s`.
 
