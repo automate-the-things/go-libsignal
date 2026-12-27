@@ -504,8 +504,6 @@ func BenchmarkAESGCMSIVDecrypt(b *testing.B) {
 // RFC 8452 §6 maximum of (1<<36) - 32 bytes. We cannot allocate a real oversized
 // buffer, so we verify the error type and message are correct by constructing a
 // slice header that matches the too-long length.
-//
-// Finding #11 fix: the limit was previously 1<<36 (off by 32); it is now (1<<36)-32.
 func TestAESGCMSIVEncrypt_PlaintextTooLong(t *testing.T) {
 	key := make([]byte, aesGCMSIVKeySize)
 	nonce := make([]byte, aesGCMSIVNonceSize)
@@ -552,7 +550,7 @@ func testPlaintextTooLong(t *testing.T, key, nonce []byte) {
 }
 
 // TestAESGCMSIVExportedConstants verifies the exported AES-GCM-SIV constants
-// match the expected RFC 8452 values. Finding #9 fix.
+// match the expected RFC 8452 values.
 func TestAESGCMSIVExportedConstants(t *testing.T) {
 	if AESGCMSIVNonceSize != 12 {
 		t.Errorf("AESGCMSIVNonceSize = %d, want 12", AESGCMSIVNonceSize)
