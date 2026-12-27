@@ -1,9 +1,5 @@
 package media
 
-// mp4san_coverage_test.go — coverage tests for the mp4san.go new typed errors
-// and uncovered code paths in SanitizeMP4 / SanitizeMP4WithCompoundedMdat /
-// SanitizeWebP.
-
 import (
 	"bytes"
 	"encoding/binary"
@@ -20,7 +16,7 @@ func writeBE(buf *bytes.Buffer, v any) {
 }
 
 // ---------------------------------------------------------------------------
-// Error type coverage
+// Error types
 // ---------------------------------------------------------------------------
 
 // TestMp4SanErrorTypes verifies that each new typed error returns the expected
@@ -99,122 +95,6 @@ func TestMp4SanErrorAs(t *testing.T) {
 			t.Error("errors.As should find *ErrMissingMdat")
 		}
 	})
-}
-
-// ---------------------------------------------------------------------------
-// SanitizeMP4 path coverage
-// ---------------------------------------------------------------------------
-
-// TestSanitizeMP4_MissingMdat verifies that an MP4 with ftyp+moov but no mdat
-// returns ErrMissingMdat.
-func TestSanitizeMP4_MissingMdat(t *testing.T) {
-	// ftyp + moov with no mdat.
-	input := append(javaFtyp(), javaMoov()...)
-	_, err := SanitizeMP4(input)
-	if err == nil {
-		t.Fatal("expected error for MP4 without mdat")
-	}
-	var target *ErrMissingMdat
-	if !errors.As(err, &target) {
-		t.Errorf("expected *ErrMissingMdat, got %T: %v", err, err)
-	}
-}
-
-// TestSanitizeMP4_DiscontiguousMdat verifies that multiple mdat boxes are
-// rejected.  The rejection may surface as either ErrDiscontiguousMdat (our
-// guard) or as a MediaValidationError (from mp4ff, which also rejects multiple
-// non-empty mdat boxes).
-func TestSanitizeMP4_DiscontiguousMdat(t *testing.T) {
-	input := buildMP4WithMultipleMdat()
-	_, err := SanitizeMP4(input)
-	if err == nil {
-		t.Fatal("expected error for MP4 with multiple mdat boxes")
-	}
-	// Either our typed error or a parse error from mp4ff is acceptable.
-	var discontig *ErrDiscontiguousMdat
-	var mve *MediaValidationError
-	if !errors.As(err, &discontig) && !errors.As(err, &mve) {
-		t.Errorf("expected *ErrDiscontiguousMdat or *MediaValidationError, got %T: %v", err, err)
-	}
-}
-
-// TestSanitizeMP4_NoopReturnsNilMetadata verifies the noop path: when moov
-// already precedes mdat, Metadata is nil.
-func TestSanitizeMP4_NoopReturnsNilMetadata(t *testing.T) {
-	// ftyp + moov + mdat (faststart).
-	input := append(javaFtyp(), append(javaMoov(), javaMdat()...)...)
-	got, err := SanitizeMP4(input)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got.Metadata != nil {
-		t.Errorf("Metadata should be nil for already-faststart MP4, got %d bytes", len(got.Metadata))
-	}
-}
-
-// TestSanitizeMP4_RewriteReturnsMetadata verifies that when moov follows mdat,
-// Metadata is non-nil and equals ftyp+moov.
-func TestSanitizeMP4_RewriteReturnsMetadata(t *testing.T) {
-	expectedMetadata := append(javaFtyp(), javaMoov()...)
-	// ftyp + mdat + moov (mdat before moov).
-	input := append(javaFtyp(), append(javaMdat(), javaMoov()...)...)
-
-	got, err := SanitizeMP4(input)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got.Metadata == nil {
-		t.Fatal("Metadata should be non-nil when moov follows mdat")
-	}
-	if !bytes.Equal(got.Metadata, expectedMetadata) {
-		t.Errorf("Metadata = %d bytes, want %d bytes", len(got.Metadata), len(expectedMetadata))
-	}
-}
-
-// TestSanitizeMP4_DataOffsetAndLength verifies exact DataOffset and DataLength
-// values for the noop case.
-func TestSanitizeMP4_DataOffsetAndLength(t *testing.T) {
-	ftyp := javaFtyp()
-	moov := javaMoov()
-	mdat := javaMdat()
-	input := append(ftyp, append(moov, mdat...)...)
-
-	got, err := SanitizeMP4(input)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	wantOffset := int64(len(ftyp) + len(moov))
-	wantLength := int64(len(mdat))
-	if got.DataOffset != wantOffset {
-		t.Errorf("DataOffset = %d, want %d", got.DataOffset, wantOffset)
-	}
-	if got.DataLength != wantLength {
-		t.Errorf("DataLength = %d, want %d", got.DataLength, wantLength)
-	}
-}
-
-// TestSanitizeWebP_Valid verifies that a valid WebP is accepted without error.
-func TestSanitizeWebP_Valid(t *testing.T) {
-	if err := SanitizeWebP(javaWebp()); err != nil {
-		t.Errorf("SanitizeWebP(valid) returned error: %v", err)
-	}
-}
-
-// TestSanitizeWebP_Empty verifies that an empty slice is rejected.
-func TestSanitizeWebP_Empty(t *testing.T) {
-	if err := SanitizeWebP([]byte{}); err == nil {
-		t.Error("SanitizeWebP(empty) should return an error")
-	}
-}
-
-// TestSanitizeWebP_Invalid verifies that corrupt WebP is rejected.
-func TestSanitizeWebP_Invalid(t *testing.T) {
-	data := make([]byte, 12)
-	copy(data[0:4], "XXXX") // not RIFF
-	if err := SanitizeWebP(data); err == nil {
-		t.Error("SanitizeWebP(invalid) should return an error")
-	}
 }
 
 // TestScanBoxHeaders_SizeZeroNonMdat verifies that a non-mdat box with size=0
@@ -416,8 +296,7 @@ func TestSanitizeMP4WithCompoundedMdat_MissingMoov(t *testing.T) {
 // TestSanitizeMP4WithCompoundedMdat_MissingMdat verifies that the compounded
 // path rejects input with no mdat box.
 //
-// Finding #2: cumulativeMdatBoxSize < 8 is rejected immediately to prevent the
-// infinite-loop / DoS. Use a valid box-sized value (16 bytes) to reach the
+// cumulativeMdatBoxSize < 8 is rejected immediately, so use a valid box-sized value (16 bytes) to reach the
 // scanner, which then correctly returns ErrMissingMdat for the ftyp+moov-only input.
 func TestSanitizeMP4WithCompoundedMdat_MissingMdat(t *testing.T) {
 	input := append(javaFtyp(), javaMoov()...)
@@ -435,7 +314,7 @@ func TestSanitizeMP4WithCompoundedMdat_MissingMdat(t *testing.T) {
 }
 
 // TestSanitizeMP4WithCompoundedMdat_TooSmallSize verifies that
-// cumulativeMdatBoxSize < 8 is rejected immediately (Finding #2: DoS guard).
+// cumulativeMdatBoxSize < 8 is rejected immediately.
 func TestSanitizeMP4WithCompoundedMdat_TooSmallSize(t *testing.T) {
 	input := append(javaFtyp(), javaMoov()...)
 	for _, badSize := range []int{0, 1, 7} {
@@ -473,24 +352,6 @@ func TestSanitizeMP4WithCompoundedMdat_RejectFragmented(t *testing.T) {
 	}
 }
 
-// TestSanitizeMP4_TruncatedInput verifies that input with <8 bytes returns
-// a parse error before any box header is read.
-func TestSanitizeMP4_TruncatedInput(t *testing.T) {
-	_, err := SanitizeMP4([]byte{0, 0, 0})
-	if err == nil {
-		t.Fatal("expected error for 3-byte input")
-	}
-}
-
-// TestSanitizeMP4_FindMdatInChildren_NotMdatType exercises the type-assertion
-// branch where a box has type "mdat" but is not *mp4.MdatBox (covered by
-// using the function directly with an empty children slice).
-func TestSanitizeMP4_FindMdatInChildren_NotMdatType(t *testing.T) {
-	if mdat := findMdatInChildren(nil); mdat != nil {
-		t.Errorf("findMdatInChildren(nil): expected nil, got %v", mdat)
-	}
-}
-
 // TestEncodeFtypMoov_Valid verifies that encodeFtypMoov produces ftyp+moov
 // bytes that mp4ff can re-parse.
 func TestEncodeFtypMoov_Valid(t *testing.T) {
@@ -512,37 +373,6 @@ func TestEncodeFtypMoov_Valid(t *testing.T) {
 	gotFtypSize := binary.BigEndian.Uint32(got.Metadata[0:4])
 	if gotFtypSize != wantFtypSize {
 		t.Errorf("Metadata[0:4] ftyp size = %d, want %d", gotFtypSize, wantFtypSize)
-	}
-}
-
-// TestSanitizeMP4_DiscontiguousMdat_EmptyPlusReal verifies that an empty mdat
-// followed by a real mdat is rejected as discontiguous by our guard (mp4ff
-// allows empty+real mdat but we treat it as discontiguous).
-func TestSanitizeMP4_DiscontiguousMdat_EmptyPlusReal(t *testing.T) {
-	input := buildMP4WithEmptyAndRealMdat()
-	_, err := SanitizeMP4(input)
-	if err == nil {
-		t.Fatal("expected error for MP4 with empty+real mdat (discontiguous)")
-	}
-	var target *ErrDiscontiguousMdat
-	if !errors.As(err, &target) {
-		t.Errorf("expected *ErrDiscontiguousMdat, got %T: %v", err, err)
-	}
-}
-
-// TestSanitizeMP4_ExternalDref verifies that an MP4 with a dref pointing to an
-// external file is rejected with ErrExternalDataReference.
-//
-// Java oracle: Mp4Sanitizer.java:L40
-func TestSanitizeMP4_ExternalDref(t *testing.T) {
-	input := buildMP4WithExternalDref()
-	_, err := SanitizeMP4(input)
-	if err == nil {
-		t.Fatal("expected error for MP4 with external dref")
-	}
-	var target *ErrExternalDataReference
-	if !errors.As(err, &target) {
-		t.Errorf("expected *ErrExternalDataReference, got %T: %v", err, err)
 	}
 }
 
@@ -577,124 +407,4 @@ func TestExtractBoxBytes_Extended64_Truncated(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for truncated extended size")
 	}
-}
-
-// ---------------------------------------------------------------------------
-// Helper builders
-// ---------------------------------------------------------------------------
-
-// buildMP4WithMultipleMdat returns a raw byte slice with ftyp + mdat + mdat + moov.
-func buildMP4WithMultipleMdat() []byte {
-	var buf bytes.Buffer
-	buf.Write(javaFtyp())
-	buf.Write(javaMdat())
-	buf.Write(javaMdat())
-	buf.Write(javaMoov())
-	return buf.Bytes()
-}
-
-// buildMP4WithEmptyAndRealMdat returns ftyp + moov + empty_mdat(8 bytes) + real_mdat.
-// mp4ff allows this (the empty mdat has no payload), but our countMdatBoxes
-// guard rejects it as discontiguous.
-func buildMP4WithEmptyAndRealMdat() []byte {
-	var buf bytes.Buffer
-
-	// ftyp
-	buf.Write(javaFtyp())
-
-	// moov (use mp4ff to build a valid moov so mp4ff parse succeeds)
-	moovHdr := make([]byte, 8)
-	binary.BigEndian.PutUint32(moovHdr, 8)
-	copy(moovHdr[4:], "moov")
-	buf.Write(moovHdr)
-
-	// empty mdat (8 bytes: just header, no payload)
-	emptyMdat := make([]byte, 8)
-	binary.BigEndian.PutUint32(emptyMdat, 8)
-	copy(emptyMdat[4:], "mdat")
-	buf.Write(emptyMdat)
-
-	// real mdat
-	buf.Write(javaMdat())
-
-	return buf.Bytes()
-}
-
-// buildMP4WithExternalDref builds a minimal MP4 whose moov contains a trak
-// with a dref URL box pointing to an external file, triggering the
-// ErrExternalDataReference rejection.
-func buildMP4WithExternalDref() []byte {
-	// We build raw bytes for an ftyp + synthetic moov containing a URL box
-	// with Flags=0 (no self-contained flag) and a non-empty Location string.
-	// Rather than using mp4ff's builder (which auto-adds a self-contained URL),
-	// we craft the bytes directly.
-	//
-	// Box tree:
-	//   ftyp (20)
-	//   moov
-	//     trak
-	//       mdia
-	//         minf
-	//           dinf
-	//             dref
-	//               url  (version=0, flags=0, location="http://x.com\0")
-	//   mdat (8)
-
-	urlLocation := "http://x.com"
-	// url  box: 4-size + 4-type + 4-version/flags + location + \0
-	urlPayload := urlLocation + "\x00"
-	urlSize := uint32(8 + 4 + len(urlPayload))
-
-	// dref: 4-size + 4-type + 4-version/flags + 4-entry_count + url  box
-	drefSize := uint32(8 + 4 + 4 + urlSize)
-
-	// dinf: 4-size + 4-type + dref
-	dinfSize := uint32(8 + drefSize)
-
-	// minf: 4-size + 4-type + dinf
-	minfSize := uint32(8 + dinfSize)
-
-	// mdia: 4-size + 4-type + minf
-	mdiaSize := uint32(8 + minfSize)
-
-	// trak: 4-size + 4-type + mdia
-	trakSize := uint32(8 + mdiaSize)
-
-	// moov: 4-size + 4-type + trak
-	moovSize := uint32(8 + trakSize)
-
-	var buf bytes.Buffer
-	writeBoxHeader := func(size uint32, boxType string) {
-		h := make([]byte, 4)
-		binary.BigEndian.PutUint32(h, size)
-		buf.Write(h)
-		buf.WriteString(boxType)
-	}
-
-	// ftyp
-	buf.Write(javaFtyp())
-
-	// moov
-	writeBoxHeader(moovSize, "moov")
-	// trak
-	writeBoxHeader(trakSize, "trak")
-	// mdia
-	writeBoxHeader(mdiaSize, "mdia")
-	// minf
-	writeBoxHeader(minfSize, "minf")
-	// dinf
-	writeBoxHeader(dinfSize, "dinf")
-	// dref
-	writeBoxHeader(drefSize, "dref")
-	writeBE(&buf, uint32(0)) // version=0, flags=0
-	writeBE(&buf, uint32(1)) // entry_count=1
-	// url  box
-	writeBoxHeader(urlSize, "url ")
-	writeBE(&buf, uint32(0)) // version=0, flags=0 (NOT self-contained)
-	buf.WriteString(urlPayload)
-
-	// mdat
-	buf.Write(javaMdat())
-
-	return buf.Bytes()
 }

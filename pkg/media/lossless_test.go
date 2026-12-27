@@ -1,11 +1,11 @@
 package media
 
-// lossless_coverage_test.go — VP8L bitstream validator coverage tests.
+// VP8L bitstream validator tests.
 //
 // Oracle: webpsan/src/parse/lossless.rs + bitstream.rs (webpsan 0.5.3).
 //
-// Each test exercises a specific branch or error path left uncovered by the
-// existing conformance suite. Tests are grouped by the function they target.
+// Each test exercises a specific branch or error path. Tests are grouped by
+// the function they target.
 // All bitstreams are hand-crafted using leBitWriter, which emits bits LSB-first
 // within each byte — matching bitstream_io LE semantics used by the Rust oracle.
 
@@ -107,7 +107,7 @@ func writeNoCache(w *leBitWriter) { w.writeBit(0) }
 func writeNoMeta(w *leBitWriter) { w.writeBit(0) }
 
 // ---------------------------------------------------------------------------
-// divCeil — uncovered branch: d == 0 (line 1138-1140)
+// divCeil: d == 0 (line 1138-1140)
 // ---------------------------------------------------------------------------
 
 // TestDivCeil_ZeroDivisor verifies divCeil(n, 0) returns 0, not a panic.
@@ -122,7 +122,7 @@ func TestDivCeil_ZeroDivisor(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// sanitizeVP8LImageData — uncovered branch: len(payload) < 5 (line 1101-1103)
+// sanitizeVP8LImageData: len(payload) < 5 (line 1101-1103)
 // ---------------------------------------------------------------------------
 
 // TestSanitizeVP8L_TooShortPayload verifies payloads shorter than 5 bytes
@@ -143,7 +143,7 @@ func TestSanitizeVP8L_TooShortPayload(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// lz77DistToPixelDist — uncovered branches (lines 872-874, 879-881)
+// lz77DistToPixelDistes (lines 872-874, 879-881)
 // ---------------------------------------------------------------------------
 
 // TestLZ77DistToPixelDist_NegativeClamp verifies that distCode entries whose
@@ -201,7 +201,7 @@ func TestLZ77DistToPixelDist_Boundary120(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// buildHuffmanTree — uncovered branches
+// buildHuffmanTreees
 // ---------------------------------------------------------------------------
 
 // TestBuildHuffmanTree_MaxLenTooLarge verifies that code lengths > 15 produce
@@ -294,7 +294,7 @@ func TestBuildHuffmanTree_MultiSymbolExtension(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// decode — uncovered branch: entry.codeLen == 255 (line 378-380)
+// decode: entry.codeLen == 255 (line 378-380)
 // ---------------------------------------------------------------------------
 
 // TestDecode_InvalidEntry verifies that decoding from a partially-invalid table
@@ -320,7 +320,7 @@ func TestDecode_TruncatedMultiSymbol(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// expandLZ77 — uncovered branch: readBits truncation in prefix 4..39 (line 203-205)
+// expandLZ77: readBits truncation in prefix 4..39 (line 203-205)
 // ---------------------------------------------------------------------------
 
 // TestExpandLZ77_TruncatedExtraBits verifies that truncation during extra-bit
@@ -1358,8 +1358,8 @@ func TestReadEntropyCodedImageFull_LZ77DistanceTruncated(t *testing.T) {
 	// Pass only 41 bytes (bytes 0..40), bit 327 = byte40 bit7 is available.
 	// For distance to truncate: distance must be in byte 41. That requires green bit at byte 40 bit7.
 	// That means 327 green bits of prefix code... not practical.
-	// Skip this specific sub-branch (LZ77 distance truncation) — covered by the general
-	// truncation tests above.
+	// Skip this specific sub-branch (LZ77 distance truncation); the general
+	// truncation tests above exercise it.
 	_ = full
 	t.Log("LZ77 distance truncation is covered indirectly by general truncation tests")
 }
@@ -1452,7 +1452,7 @@ func TestReadEntropyCodedImageFull_ColorCacheValidHit(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// readTransform — uncovered paths (lines 960-1000)
+// readTransform (lines 960-1000)
 // ---------------------------------------------------------------------------
 
 // TestReadTransform_TruncatedTypeRead verifies truncation when reading the
