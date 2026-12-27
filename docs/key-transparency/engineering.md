@@ -28,7 +28,7 @@ Design and boundaries are in [architecture.md](architecture.md).
 | `SignatureKey` | `ed25519.PublicKey` | signing key of the server |
 | `VRFKey` | `*VRFPublicKey` | VRF key of the server |
 
-`KeyTransConfig` in `pkg/net/env.go` has the keys for the production and staging environments.
+`KeyTransConfigProduction` and `KeyTransConfigStaging`, of type `KeyTransConfig` in `pkg/net/env.go`, have the keys for the production and staging environments.
 
 ## Verification functions
 
@@ -119,7 +119,7 @@ Try-and-increment decodes the first 32 bytes of this hash as a point, for counte
 SHA-512(0x03 || 0x01 || public_key || message || counter || 0x00)
 ```
 
-The first valid point is multiplied by the cofactor 8. The identity is rejected.
+Each valid point is multiplied by the cofactor 8. The first product that is not the identity is `H`.
 
 ## Log tree
 

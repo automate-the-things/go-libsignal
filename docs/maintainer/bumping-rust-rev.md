@@ -252,7 +252,9 @@ LIBSIGNAL_INTEROP_BIN="$PWD/tests/interop/rust/target/release/libsignal-interop"
   GOWORK=off go test -tags=interop_live -race -v -run TestInteropSPQR ./tests/interop/
 ```
 
-Use an absolute path, and check that no test was skipped: a missing binary skips them.
+Use an absolute path, and check the skipped tests: a missing binary skips all of them.
+`TestInteropSPQRRustToGoKeyParity` and `TestInteropSPQRGoToRustKeyParity` also skip when the
+version negotiation has not produced a key yet; no other test may be skipped.
 
 ---
 

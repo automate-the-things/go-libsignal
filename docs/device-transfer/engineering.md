@@ -23,7 +23,7 @@ The format is `KeyFormatPKCS8` or `KeyFormatPKCS1`.
 
 ## Zeroization
 
-After it has encoded the key, `CreateRSAPrivateKey` overwrites the private exponent `D`, the CRT parameters `Dp`, `Dq` and `Qinv`, and every prime factor. `zeroizeBigInt` overwrites the backing words of each `big.Int` before it calls `SetInt64(0)`. `SetInt64(0)` alone would leave the old words in memory.
+Before it returns, also when the encoding fails, `CreateRSAPrivateKey` overwrites the private exponent `D`, the CRT parameters `Dp`, `Dq` and `Qinv`, and every prime factor. `zeroizeBigInt` overwrites the backing words of each `big.Int` before it calls `SetInt64(0)`. `SetInt64(0)` alone would leave the old words in memory.
 
 `CreateRSAPrivateKeyPEM` zeroizes the intermediate DER bytes. The caller must zeroize the DER or PEM bytes that these functions return.
 

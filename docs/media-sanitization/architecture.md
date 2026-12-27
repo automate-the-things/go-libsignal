@@ -36,4 +36,4 @@ The MP4 output is ready for streaming: a player can read the index in `moov` bef
 
 - It decodes no pixels, audio or video.
 - It does not remove metadata from WebP and GIF files, or metadata inside the kept MP4 boxes.
-- The JPEG and PNG sanitizers remove a fixed list of segments and chunks. Other data passes through unchanged, which includes everything after the first JPEG scan starts. A deployment that must remove all metadata needs a specialized library for these formats.
+- The JPEG and PNG sanitizers remove a fixed list of segments and chunks. Other data passes through unchanged, which includes everything after the first JPEG scan starts or after a JPEG end-of-image marker. A deployment that must remove all metadata needs a specialized library for these formats.
