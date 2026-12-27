@@ -171,8 +171,7 @@ func TestStaticCertificatePinner_FailClosed(t *testing.T) {
 	})
 }
 
-// TestNewEmbeddedCertificatePinner is the integration test for finding #33.
-// It verifies that the embedded Signal and Google proxy root CAs can be loaded
+// TestNewEmbeddedCertificatePinner verifies that the embedded Signal and Google proxy root CAs can be loaded
 // and produce working tls.Config objects (non-nil, non-empty cert pools).
 func TestNewEmbeddedCertificatePinner(t *testing.T) {
 	pinner, err := NewEmbeddedCertificatePinner()

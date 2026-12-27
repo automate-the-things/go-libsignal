@@ -49,7 +49,7 @@ func TestProduction(t *testing.T) {
 		t.Error("no previous SVRB endpoints")
 	}
 
-	// Verify MinTLSVersion and HTTPVersion are set on all endpoints (Finding F).
+	// Verify MinTLSVersion and HTTPVersion are set on all endpoints.
 	// Rust sets TLS1_3 + Http1_1 for every production endpoint.
 	for _, tc := range []struct {
 		name   string
@@ -76,7 +76,7 @@ func TestProduction(t *testing.T) {
 		})
 	}
 
-	// Verify KeyTrans production keys are populated (Finding D).
+	// Verify KeyTrans production keys are populated.
 	var zeroByte [32]byte
 	if env.KeyTrans.SigningKeyMaterial == zeroByte {
 		t.Error("KeyTrans.SigningKeyMaterial is all zeros")
