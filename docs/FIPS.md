@@ -169,11 +169,12 @@ On top of that baseline the audit recognises:
   read. The denied *import itself* is still matched by path, however it is
   bound.
 
-`approvedCrypto` records the standard behind each approval, so a reader can
-check the classification rather than trust it — AES (FIPS 197), SHA-2
+`approvedCrypto` records the standard behind each approved primitive, so a reader
+can check the classification rather than trust it — AES (FIPS 197), SHA-2
 (FIPS 180-4), SHA-3 (FIPS 202), HMAC (FIPS 198-1), HKDF (SP 800-56C Rev. 2),
 ECDSA and Ed25519 (FIPS 186-5), ML-KEM (FIPS 203), ECDH over the NIST curves
-(SP 800-56A Rev. 3). Denied beats approved, so a path in both tables fails
+(SP 800-56A Rev. 3). For a package with no primitive of its own, such as
+`crypto/subtle` or `crypto/x509`, it records that instead. Denied beats approved, so a path in both tables fails
 closed rather than being silently permitted.
 
 `TestModuleDependenciesAreClassified` extends the same rule to `go.mod`: every
@@ -628,7 +629,8 @@ new package the edge.
 
 If the audit reports a package as **unclassified**, that is not a licence to
 add it to `approvedCrypto` to make the message go away. `approvedCrypto` is for
-primitives a FIPS standard approves, and its value must name that standard.
+primitives a FIPS standard approves, and its value must name that standard, or
+for packages that carry no primitive of their own, and its value must say so.
 Anything else goes through the three steps above.
 
 Reverting the job to `fips140=on`, adding a tag that skips the job, or
