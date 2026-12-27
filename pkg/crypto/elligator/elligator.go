@@ -250,8 +250,9 @@ func decodeToExtended(encoded []byte) (X, Y, Z, T *field.Element, ok bool) {
 
 // toJacobiQuarticRistretto finds a point on the Jacobi quartic associated to
 // each of the four points Ristretto-equivalent to the given Edwards point
-// (X, Y, Z, T). This is a direct port of the Rust to_jacobi_quartic_ristretto.
-func toJacobiQuarticRistretto(X, Y, Z, T *field.Element) [4]*jacobiPoint {
+// (X, Y, Z, T); T is not needed. This is a direct port of the Rust
+// to_jacobi_quartic_ristretto.
+func toJacobiQuarticRistretto(X, Y, Z *field.Element) [4]*jacobiPoint {
 	x2 := new(field.Element).Square(X)
 	y2 := new(field.Element).Square(Y)
 	y4 := new(field.Element).Square(y2)
@@ -330,12 +331,12 @@ func toJacobiQuarticRistretto(X, Y, Z, T *field.Element) [4]*jacobiPoint {
 //
 // This is a direct port of the Rust elligator_ristretto_flavor_inverse method.
 func ElligatorRistrettoFlavorInverse(encoded []byte) (mask uint8, candidates [8][32]byte, ok bool) {
-	X, Y, Z, T, valid := decodeToExtended(encoded)
+	X, Y, Z, _, valid := decodeToExtended(encoded)
 	if !valid {
 		return 0, candidates, false
 	}
 
-	jcs := toJacobiQuarticRistretto(X, Y, Z, T)
+	jcs := toJacobiQuarticRistretto(X, Y, Z)
 
 	for i := 0; i < 4; i++ {
 		// elligatorInv returns an int (0 or 1); fold directly into the mask
