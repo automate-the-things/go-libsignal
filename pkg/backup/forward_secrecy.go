@@ -197,7 +197,8 @@ func ReadMagicNumber(r io.Reader) ([]byte, error) {
 // the backup uses the forward secrecy format (modern) or the legacy
 // ciphertext-only format. It returns the magic number bytes and a
 // boolean indicating whether the format is modern (true) or legacy
-// (false).
+// (false). The magic bytes are consumed from r. Data close to the magic
+// number is reported as legacy; see IsCloseToMagicNumber.
 func DetectFormat(r io.Reader) (magic []byte, isModern bool, err error) {
 	magic, err = ReadMagicNumber(r)
 	if err != nil {

@@ -531,8 +531,8 @@ func (e *ErrInvalidKeyLength) Error() string {
 // ErrDecompressedSizeExceeded is returned when the cumulative number of
 // decompressed bytes across all frames exceeds the per-stream budget.
 // An authenticated backup could legitimately trigger this only if the
-// compression ratio is extreme; it guards against decompression bombs
-// even after HMAC verification.
+// compression ratio is extreme; the budget bounds memory use even after HMAC
+// verification.
 type ErrDecompressedSizeExceeded struct {
 	MaxBytes int64
 }

@@ -148,7 +148,8 @@ var secretEmptyAlloc = secret.NewEmpty
 
 // DeriveBackupID derives a BackupID from the BackupKey and an ACI ServiceId
 // using HKDF-SHA256 with the info string "20241024_SIGNAL_BACKUP_ID:" concatenated
-// with the ACI's service ID binary representation.
+// with the ACI's service ID binary representation. A service ID that is not
+// an ACI gives *ErrInvalidACIKind.
 func (bk *BackupKey) DeriveBackupID(aci protocol.ServiceId) (*BackupID, error) {
 	if aci.Kind() != protocol.ServiceIdKindACI {
 		return nil, &ErrInvalidACIKind{Kind: byte(aci.Kind())}

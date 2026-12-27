@@ -93,7 +93,8 @@ func NewBackupReader(r io.Reader, purpose Purpose) *BackupReader {
 
 // NewEncryptedBackupReader creates a BackupReader that first decrypts the
 // encrypted backup from r using the provided key, then yields the decrypted
-// frames. It verifies the HMAC before returning.
+// frames. It decrypts the whole backup into memory and verifies the HMAC before
+// returning; a failure is returned as *ErrDecryptingBackup.
 func NewEncryptedBackupReader(key *MessageBackupKey, r io.Reader, purpose Purpose) (*BackupReader, error) {
 	fd := NewFrameDecryptor(key)
 	frames, err := fd.DecryptFrames(r)
@@ -500,6 +501,7 @@ func encodeVarintDelimited(data []byte) []byte {
 }
 
 // PaddedLength rounds contentLength up to obscure the exact size of a backup.
+// The result is at least 541 and saturates at math.MaxUint32.
 // This matches the Rust reference: log_base(content_length, 1.05).ceil() -> 1.05^exp -> floor.
 // Uses Go's IEEE 754 compliant math.Log and math.Pow, matching Rust's f64::log and f64::powf.
 //
