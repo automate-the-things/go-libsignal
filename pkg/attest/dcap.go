@@ -57,7 +57,7 @@ func VerifyRemoteAttestation(
 	// Check TCB standing
 	if attestation.tcbStanding == tcbSWHardeningNeeded {
 		for _, id := range attestation.advisoryIDs {
-			if !containsString(acceptableSWAdvisories, id) {
+			if !slices.Contains(acceptableSWAdvisories, id) {
 				return nil, &AttestationError{
 					Message: fmt.Sprintf("TCB contains unmitigated unaccepted advisory ids: %v", attestation.advisoryIDs),
 				}
@@ -100,7 +100,6 @@ type tcbStandingType int
 const (
 	tcbUpToDate tcbStandingType = iota
 	tcbSWHardeningNeeded
-	tcbOutOfDate
 )
 
 // dcapAttestation holds the result of DCAP attestation verification.
@@ -1183,13 +1182,4 @@ func parsePEMCertChain(data []byte) ([]*x509.Certificate, error) {
 		return nil, &PEMParseError{Detail: "no certificates found in PEM data"}
 	}
 	return certs, nil
-}
-
-func containsString(slice []string, s string) bool {
-	for _, item := range slice {
-		if item == s {
-			return true
-		}
-	}
-	return false
 }

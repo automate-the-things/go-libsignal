@@ -8,6 +8,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/jeremyhahn/go-libsignal/pkg/internal/pkcs7"
 	"github.com/jeremyhahn/go-libsignal/pkg/util/crypto/secret/secrettest"
 )
 
@@ -175,7 +176,7 @@ func TestReadNextVarintInvalidEncoding(t *testing.T) {
 }
 
 func TestReadNextVarintExceedsMax(t *testing.T) {
-	// Encode a value larger than maxVarintValue (2^32 - 1).
+	// Encode a value larger than maxFrameSize (2^32 - 1).
 	// 2^33 = 8589934592, encoded as varint:
 	// This needs 5 bytes: 0x80, 0x80, 0x80, 0x80, 0x20
 	var buf [10]byte
@@ -519,14 +520,15 @@ func TestDecryptFramesInvalidGzip(t *testing.T) {
 	// Create plaintext that is NOT gzip - just some random data.
 	// Must be a multiple of AES block size for valid PKCS7 padding.
 	plaintext := bytes.Repeat([]byte("not gzip data!!!"), 1) // 16 bytes = 1 block
-	padded := pkcs7Pad(plaintext, AESBlockSize)
+	padded := pkcs7.Pad(plaintext, AESBlockSize)
 
 	// Encrypt with AES-CBC.
 	iv := make([]byte, AESIVSize)
 	for i := range iv {
 		iv[i] = byte(i)
 	}
-	ciphertext, err := []byte(nil), error(nil)
+	var ciphertext []byte
+	var err error
 	secrettest.With(t, key.AESKey, func(k []byte) { ciphertext, err = AESCBCEncryptExport(k, iv, padded) })
 	if err != nil {
 		t.Fatalf("AESCBCEncryptExport: %v", err)
@@ -556,10 +558,11 @@ func TestDecryptFramesInvalidVarintInGzip(t *testing.T) {
 
 	// Create gzipped data with an invalid varint (all continuation bytes).
 	plaintext := gzipCompressBytes(t, bytes.Repeat([]byte{0x80}, 15))
-	padded := pkcs7Pad(plaintext, AESBlockSize)
+	padded := pkcs7.Pad(plaintext, AESBlockSize)
 
 	iv := make([]byte, AESIVSize)
-	ciphertext, err := []byte(nil), error(nil)
+	var ciphertext []byte
+	var err error
 	secrettest.With(t, key.AESKey, func(k []byte) { ciphertext, err = AESCBCEncryptExport(k, iv, padded) })
 	if err != nil {
 		t.Fatalf("encrypt: %v", err)
@@ -599,7 +602,8 @@ func TestDecryptFramesBadPadding(t *testing.T) {
 		iv[i] = byte(i + 0x10)
 	}
 
-	ciphertext, err := []byte(nil), error(nil)
+	var ciphertext []byte
+	var err error
 	secrettest.With(t, key.AESKey, func(k []byte) { ciphertext, err = aesEncryptRaw(k, iv, plaintext) })
 	if err != nil {
 		t.Fatalf("aesEncryptRaw: %v", err)

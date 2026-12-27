@@ -269,12 +269,7 @@ func TestSerializeDeserializeCreateCallLinkCredentialRequest(t *testing.T) {
 		t.Fatal("serialized request is empty")
 	}
 
-	// The serialized form includes a leading reserved byte (from Serialize()).
-	// DeserializeCreateCallLinkCredentialRequest expects the payload without the reserved byte.
-	// Per the Serialize helper, it prepends a 0x00 reserved byte.
-	// The deserializer expects 96 bytes of payload (BlindedRoomID + BlindingPublicKey).
-	payload := serialized[1:] // strip the reserved byte added by Serialize()
-	deserialized, err := DeserializeCreateCallLinkCredentialRequest(payload)
+	deserialized, err := DeserializeCreateCallLinkCredentialRequest(serialized)
 	if err != nil {
 		t.Fatalf("DeserializeCreateCallLinkCredentialRequest: %v", err)
 	}
@@ -303,11 +298,11 @@ func TestDeserializeCreateCallLinkCredentialRequest_TooShort(t *testing.T) {
 }
 
 // TestDeserializeCreateCallLinkCredentialRequest_TrailingBytes verifies that
-// any bytes beyond the expected 96 are rejected, matching Rust's bincode
+// any bytes beyond the expected 97 are rejected, matching Rust's bincode
 // reject_trailing_bytes() behavior
 // (rust/zkgroup/src/common/serialization.rs zkgroup_bincode_options).
 func TestDeserializeCreateCallLinkCredentialRequest_TrailingBytes(t *testing.T) {
-	// Build a valid 96-byte payload then append an extra byte.
+	// Build a valid 97-byte request then append an extra byte.
 	roomID := []byte("trailing-test-room")
 	var randomness RandomnessBytes
 	for i := range randomness {
@@ -319,14 +314,12 @@ func TestDeserializeCreateCallLinkCredentialRequest_TrailingBytes(t *testing.T) 
 	}
 	req := ctx.GetRequest()
 	serialized := SerializeCreateCallLinkCredentialRequest(req)
-	// serialized is reserved(1) + payload(96) = 97 bytes; strip the reserved byte.
-	payload := serialized[1:]
-	if len(payload) != 96 {
-		t.Fatalf("expected 96-byte payload, got %d", len(payload))
+	if len(serialized) != 97 {
+		t.Fatalf("expected 97 bytes, got %d", len(serialized))
 	}
 
 	// A single trailing byte must be rejected.
-	withTrail := append(payload, 0xFF)
+	withTrail := append(serialized, 0xFF)
 	_, err = DeserializeCreateCallLinkCredentialRequest(withTrail)
 	if err == nil {
 		t.Fatal("expected error for trailing bytes, got nil")

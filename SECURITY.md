@@ -20,11 +20,6 @@
 Preferred channel: open a **GitHub Security Advisory** at
 <https://github.com/jeremyhahn/go-libsignal/security/advisories/new>
 
-Alternate contact: `mail@jeremyhahn.com`
-
-Encrypted email is strongly encouraged. GPG fingerprint:
-`(TBD — see release notes)`
-
 Please include:
 
 - A concise description of the vulnerability and its impact

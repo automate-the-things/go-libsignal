@@ -1,5 +1,4 @@
-// Package cipher provides symmetric encryption primitives used by the Signal
-// protocol. This file implements AES-256-GCM-SIV (RFC 8452), a nonce-misuse-
+// This file implements AES-256-GCM-SIV (RFC 8452), a nonce-misuse-
 // resistant AEAD cipher used by Sealed Sender v2 and SVR.
 //
 // AES-GCM-SIV provides nonce-misuse resistance: if the same nonce is
@@ -10,6 +9,7 @@
 // This is a pure Go implementation. For production deployments handling high
 // throughput, consider replacing the POLYVAL carry-less multiplication with
 // architecture-specific assembly (PCLMULQDQ on x86, PMULL on ARM).
+
 package cipher
 
 import (
@@ -86,8 +86,8 @@ func (a *aesGCMSIV) Overhead() int {
 }
 
 // Zeroize destroys the key material held in guarded memory. After calling
-// Zeroize, any subsequent Seal or Open calls will panic. This method is
-// idempotent and safe to call multiple times.
+// Zeroize, any subsequent Seal call will panic and any subsequent Open call
+// will return an error. This method is idempotent and safe to call multiple times.
 func (a *aesGCMSIV) Zeroize() {
 	if a.key != nil {
 		a.key.Destroy()
@@ -108,7 +108,7 @@ func (a *aesGCMSIV) Seal(dst, nonce, plaintext, additionalData []byte) []byte {
 		// panic: cryptographic invariant violation — plaintext exceeds the
 		// RFC 8452 §6 maximum (2^36 - 32). Inputs equal to the limit are
 		// permitted; only strictly larger inputs are rejected (matching the
-		// aesGCMSIVEncryptInternal bound). Checked here (not in aesGCMSIVCTR)
+		// AESGCMSIVEncrypt bound). Checked here (not in aesGCMSIVCTR)
 		// so the panic is attributed to the public entry point.
 		panic("aesgcmsiv: plaintext exceeds RFC 8452 §6 maximum length")
 	}

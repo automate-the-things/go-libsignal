@@ -44,8 +44,8 @@ func mustReadFixture(t *testing.T, name string) []byte {
 //
 // Rust reference: rust/protocol/src/kem.rs test_serialize (lines 521–544).
 func TestKEMInteropKyber1024Serialize(t *testing.T) {
-	rawPK := mustReadFixture(t, "pk.dat")
-	rawSK := mustReadFixture(t, "sk.dat")
+	rawPK := mustReadFixture(t, "kyber1024_upstream_kat_public.dat")
+	rawSK := mustReadFixture(t, "kyber1024_upstream_kat_decaps.dat")
 
 	// Rust prepends KeyType::Kyber1024.value() == 0x08 before deserializing.
 	serializedPK := make([]byte, 1+len(rawPK))
@@ -91,8 +91,8 @@ func TestKEMInteropKyber1024Serialize(t *testing.T) {
 //
 // Rust reference: rust/protocol/src/kem.rs test_kyber1024_kem (lines 546–579).
 func TestKEMInteropKyber1024EncapDecap(t *testing.T) {
-	rawPK := mustReadFixture(t, "pk.dat")
-	rawSK := mustReadFixture(t, "sk.dat")
+	rawPK := mustReadFixture(t, "kyber1024_upstream_kat_public.dat")
+	rawSK := mustReadFixture(t, "kyber1024_upstream_kat_decaps.dat")
 
 	serializedPK := make([]byte, 1+len(rawPK))
 	serializedPK[0] = byte(kem.KeyTypeKyber1024)
@@ -129,11 +129,11 @@ func TestKEMInteropKyber1024EncapDecap(t *testing.T) {
 }
 
 // TestKEMInteropMLKEM1024 mirrors the Rust test_mlkem1024_kem function for
-// the public key fixture. The mlkem-pk.dat file already contains the 0x0A
+// the public key fixture. The mlkem1024_upstream_kat_public.dat file already contains the 0x0A
 // type prefix byte, matching the Rust deserialization path which passes the
 // raw file bytes directly to PublicKey::deserialize.
 //
-// The mlkem-sk.dat fixture stores the ML-KEM-1024 secret key in the 3168-byte
+// The mlkem1024_upstream_kat_decaps.dat fixture stores the ML-KEM-1024 secret key in the 3168-byte
 // libcrux expanded format (MlKem1024PrivateKey). Go's standard library
 // crypto/mlkem only accepts the 64-byte FIPS 203 seed form ("d || z"), making
 // the Rust secret key fixture incompatible with the Go decapsulation API. This
@@ -144,8 +144,8 @@ func TestKEMInteropKyber1024EncapDecap(t *testing.T) {
 //
 // Rust reference: rust/protocol/src/kem.rs test_mlkem1024_kem (lines 580–596).
 func TestKEMInteropMLKEM1024(t *testing.T) {
-	// mlkem-pk.dat already includes the 0x0A type prefix; pass it directly.
-	pkBytes := mustReadFixture(t, "mlkem-pk.dat")
+	// mlkem1024_upstream_kat_public.dat already includes the 0x0A type prefix; pass it directly.
+	pkBytes := mustReadFixture(t, "mlkem1024_upstream_kat_public.dat")
 
 	pk, err := kem.DeserializePublicKey(pkBytes)
 	if err != nil {
@@ -168,7 +168,7 @@ func TestKEMInteropMLKEM1024(t *testing.T) {
 	}
 
 	// Full encapsulate/decapsulate round-trip with a fresh Go ML-KEM key pair.
-	// The Rust mlkem-sk.dat is in the 3168-byte libcrux expanded format, which
+	// The Rust mlkem1024_upstream_kat_decaps.dat is in the 3168-byte libcrux expanded format, which
 	// is incompatible with Go's 64-byte FIPS 203 seed-based API. The round-trip
 	// below confirms the implementation is correct.
 	kp, genErr := mlkemImpl.Generate()

@@ -3,6 +3,7 @@ package kem
 import (
 	"fmt"
 
+	crypto "github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
 	"github.com/jeremyhahn/go-libsignal/pkg/util/crypto/secret"
 )
 
@@ -273,7 +274,7 @@ func GuardedFromPublicAndPrivate(publicSerialized []byte, secretData []byte) (*G
 	if err != nil {
 		// The contract is that secretData does not survive this call, whether
 		// or not the move into guarded memory is reached.
-		zeroizeSlice(secretData)
+		crypto.Zeroize(secretData)
 		return nil, err
 	}
 	sk, err := NewGuardedSecretKey(pk.Type(), secretData)

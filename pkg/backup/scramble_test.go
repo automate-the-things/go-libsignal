@@ -375,3 +375,14 @@ func TestScramblerErrorString(t *testing.T) {
 		}
 	})
 }
+
+// TestScramblerReplaceServiceID_NilUUIDWithTypeByte checks that the 17-byte
+// form of a nil service ID is returned unchanged, like the 16-byte form.
+func TestScramblerReplaceServiceID_NilUUIDWithTypeByte(t *testing.T) {
+	in := make([]byte, uuidLen+1)
+	in[0] = 0x01
+	got := NewScrambler().ReplaceServiceID(in)
+	if string(got) != string(in) {
+		t.Errorf("ReplaceServiceID(%x) = %x, want the input", in, got)
+	}
+}

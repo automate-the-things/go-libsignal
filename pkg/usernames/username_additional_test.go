@@ -2,6 +2,8 @@ package usernames
 
 import (
 	"testing"
+
+	"github.com/jeremyhahn/go-libsignal/pkg/internal/pkcs7"
 )
 
 func TestUsernameErrorMessages(t *testing.T) {
@@ -314,7 +316,7 @@ func TestPkcs7UnpadValidPadding(t *testing.T) {
 func TestPkcs7PadUnpadRoundTrip(t *testing.T) {
 	// Verify that pad followed by unpad recovers the original data.
 	original := []byte("hello, world!!")
-	padded := pkcs7Pad(original, 16)
+	padded := pkcs7.Pad(original, 16)
 	unpadded, err := pkcs7Unpad(padded)
 	if err != nil {
 		t.Fatalf("pkcs7Unpad failed: %v", err)

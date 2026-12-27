@@ -32,7 +32,7 @@ func TestRead_KnownFixturesMatchManifest(t *testing.T) {
 			expectedSize:   2224,
 		},
 		{
-			path:           "protocol/kem/mlkem-pk.dat",
+			path:           "kem/mlkem1024_upstream_kat_public.dat",
 			expectedSHA256: "439f1da5a6375ede3cdd6f0ac240a7c43f793ab25e9f7584267159b502e0511f",
 			expectedSize:   1569,
 		},

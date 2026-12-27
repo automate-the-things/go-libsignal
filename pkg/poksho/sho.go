@@ -1,6 +1,6 @@
 // Package poksho implements a Proof of Knowledge library using SHA-256 and
 // HMAC-SHA-256. It provides the Stateful Hash Object (SHO) abstraction and
-// Schnorr-style zero-knowledge proofs over Ed25519.
+// Schnorr-style zero-knowledge proofs over Ristretto255.
 //
 // The SHO is a sponge-like construction built on SHA-256 or HMAC-SHA-256 that
 // can absorb data and squeeze out deterministic output. It forms the foundation
@@ -184,7 +184,15 @@ func NewShoHmacSha256(label string) *SHO {
 }
 
 // NewShoSha256 creates a new SHO using SHA-256 with the given label.
-// This matches the Rust ShoSha256::new().
+//
+// This matches the Rust ShoSha256::new() from libsignal/rust/poksho/src/shosha256.rs.
+// The design of the SHA-256 variant is described in sho_sha256.go.
+//
+// Use NewShoSha256 when you need byte-identical output with Rust's ShoSha256.
+// Use NewShoHmacSha256 when you need byte-identical output with Rust's ShoHmacSha256.
+//
+// The two variants are NOT interchangeable: they produce different output for the
+// same label and input.
 func NewShoSha256(label string) *SHO {
 	s := &SHO{
 		variant: sha256Variant{},
@@ -201,12 +209,6 @@ func NewShoSha256(label string) *SHO {
 func (s *SHO) Absorb(data []byte) {
 	if s.mode == modeRatcheted {
 		s.hasher = s.variant.initHasher(s.cv)
-		// Zeroize the old capacity before reuse to prevent secret scalar
-		// data from lingering in the backing array.
-		for i := range s.absorbed {
-			s.absorbed[i] = 0
-		}
-		s.absorbed = s.absorbed[:0]
 		s.mode = modeAbsorbing
 	}
 	s.hasher.Write(data)
@@ -252,10 +254,10 @@ func (s *SHO) AbsorbAndRatchet(data []byte) {
 
 // SqueezeAndRatchet produces output bytes from the SHO state and updates
 // the chaining value. If the SHO is still in ABSORBING mode it is ratcheted
-// first, mirroring the Rust assert!(self.mode == ShoMode::Ratcheted) guard
-// that the Rust implementation enforces at this entry point.
+// first. The Rust implementation instead panics in that case, through
+// assert!(self.mode == ShoMode::Ratcheted).
 //
-// This matches the Rust squeeze_and_ratchet() method exactly:
+// From RATCHETED mode, this matches the Rust squeeze_and_ratchet() method:
 //   - For each 32-byte block i: output_i = hash(cv, i_as_be64 || 0x01)
 //   - New cv = hash(cv, outlen_as_be64 || 0x02)
 func (s *SHO) SqueezeAndRatchet(length int) []byte {

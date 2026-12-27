@@ -6,6 +6,7 @@ package keytrans
 import (
 	"crypto/sha256"
 	"fmt"
+	"slices"
 )
 
 // Hash represents a 32-byte hash value.
@@ -174,7 +175,7 @@ func logBatchCopath(leaves []uint64, n uint64) ([]uint64, error) {
 	for i, l := range leaves {
 		currentLevel[i] = 2 * l
 	}
-	sortUint64s(currentLevel)
+	slices.Sort(currentLevel)
 
 	var out []uint64
 	root := logRoot(n)
@@ -226,22 +227,8 @@ func logBatchCopath(leaves []uint64, n uint64) ([]uint64, error) {
 		nodes = currentLevel
 	}
 
-	sortUint64s(out)
+	slices.Sort(out)
 	return out, nil
-}
-
-// sortUint64s sorts a slice of uint64 in ascending order.
-func sortUint64s(s []uint64) {
-	// Simple insertion sort for small slices.
-	for i := 1; i < len(s); i++ {
-		key := s[i]
-		j := i - 1
-		for j >= 0 && s[j] > key {
-			s[j+1] = s[j]
-			j--
-		}
-		s[j+1] = key
-	}
 }
 
 // nodeData is the primary wrapper struct for representing a single node in the tree.

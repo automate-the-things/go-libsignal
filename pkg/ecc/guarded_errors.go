@@ -40,7 +40,7 @@ var ErrGuardedKeyDestroyed error = &ErrGuardedKeyDestroyedType{}
 var ErrInvalidKeyAgreement error = &ErrInvalidKeyAgreementType{}
 
 // ErrBadKeyLength is returned when a serialized key does not contain
-// enough bytes to be decoded. For DJB keys, exactly 33 bytes (1 type
+// enough bytes to be decoded. For DJB keys, at least 33 bytes (1 type
 // byte + 32 key bytes) are required from the given offset.
 var ErrBadKeyLength error = &ErrBadKeyLengthType{}
 

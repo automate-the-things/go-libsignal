@@ -1,6 +1,6 @@
 // Package interop — Kyber-1024 Known-Answer Test (KAT).
 //
-// This test loads tests/interop/fixtures/kem/kyber1024_kat.json, which is
+// This test loads tests/interop/fixtures/wire/kem/kyber1024_kat.json, which is
 // emitted by the Rust wire_emitter binary (make interop-wire-emit), and
 // verifies that the Go Kyber-1024 implementation produces the same shared
 // secret when decapsulating the Rust-emitted ciphertext with the Rust-emitted

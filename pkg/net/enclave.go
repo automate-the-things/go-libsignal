@@ -65,9 +65,9 @@ type EnclaveEndpoint struct {
 	Params EndpointParams
 }
 
-// NewHandshaker creates an attestation handshake for the enclave endpoint.
-// It dispatches to the appropriate attest package function based on the
-// enclave kind.
+// NewHandshaker is implemented by the types that create an attestation
+// handshake for an enclave endpoint. Each enclave kind has its own
+// implementation, which calls the matching attest package function.
 type NewHandshaker interface {
 	// NewHandshake creates a new attestation handshake from the endpoint
 	// parameters and the attestation message received from the server.

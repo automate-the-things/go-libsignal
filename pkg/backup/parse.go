@@ -16,14 +16,14 @@ const (
 	// We match that range here. The whole-stream io.LimitReader applied
 	// in DecryptFrames (maxBackupSize = 100 GiB) bounds actual memory
 	// use: a declared length larger than the remaining stream bytes causes
-	// io.ReadFull to return an UnexpectedEOF error rather than allocating
-	// the full declared amount.
+	// the length check after io.ReadAll to return an UnexpectedEOF error
+	// rather than allocating the full declared amount.
 	maxFrameSize = 1<<32 - 1 // u32::MAX = 4 294 967 295
 )
 
-// FrameTooLargeError is returned when a varint-delimited frame exceeds the
-// maximum allowed size, preventing excessive memory allocation from malicious
-// or corrupted input.
+// FrameTooLargeError describes a varint-delimited frame that exceeds the
+// maximum allowed size. VarintDelimitedReader does not return it: it reports an
+// oversized length as ErrVarintOverflow.
 type FrameTooLargeError struct {
 	Size uint64
 	Max  int
@@ -59,10 +59,6 @@ func (v *VarintDelimitedReader) ReadNext() ([]byte, error) {
 	if length < 0 {
 		// EOF
 		return nil, nil
-	}
-
-	if length > maxFrameSize {
-		return nil, &FrameTooLargeError{Size: uint64(length), Max: maxFrameSize}
 	}
 
 	// Read `length` bytes: first whatever is already buffered, then the
@@ -115,8 +111,8 @@ func (v *VarintDelimitedReader) readNextVarint() (int, error) {
 	// silently wrap to negative after int(val), triggering a false EOF. The
 	// math.MaxInt constant is platform-specific: 2^63-1 on 64-bit (so this
 	// check never fires there) and 2^31-1 on 32-bit (catches the overflow).
-	if val > uint64(maxVarintValue) {
-		return 0, &ErrVarintOverflow{Value: val, Max: uint64(maxVarintValue)}
+	if val > uint64(maxFrameSize) {
+		return 0, &ErrVarintOverflow{Value: val, Max: uint64(maxFrameSize)}
 	}
 	if val > uint64(math.MaxInt) {
 		// val is in (math.MaxInt, u32::MAX] on this platform; int(val) would
@@ -127,9 +123,6 @@ func (v *VarintDelimitedReader) readNextVarint() (int, error) {
 	v.consumeBuffer(consumed)
 	return int(val), nil
 }
-
-// maxVarintValue is the maximum protobuf varint32 value we accept.
-const maxVarintValue = 1<<32 - 1
 
 // fillBuffer reads bytes from the reader into the buffer until the buffer
 // is full or the reader is exhausted.

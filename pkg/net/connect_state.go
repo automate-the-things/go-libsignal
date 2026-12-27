@@ -49,8 +49,8 @@ func (r RouteInfo) String() string {
 }
 
 // ConnectionResources holds the shared resources needed to establish
-// connections to Signal services. It references the connection state,
-// DNS resolver, and network change notification channel.
+// connections to Signal services: the connection state and the name of the
+// confirmation header.
 type ConnectionResources struct {
 	// ConnectState holds the connection routing and outcome tracking state.
 	ConnectState *ConnectState
@@ -60,8 +60,8 @@ type ConnectionResources struct {
 }
 
 // ConnectState manages the state for establishing connections to Signal
-// services. It tracks connection outcomes for route selection and
-// provides the transport connector for establishing new connections.
+// services. It holds the connection configuration and tracks the recent
+// outcomes of each route for route selection.
 type ConnectState struct {
 	mu     sync.Mutex
 	config ConnectConfig

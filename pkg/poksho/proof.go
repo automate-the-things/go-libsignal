@@ -200,6 +200,18 @@ func (s *Statement) homomorphismWithSubtraction(
 	return result
 }
 
+// absorbPoints absorbs the encoding of each point into sho.
+func absorbPoints(sho *SHO, points []*ristretto255.Element) {
+	for _, pt := range points {
+		sho.Absorb(pt.Bytes())
+	}
+}
+
+// uniformScalar reduces 64 uniform bytes modulo the group order.
+func uniformScalar(b []byte) (*ristretto255.Scalar, error) {
+	return ristretto255.NewScalar().SetUniformBytes(b)
+}
+
 // Prove creates a Schnorr-style zero-knowledge proof for the given statement.
 //
 // The proof process:
@@ -232,10 +244,8 @@ func (s *Statement) Prove(
 
 	// Absorb label L, statement description D, and point values A
 	sho := NewShoHmacSha256("POKSHO_Ristretto_SHOHMACSHA256")
-	sho.Absorb(s.toBytes()) // D
-	for _, pt := range allPoints {
-		sho.Absorb(pt.Bytes()) // A
-	}
+	sho.Absorb(s.toBytes())      // D
+	absorbPoints(sho, allPoints) // A
 	sho.Ratchet()
 
 	// Synthetic nonce: hash randomness + witness + message
@@ -251,10 +261,8 @@ func (s *Statement) Prove(
 	// Derive nonce scalars from blinding bytes (64 bytes per scalar, reduced mod order)
 	nonce := make([]*ristretto255.Scalar, len(g1))
 	for i := range nonce {
-		var wide [64]byte
-		copy(wide[:], blindingBytes[i*64:(i+1)*64])
-		sc := ristretto255.NewScalar()
-		if _, err := sc.SetUniformBytes(wide[:]); err != nil {
+		sc, err := uniformScalar(blindingBytes[i*64 : (i+1)*64])
+		if err != nil {
 			return nil, &ProofError{Kind: ErrBadArgs, Context: fmt.Sprintf("failed to create nonce scalar %d", i)}
 		}
 		nonce[i] = sc
@@ -264,15 +272,10 @@ func (s *Statement) Prove(
 	commitment := s.homomorphismWithSubtraction(nonce, allPoints, nil)
 
 	// Challenge from commitment and message
-	for _, pt := range commitment {
-		sho.Absorb(pt.Bytes()) // R
-	}
+	absorbPoints(sho, commitment) // R
 	sho.AbsorbAndRatchet(message) // M
-	challengeBytes := sho.SqueezeAndRatchet(64)
-	var challengeWide [64]byte
-	copy(challengeWide[:], challengeBytes)
-	challenge := ristretto255.NewScalar()
-	if _, err := challenge.SetUniformBytes(challengeWide[:]); err != nil {
+	challenge, err := uniformScalar(sho.SqueezeAndRatchet(64))
+	if err != nil {
 		return nil, &ProofError{Kind: ErrBadArgs, Context: "failed to create challenge scalar"}
 	}
 
@@ -348,25 +351,18 @@ func (s *Statement) VerifyProof(
 
 	// Reconstruct SHO transcript
 	sho := NewShoHmacSha256("POKSHO_Ristretto_SHOHMACSHA256")
-	sho.Absorb(s.toBytes()) // D
-	for _, pt := range allPoints {
-		sho.Absorb(pt.Bytes()) // A
-	}
+	sho.Absorb(s.toBytes())      // D
+	absorbPoints(sho, allPoints) // A
 	sho.Ratchet()
 
 	// Reconstruct commitment: R = F(response) - challenge * A
 	commitment := s.homomorphismWithSubtraction(response, allPoints, challenge)
 
 	// Recompute challenge
-	for _, pt := range commitment {
-		sho.Absorb(pt.Bytes()) // R
-	}
+	absorbPoints(sho, commitment) // R
 	sho.AbsorbAndRatchet(message) // M
-	recomputedBytes := sho.SqueezeAndRatchet(64)
-	var recomputedWide [64]byte
-	copy(recomputedWide[:], recomputedBytes)
-	recomputed := ristretto255.NewScalar()
-	if _, err := recomputed.SetUniformBytes(recomputedWide[:]); err != nil {
+	recomputed, err := uniformScalar(sho.SqueezeAndRatchet(64))
+	if err != nil {
 		return &ProofError{Kind: ErrVerificationFailure, Context: "failed to create recomputed challenge"}
 	}
 

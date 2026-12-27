@@ -365,7 +365,7 @@ func verifyFullTreeHead(
 					&auditorRoot,
 					&root,
 				); err != nil {
-					return nil, wrapLogError(err)
+					return nil, wrapVerificationError(err)
 				}
 				if err := verifyTreeHeadSignature(config, wrapper, &auditorRoot, pair.Key, pair.Key); err != nil {
 					return nil, err
@@ -421,7 +421,7 @@ func checkAndVerifyConsistency(
 		return errBadData("current timestamp is less than previous timestamp")
 	}
 
-	return wrapLogError(VerifyConsistencyProof(
+	return wrapVerificationError(VerifyConsistencyProof(
 		baseline.Head.TreeSize,
 		current.TreeSize,
 		hashesToSlice(proof),
@@ -488,7 +488,7 @@ func VerifyDistinguished(
 	if err != nil {
 		return err
 	}
-	return wrapLogError(VerifyConsistencyProof(
+	return wrapVerificationError(VerifyConsistencyProof(
 		distinguishedSize,
 		treeSize,
 		hashesToSlice(proof),
@@ -506,7 +506,7 @@ func evaluateVRFProof(proof []byte, vrfKey *VRFPublicKey, searchKey []byte) ([32
 	return vrfKey.ProofToHash(searchKey, &proofArr)
 }
 
-// verifySearchInternal is the shared implementation of VerifySearch and VerifyUpdate.
+// verifySearchInternal is the implementation of VerifySearch.
 func verifySearchInternal(
 	config *PublicConfig,
 	req SlimSearchRequest,
@@ -558,7 +558,7 @@ func verifySearchInternal(
 
 		prefixRoot, err := EvaluatePrefix(&index, searchProof.Pos, step.Prefix)
 		if err != nil {
-			return wrapPrefixError(err)
+			return wrapVerificationError(err)
 		}
 		if len(step.Commitment) != 32 {
 			return errVerificationFailed("malformed commitment")
@@ -587,7 +587,7 @@ func verifySearchInternal(
 	ids, values := intoSortedPairsHash(leaves)
 	root, err := EvaluateBatchProof(ids, treeSize, values, hashesToSlice(inclusionProof))
 	if err != nil {
-		return nil, wrapLogError(err)
+		return nil, wrapVerificationError(err)
 	}
 
 	// Verify commitment opening.
@@ -715,7 +715,7 @@ func VerifyMonitor(
 		ids, values := intoSortedPairsHash(mpa.leaves)
 		root, err = EvaluateBatchProof(ids, treeSize, values, hashesToSlice(inclusionProof))
 		if err != nil {
-			return nil, wrapLogError(err)
+			return nil, wrapVerificationError(err)
 		}
 	}
 
@@ -799,7 +799,7 @@ func (mpa *monitorProofAcc) process(
 		}
 		prefixRoot, err := EvaluatePrefix(&data.Index, data.Pos, step.Prefix)
 		if err != nil {
-			return wrapPrefixError(err)
+			return wrapVerificationError(err)
 		}
 		if len(step.Commitment) != 32 {
 			return errVerificationFailed("malformed commitment")
@@ -987,14 +987,9 @@ func intoSortedPairsHash(m map[uint64][32]byte) ([]uint64, [][32]byte) {
 	return keys, values
 }
 
-func wrapLogError(err error) error {
-	if err == nil {
-		return nil
-	}
-	return errVerificationFailed(err.Error())
-}
-
-func wrapPrefixError(err error) error {
+// wrapVerificationError turns a log or prefix tree error into a verification
+// failure. A nil error stays nil.
+func wrapVerificationError(err error) error {
 	if err == nil {
 		return nil
 	}

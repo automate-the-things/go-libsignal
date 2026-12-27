@@ -3,7 +3,6 @@ package zkgroup
 import (
 	"encoding/binary"
 
-	"github.com/gtank/ristretto255"
 	"github.com/jeremyhahn/go-libsignal/pkg/zkcredential"
 )
 
@@ -71,42 +70,32 @@ func DeserializeReceiptCredentialPresentation(data []byte) (*ReceiptCredentialPr
 	}
 	off++
 
-	decodePoint := func() (*ristretto255.Element, error) {
-		if len(data) < off+32 {
-			return nil, &ZkGroupDeserializationFailure{TypeName: "ReceiptCredentialPresentation"}
-		}
-		el := ristretto255.NewIdentityElement()
-		if _, err := el.SetCanonicalBytes(data[off : off+32]); err != nil {
-			return nil, &ZkGroupDeserializationFailure{TypeName: "ReceiptCredentialPresentation"}
-		}
-		return el, nil
-	}
-
-	cx0, err := decodePoint()
+	const typeName = "ReceiptCredentialPresentation"
+	cx0, err := decodeRistrettoPoint(data[off:off+32], typeName)
 	if err != nil {
 		return nil, err
 	}
 	off += 32
 
-	cx1, err := decodePoint()
+	cx1, err := decodeRistrettoPoint(data[off:off+32], typeName)
 	if err != nil {
 		return nil, err
 	}
 	off += 32
 
-	cy1, err := decodePoint()
+	cy1, err := decodeRistrettoPoint(data[off:off+32], typeName)
 	if err != nil {
 		return nil, err
 	}
 	off += 32
 
-	cy2, err := decodePoint()
+	cy2, err := decodeRistrettoPoint(data[off:off+32], typeName)
 	if err != nil {
 		return nil, err
 	}
 	off += 32
 
-	cv, err := decodePoint()
+	cv, err := decodeRistrettoPoint(data[off:off+32], typeName)
 	if err != nil {
 		return nil, err
 	}

@@ -110,49 +110,6 @@ func (e *SvrBError) Is(target error) bool {
 	return e.Kind == t.Kind
 }
 
-// prioritizeError returns the higher-priority error of two SVRB errors.
-// The priority order (highest first) is:
-//  1. Structural errors (PreviousBackupDataInvalid, MetadataInvalid)
-//  2. Data errors (Decryption)
-//  3. Connection errors (Attestation, Protocol, RateLimited, Service,
-//     Connect, AllConnectionAttemptsFailed)
-//  4. Content errors (RestoreFailed, DataMissing)
-func prioritizeError(first, second *SvrBError) *SvrBError {
-	priorityOf := func(e *SvrBError) int {
-		switch e.Kind {
-		case SvrBErrorPreviousBackupDataInvalid:
-			return 12
-		case SvrBErrorMetadataInvalid:
-			return 11
-		case SvrBErrorDecryption:
-			return 10
-		case SvrBErrorAttestation:
-			return 9
-		case SvrBErrorProtocol:
-			return 8
-		case SvrBErrorRateLimited:
-			return 7
-		case SvrBErrorService:
-			return 6
-		case SvrBErrorConnect:
-			return 5
-		case SvrBErrorAllConnectionAttemptsFailed:
-			return 4
-		case SvrBErrorRestoreFailed:
-			return 3
-		case SvrBErrorDataMissing:
-			return 2
-		default:
-			return 0
-		}
-	}
-
-	if priorityOf(first) >= priorityOf(second) {
-		return first
-	}
-	return second
-}
-
 // svrBErrorFromSvrError converts an SvrError to an SvrBError.
 func svrBErrorFromSvrError(e *SvrError) *SvrBError {
 	switch e.Kind {

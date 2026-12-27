@@ -1,7 +1,7 @@
-// Package cipher provides symmetric encryption primitives used by the Signal
-// protocol. This file implements AES-CBC encrypt/decrypt with PKCS7 padding,
+// This file implements AES-CBC encrypt/decrypt with PKCS7 padding,
 // matching the Rust libsignal cbc module used for message backup frame
 // encryption.
+
 package cipher
 
 import (

@@ -1,9 +1,11 @@
 // Package media provides structural validation of MP4 and WebP media files,
 // matching the formats supported by Rust libsignal's media crate.
 //
-// Current state: Validate (formerly Sanitize) performs structural validation
-// only. Real metadata stripping (mp4san / webpsan equivalent) is not yet
-// ported from Rust; Sanitize explicitly documents this limitation.
+// Validate checks the structure of MP4 and WebP data. For MP4 it also moves the
+// moov box in front of mdat when needed. It does not remove metadata.
+//
+// Sanitize is a deprecated shim that routes by media type: MP4 and WebP go to
+// Validate, and JPEG, PNG and GIF go to pkg/media/goextensions.
 //
 // JPEG, PNG, and GIF support is NOT part of Rust libsignal's media crate.
 // Callers needing those formats should use the sibling package

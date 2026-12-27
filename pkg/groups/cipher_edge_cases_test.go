@@ -239,7 +239,7 @@ func TestGroupCipherDecryptChainNextFailsAtEnd(t *testing.T) {
 
 	// Construct a SenderKeyMessage with iteration = MaxUint32 signed with the
 	// same key pair stored in Bob's state. The distribution ID is testDistributionID
-	// so Bob's store lookup (via distributionIDToGroupID) finds the right record.
+	// so Bob's store lookup (via DistributionIDToGroupID) finds the right record.
 	//
 	// The plaintext can be anything; AES-GCM decryption would need the correct key,
 	// but the chain too long error fires before decryption succeeds.

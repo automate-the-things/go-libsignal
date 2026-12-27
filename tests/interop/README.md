@@ -15,10 +15,7 @@ tests/interop/
 │   ├── attest/               # rust/attest/tests/data/
 │   ├── messagebackup/        # rust/message-backup/tests/res/
 │   ├── net/                  # rust/net/tests/data/
-│   ├── protocol/kem/         # rust/protocol/src/kem/test-data/
-│   ├── kem/                  # legacy duplicate (predates MANIFEST.toml,
-│   │                         #  consumed by kem_interop_test.go; will be
-│   │                         #  unified with protocol/kem/ in a follow-up)
+│   ├── kem/                  # rust/protocol/src/kem/test-data/ (published test vectors)
 │   └── zkgroup/              # see fixtures/zkgroup/presentations.go
 ├── loader/                   # canonical Go fixture-access package
 ├── rust/                     # SPQR live-interop CLI (Cargo project)

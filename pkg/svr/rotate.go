@@ -1,15 +1,13 @@
 package svr
 
-// Package svr implements Secure Value Recovery (SVR) for the Signal protocol.
-//
 // This file provides constructors for SVR4 rotation request messages and
 // response decoders for the rotation arms of the Request4/Response4 protocol.
 //
-// Rotation requests use a hand-rolled protobuf wire encoder (encodeRotateStart,
-// encodeRotateCommit, encodeRotateRollback) that is byte-for-bit identical to
-// the generated proto.Marshal path; see TestRotateStartWireByteEquality.
+// The requests use their own wire encoder, which always writes every field.
+// proto.Marshal omits a zero version and empty deltas, so it gives other bytes
+// for those values.
 //
-// Rust libsignal ref: rust/svrb/src/proto/svrb.proto Request4/Response4
+// Rust libsignal ref: rust/svrb, messages Request4 and Response4
 
 import (
 	"encoding/binary"
@@ -196,10 +194,7 @@ func finalizeRotation(responses [][]byte, statusOf func([]byte) (svrpb.Response4
 }
 
 // decodeRotateStartStatus parses a Response4 and extracts the RotateStart
-// status field. It uses the generated proto decoder for the Response4 outer
-// message; because the generated types do not include the rotation oneof
-// wrappers, the oneof inner bytes are read from the unknown fields and decoded
-// manually.
+// status field; see decodeRotationResponseStatus.
 //
 // Rust libsignal ref: rust/svrb/src/svrb.proto Response4.RotateStart
 func decodeRotateStartStatus(b []byte) (svrpb.Response4_Status, error) {
@@ -225,18 +220,17 @@ func decodeRotateRollbackStatus(b []byte) (svrpb.Response4_Status, error) {
 // (6=RotateStart, 7=RotateCommit, 8=RotateRollback). Each rotation response
 // submessage has a single status field at field number 1.
 //
-// proto.Unmarshal validates the outer message structure; the raw submessage
-// bytes are then located directly via extractProtoLenField to read the status
-// varint without allocating additional generated types.
+// proto.Unmarshal only validates the message. The status is read from the raw
+// bytes, because the first occurrence of a field counts here (proto.Unmarshal
+// takes the last) and an explicit zero status differs from a missing one.
 func decodeRotationResponseStatus(b []byte, oneofFieldNum int) (svrpb.Response4_Status, error) {
-	// First pass: use proto.Unmarshal to validate the outer message structure.
+	// Validate the message structure.
 	resp := &svrpb.Response4{}
 	if err := proto.Unmarshal(b, resp); err != nil {
 		return 0, ErrBadData
 	}
 
-	// Locate the rotation oneof submessage directly from raw bytes to read
-	// the status varint without allocating additional generated types.
+	// Locate the rotation submessage in the raw bytes.
 	submsg, err := extractProtoLenField(b, uint64(oneofFieldNum))
 	if err != nil || submsg == nil {
 		return 0, ErrBadResponse

@@ -13,9 +13,8 @@ import (
 // sent to every server.
 type Query4 struct{}
 
-// Requests returns an iterator-like function that produces serialized query
-// request messages. Each call returns the same message, suitable for sending
-// to one server. The caller should invoke the function once per server.
+// Requests returns a serialized query request message suitable for sending to
+// one server. Every call returns the same message.
 func (Query4) Requests() ([]byte, error) {
 	req := &svrpb.Request4{
 		Inner: &svrpb.Request4_Query_{
@@ -27,7 +26,19 @@ func (Query4) Requests() ([]byte, error) {
 
 // RequestsN returns n copies of the query request, one per server.
 func (q Query4) RequestsN(n int) ([][]byte, error) {
-	msg, err := q.Requests()
+	return repeatRequest(n, q.Requests)
+}
+
+// Finalize processes all server responses and returns the minimum tries
+// remaining. It returns an error if any response is malformed or has a non-OK
+// status.
+func (Query4) Finalize(responses [][]byte) (uint32, error) {
+	return minTriesRemaining(responses, (*svrpb.Response4).GetQuery)
+}
+
+// repeatRequest calls request once and returns n separate copies of its message.
+func repeatRequest(n int, request func() ([]byte, error)) ([][]byte, error) {
+	msg, err := request()
 	if err != nil {
 		return nil, err
 	}
@@ -39,30 +50,32 @@ func (q Query4) RequestsN(n int) ([][]byte, error) {
 	return result, nil
 }
 
-// Finalize processes all server responses and returns the minimum tries
-// remaining. It returns an error if any response is malformed or has a non-OK
-// status.
-func (Query4) Finalize(responses [][]byte) (uint32, error) {
+// minTriesRemaining parses each response, takes the expected arm with getArm,
+// checks that its status is OK and returns the minimum tries remaining. It
+// returns ErrBadData if a response is malformed or does not have that arm.
+func minTriesRemaining[T interface {
+	comparable
+	GetStatus() svrpb.Response4_Status
+	GetTriesRemaining() uint32
+}](responses [][]byte, getArm func(*svrpb.Response4) T) (uint32, error) {
 	if len(responses) == 0 {
 		return 0, ErrBadData
 	}
+	var missing T
 	minTries := uint32(math.MaxUint32)
 	for _, b := range responses {
 		resp := &svrpb.Response4{}
 		if err := proto.Unmarshal(b, resp); err != nil {
 			return 0, ErrBadData
 		}
-		inner, ok := resp.Inner.(*svrpb.Response4_Query_)
-		if !ok || inner == nil {
+		arm := getArm(resp)
+		if arm == missing {
 			return 0, ErrBadData
 		}
-		q := inner.Query
-		if err := checkStatus(q.GetStatus()); err != nil {
+		if err := checkStatus(arm.GetStatus()); err != nil {
 			return 0, err
 		}
-		if q.GetTriesRemaining() < minTries {
-			minTries = q.GetTriesRemaining()
-		}
+		minTries = min(minTries, arm.GetTriesRemaining())
 	}
 	return minTries, nil
 }

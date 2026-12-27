@@ -1,7 +1,7 @@
 package ecc
 
-// Package curve25519sign implements XEdDSA: a signature scheme for Curve25519 keys
-// using Ed25519 mathematics.
+// This file implements XEdDSA: a signature scheme for Curve25519 keys using
+// Ed25519 mathematics.
 // See https://moderncrypto.org/mail-archive/curves/2014/000205.html for details.
 
 import (
@@ -63,9 +63,7 @@ func sign(privateKey *[32]byte, message []byte, random [64]byte) *[64]byte {
 	// hash1.update(&key_data[..]) where key_data = self.secret.to_bytes().
 	var keyData [32]byte
 	copy(keyData[:], privateKey[:])
-	keyData[0] &= 248
-	keyData[31] &= 127
-	keyData[31] |= 64
+	clampCurve25519(&keyData)
 	defer crypto.Zeroize(keyData[:])
 
 	var r [64]byte

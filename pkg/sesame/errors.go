@@ -118,8 +118,11 @@ func (e *RestoreError) Unwrap() error {
 	return e.OriginalErr
 }
 
-// Is reports whether the target matches RestoreError by kind.
+// Is reports whether the target is ErrRestoreFailed or any RestoreError.
 func (e *RestoreError) Is(target error) bool {
+	if target == ErrRestoreFailed {
+		return true
+	}
 	_, ok := target.(*RestoreError)
 	return ok
 }

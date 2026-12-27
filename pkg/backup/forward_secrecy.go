@@ -173,8 +173,8 @@ func IsMagicNumber(data []byte) bool {
 }
 
 // IsCloseToMagicNumber checks whether the given data starts with the
-// "SBACKUP" prefix but has a different version byte. This is used to
-// warn about potentially misidentified backup files.
+// "SBACKUP" prefix but has a different version byte. DecryptFrames
+// rejects such files instead of reading them as the legacy format.
 func IsCloseToMagicNumber(data []byte) bool {
 	if len(data) < MagicNumberLen {
 		return false

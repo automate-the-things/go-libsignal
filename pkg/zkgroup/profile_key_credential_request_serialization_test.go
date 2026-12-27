@@ -46,8 +46,11 @@ func TestProfileKeyCredentialRequest_SerializeRoundTrip(t *testing.T) {
 
 	// Byte-level round trip: serialize -> deserialize -> serialize must be stable.
 	wire := SerializeProfileKeyCredentialRequest(original)
-	if len(wire) <= profileKeyCredentialRequestFixedSize {
-		t.Fatalf("serialized request too short: %d bytes", len(wire))
+	if len(wire) != ProfileKeyCredentialRequestLen {
+		t.Fatalf("serialized request: %d bytes, want %d", len(wire), ProfileKeyCredentialRequestLen)
+	}
+	if _, err := DeserializeProfileKeyCredentialRequest(append(bytes.Clone(wire), 0)); err == nil {
+		t.Error("trailing byte accepted")
 	}
 	decoded, err := DeserializeProfileKeyCredentialRequest(wire)
 	if err != nil {
@@ -87,8 +90,8 @@ func TestProfileKeyCredentialRequest_SerializeRoundTrip(t *testing.T) {
 	// receive the credential from the DESERIALIZED response. This validates the
 	// full server→client wire path.
 	respWire := SerializeExpiringProfileKeyCredentialResponse(response)
-	if len(respWire) <= expiringProfileKeyCredentialResponseFixedSize {
-		t.Fatalf("serialized response too short: %d bytes", len(respWire))
+	if len(respWire) != ExpiringProfileKeyCredentialResponseLen {
+		t.Fatalf("serialized response: %d bytes, want %d", len(respWire), ExpiringProfileKeyCredentialResponseLen)
 	}
 	decodedResp, err := DeserializeExpiringProfileKeyCredentialResponse(respWire)
 	if err != nil {

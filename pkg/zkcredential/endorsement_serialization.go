@@ -42,9 +42,8 @@ func SerializeEndorsementResponse(r *EndorsementResponse) []byte {
 // DeserializeEndorsementResponse decodes an [EndorsementResponse] from the
 // Rust bincode wire format produced by [SerializeEndorsementResponse].
 //
-// Returns [ErrEndorsementResponseTruncated] if the data is too short,
-// [ErrEndorsementResponsePointLength] if a point has an unexpected length,
-// or [ErrEndorsementResponseTrailingBytes] if there are leftover bytes.
+// Returns [ErrEndorsementResponseTruncated] if the data is too short or
+// [ErrEndorsementResponseTrailingBytes] if there are leftover bytes.
 func DeserializeEndorsementResponse(data []byte) (*EndorsementResponse, error) {
 	n, rest, err := ReadEndorsementResponse(data)
 	if err != nil {
@@ -72,8 +71,6 @@ func ReadEndorsementResponse(data []byte) (*EndorsementResponse, []byte, error) 
 	// ReadBincodeU64Len guards against u64 >= 2^63 (negative after int cast)
 	// and against claims that exceed remaining data, matching Rust's
 	// reject_trailing_bytes behavior (rust/zkgroup/src/common/serialization.rs).
-	// This eliminates the narrowing-cast overflow in the diagnostic Need value
-	// that existed when the rejected attacker u64 was cast directly to int.
 	nR, err := ReadBincodeU64Len(data, off, 32, "R")
 	if err != nil {
 		return nil, nil, &ErrEndorsementResponseTruncated{Need: off + 8, Got: len(data)}

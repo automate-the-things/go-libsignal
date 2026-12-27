@@ -228,38 +228,6 @@ func TestSvrBNetClient_Remove_NilReceive(t *testing.T) {
 	}
 }
 
-// --- prioritizeError: cover the default (unknown) priority path ---
-
-func TestPrioritizeError_UnknownKind(t *testing.T) {
-	unknown := &SvrBError{Kind: SvrBErrorKind(99)}
-	known := &SvrBError{Kind: SvrBErrorDataMissing}
-
-	// Unknown priority is 0, DataMissing is 2, so known should win.
-	got := prioritizeError(unknown, known)
-	if got.Kind != SvrBErrorDataMissing {
-		t.Errorf("expected DataMissing to win over unknown, got kind %d", got.Kind)
-	}
-
-	// When both are unknown, first should win (equal priority).
-	unknown2 := &SvrBError{Kind: SvrBErrorKind(98)}
-	got2 := prioritizeError(unknown, unknown2)
-	if got2 != unknown {
-		t.Error("expected first unknown to win when both have equal priority")
-	}
-}
-
-// --- prioritizeError: cover service priority ---
-
-func TestPrioritizeError_ServicePriority(t *testing.T) {
-	service := &SvrBError{Kind: SvrBErrorService}
-	connect := &SvrBError{Kind: SvrBErrorConnect}
-
-	got := prioritizeError(connect, service)
-	if got.Kind != SvrBErrorService {
-		t.Errorf("expected Service to win over Connect, got kind %d", got.Kind)
-	}
-}
-
 // --- Finalize: cover the FinalizeBackup4 error path ---
 
 func TestSvrBNetClient_Finalize_FinalizeBackupError(t *testing.T) {

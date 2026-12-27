@@ -6,7 +6,6 @@ package keytrans
 import (
 	"crypto/sha512"
 	"crypto/subtle"
-	"math/big"
 
 	"filippo.io/edwards25519"
 )
@@ -142,23 +141,6 @@ func encodeToCurveTryAndIncrement(salt, data []byte) (*edwards25519.Point, error
 // cofactorMultiply multiplies a point by the cofactor (8).
 func cofactorMultiply(p *edwards25519.Point) *edwards25519.Point {
 	return new(edwards25519.Point).MultByCofactor(p)
-}
-
-// scalarFromUint64 creates an edwards25519.Scalar from a uint64 value.
-func scalarFromUint64(v uint64) *edwards25519.Scalar {
-	b := new(big.Int).SetUint64(v)
-	var buf [32]byte
-	bBytes := b.Bytes()
-	// little-endian encoding for Scalar.SetCanonicalBytes
-	for i, j := 0, len(bBytes)-1; i < j; i, j = i+1, j-1 {
-		bBytes[i], bBytes[j] = bBytes[j], bBytes[i]
-	}
-	copy(buf[:], bBytes)
-	s, err := new(edwards25519.Scalar).SetCanonicalBytes(buf[:])
-	if err != nil {
-		panic("failed to create scalar from uint64")
-	}
-	return s
 }
 
 // generateChallenge generates the VRF challenge from 5 points.

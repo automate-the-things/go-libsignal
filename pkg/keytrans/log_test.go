@@ -229,41 +229,6 @@ func TestLogBatchCopath(t *testing.T) {
 	})
 }
 
-func TestSortUint64s(t *testing.T) {
-	t.Run("already sorted", func(t *testing.T) {
-		s := []uint64{1, 2, 3, 4}
-		sortUint64s(s)
-		for i := 1; i < len(s); i++ {
-			if s[i] < s[i-1] {
-				t.Errorf("not sorted at index %d", i)
-			}
-		}
-	})
-
-	t.Run("reverse sorted", func(t *testing.T) {
-		s := []uint64{4, 3, 2, 1}
-		sortUint64s(s)
-		expected := []uint64{1, 2, 3, 4}
-		for i, v := range s {
-			if v != expected[i] {
-				t.Errorf("s[%d] = %d, want %d", i, v, expected[i])
-			}
-		}
-	})
-
-	t.Run("empty slice", func(t *testing.T) {
-		sortUint64s(nil) // should not panic
-	})
-
-	t.Run("single element", func(t *testing.T) {
-		s := []uint64{42}
-		sortUint64s(s)
-		if s[0] != 42 {
-			t.Errorf("s[0] = %d, want 42", s[0])
-		}
-	})
-}
-
 func TestNodeDataMarshal(t *testing.T) {
 	t.Run("leaf node", func(t *testing.T) {
 		nd := &nodeData{interior: false, value: [32]byte{1, 2, 3}}

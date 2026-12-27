@@ -77,11 +77,7 @@ func (d *DeviceRecord) StaledAt() time.Time {
 // is an existing active session, it is moved to the front of the inactive
 // sessions list. The inactive list is trimmed if config is provided.
 func (d *DeviceRecord) InsertSession(session *SessionWrapper, config *Config, now time.Time) {
-	if d.activeSession != nil {
-		d.inactiveSessions = append([]*SessionWrapper{d.activeSession}, d.inactiveSessions...)
-	}
-	d.activeSession = session
-	d.trimInactive(config)
+	d.replaceActive(session, config)
 }
 
 // ActivateSession promotes an existing session to active. Per Sesame spec
@@ -95,11 +91,7 @@ func (d *DeviceRecord) ActivateSession(session *SessionWrapper, config *Config, 
 		return false
 	}
 
-	if d.activeSession != nil {
-		d.inactiveSessions = append([]*SessionWrapper{d.activeSession}, d.inactiveSessions...)
-	}
-	d.activeSession = session
-	d.trimInactive(config)
+	d.replaceActive(session, config)
 	return true
 }
 
@@ -110,8 +102,17 @@ func (d *DeviceRecord) DeactivateSession(config *Config) {
 	if d.activeSession == nil {
 		return
 	}
-	d.inactiveSessions = append([]*SessionWrapper{d.activeSession}, d.inactiveSessions...)
-	d.activeSession = nil
+	d.replaceActive(nil, config)
+}
+
+// replaceActive moves the active session, if any, to the front of the inactive
+// sessions list, sets session as the active session and trims the list. A nil
+// session leaves the device without an active session.
+func (d *DeviceRecord) replaceActive(session *SessionWrapper, config *Config) {
+	if d.activeSession != nil {
+		d.inactiveSessions = append([]*SessionWrapper{d.activeSession}, d.inactiveSessions...)
+	}
+	d.activeSession = session
 	d.trimInactive(config)
 }
 

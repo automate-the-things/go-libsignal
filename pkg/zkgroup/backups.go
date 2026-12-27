@@ -156,6 +156,40 @@ type BackupAuthCredentialRequest struct {
 	PublicKey       *zkcredential.BlindingPublicKey
 }
 
+// backupPublicAttributes returns the public attributes of a backup auth
+// credential in proof order.
+func backupPublicAttributes(
+	redemptionTime Timestamp,
+	level BackupLevel,
+	credType BackupCredentialType,
+) [3]zkcredential.PublicAttributeU64 {
+	return [3]zkcredential.PublicAttributeU64{
+		zkcredential.PublicAttributeU64(redemptionTime.EpochSeconds()),
+		zkcredential.PublicAttributeU64(uint64(level)),
+		zkcredential.PublicAttributeU64(uint64(credType)),
+	}
+}
+
+// newBackupIssuanceBuilder returns the blinded issuance proof builder that the
+// issuing and the receiving side share.
+func newBackupIssuanceBuilder(
+	blindedBackupID *zkcredential.BlindedPoint,
+	redemptionTime Timestamp,
+	level BackupLevel,
+	credType BackupCredentialType,
+) (*zkcredential.BlindedIssuanceProofBuilder, error) {
+	builder := zkcredential.NewIssuanceProofBuilder(backupCredentialLabel)
+	for _, attr := range backupPublicAttributes(redemptionTime, level, credType) {
+		builder.AddPublicAttribute(attr)
+	}
+
+	blindedBuilder := zkcredential.NewBlindedIssuanceProofBuilder(builder)
+	if err := blindedBuilder.AddBlindedRevealedAttribute(blindedBackupID.StripNonce()); err != nil {
+		return nil, err
+	}
+	return blindedBuilder, nil
+}
+
 // Issue creates a blinded backup auth credential.
 func (r *BackupAuthCredentialRequest) Issue(
 	redemptionTime Timestamp,
@@ -164,14 +198,8 @@ func (r *BackupAuthCredentialRequest) Issue(
 	params *GenericServerSecretParams,
 	randomness RandomnessBytes,
 ) (*BackupAuthCredentialResponse, error) {
-	builder := zkcredential.NewIssuanceProofBuilder(backupCredentialLabel)
-	builder.AddPublicAttribute(zkcredential.PublicAttributeU64(redemptionTime.EpochSeconds()))
-	builder.AddPublicAttribute(zkcredential.PublicAttributeU64(uint64(backupLevel)))
-	builder.AddPublicAttribute(zkcredential.PublicAttributeU64(uint64(credentialType)))
-
-	blindedBuilder := zkcredential.NewBlindedIssuanceProofBuilder(builder)
-	blindedPoint := r.BlindedBackupID.StripNonce()
-	if err := blindedBuilder.AddBlindedRevealedAttribute(blindedPoint); err != nil {
+	blindedBuilder, err := newBackupIssuanceBuilder(r.BlindedBackupID, redemptionTime, backupLevel, credentialType)
+	if err != nil {
 		return nil, &ZkGroupVerificationFailure{Context: "failed to add blinded attribute: " + err.Error()}
 	}
 
@@ -208,14 +236,8 @@ func (ctx *BackupAuthCredentialRequestContext) Receive(
 		return nil, ErrVerificationFailure
 	}
 
-	builder := zkcredential.NewIssuanceProofBuilder(backupCredentialLabel)
-	builder.AddPublicAttribute(zkcredential.PublicAttributeU64(response.RedemptionTime.EpochSeconds()))
-	builder.AddPublicAttribute(zkcredential.PublicAttributeU64(uint64(response.Level)))
-	builder.AddPublicAttribute(zkcredential.PublicAttributeU64(uint64(response.CredType)))
-
-	blindedBuilder := zkcredential.NewBlindedIssuanceProofBuilder(builder)
-	blindedPoint := ctx.BlindedBackupID.StripNonce()
-	if err := blindedBuilder.AddBlindedRevealedAttribute(blindedPoint); err != nil {
+	blindedBuilder, err := newBackupIssuanceBuilder(ctx.BlindedBackupID, response.RedemptionTime, response.Level, response.CredType)
+	if err != nil {
 		return nil, ErrVerificationFailure
 	}
 
@@ -304,9 +326,9 @@ func (p *BackupAuthCredentialPresentation) Verify(
 	}
 
 	verifier := zkcredential.NewPresentationProofVerifier(backupCredentialLabel)
-	verifier.AddPublicAttribute(zkcredential.PublicAttributeU64(p.RedemptionTime.EpochSeconds()))
-	verifier.AddPublicAttribute(zkcredential.PublicAttributeU64(uint64(p.Level)))
-	verifier.AddPublicAttribute(zkcredential.PublicAttributeU64(uint64(p.CredType)))
+	for _, attr := range backupPublicAttributes(p.RedemptionTime, p.Level, p.CredType) {
+		verifier.AddPublicAttribute(attr)
+	}
 	verifier.AddRevealedAttribute(newBackupIDPoint(p.BackupIdentifier))
 
 	return verifier.Verify(serverParams.CredentialKey, p.Proof)

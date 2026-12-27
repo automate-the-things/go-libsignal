@@ -1,6 +1,7 @@
 package zkgroup
 
 import (
+	"encoding/hex"
 	"testing"
 
 	"github.com/jeremyhahn/go-libsignal/pkg/zkcredential"
@@ -228,7 +229,7 @@ func TestLizardEncodeTestVectors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := LizardEncode(tt.data)
-			got := hexEncode(p.Bytes())
+			got := hex.EncodeToString(p.Bytes())
 			if got != tt.expected {
 				t.Errorf("LizardEncode(%v)\ngot:  %s\nwant: %s", tt.data, got, tt.expected)
 			}

@@ -2,6 +2,7 @@ package zkgroup
 
 import (
 	"bytes"
+	"slices"
 	"sort"
 
 	"github.com/gtank/ristretto255"
@@ -17,7 +18,7 @@ type GroupSendDerivedKeyPair struct {
 	Expiration Timestamp
 }
 
-// GroupSendDerivedKeyPairTagInfo creates the SHO for the tag info, which encodes
+// groupSendDerivedKeyPairTagInfo creates the SHO for the tag info, which encodes
 // the public attributes of an endorsement.
 func groupSendDerivedKeyPairTagInfo(expiration Timestamp) *zkcredential.ShoExt {
 	sho := zkcredential.NewShoHmacSha256Ext("20240215_Signal_GroupSendEndorsement")
@@ -101,6 +102,15 @@ func collectPermutation[T any](values []T, perm []int) []T {
 	return result
 }
 
+// firstCiphertextPoints returns the EA1 point of each ciphertext.
+func firstCiphertextPoints(ciphertexts []*UUIDCiphertext) (points []*ristretto255.Element) {
+	points = slices.Grow(points, len(ciphertexts))
+	for _, ct := range ciphertexts {
+		points = append(points, ct.Ciphertext.EA1)
+	}
+	return points
+}
+
 // IssueGroupSendEndorsements creates endorsements for a list of member
 // ciphertexts. Points are sorted deterministically before issuance, matching
 // the Rust implementation. The returned endorsements are in sorted order.
@@ -109,10 +119,7 @@ func IssueGroupSendEndorsements(
 	keyPair *GroupSendDerivedKeyPair,
 	randomness RandomnessBytes,
 ) (*GroupSendEndorsementsResponse, error) {
-	points := make([]*ristretto255.Element, len(memberCiphertexts))
-	for i, ct := range memberCiphertexts {
-		points[i] = ct.Ciphertext.EA1
-	}
+	points := firstCiphertextPoints(memberCiphertexts)
 
 	// Sort points deterministically before issuance (matching Rust).
 	// The server returns endorsements in sorted order.
@@ -160,33 +167,9 @@ func (r *GroupSendEndorsementsResponse) ReceiveWithCiphertexts(
 		return nil, err
 	}
 
-	points := make([]*ristretto255.Element, len(memberCiphertexts))
-	for i, ct := range memberCiphertexts {
-		points[i] = ct.Ciphertext.EA1
-	}
+	points := firstCiphertextPoints(memberCiphertexts)
 
-	// Sort points in the same deterministic order used during issuance.
-	perm, sortedPoints := sortPoints(points)
-
-	received, err := r.Endorsements.Receive(sortedPoints, derivedKey)
-	if err != nil {
-		return nil, ErrVerificationFailure
-	}
-
-	// Build sorted results, then un-permute to original order.
-	sortedResult := make([]*ReceivedEndorsement, len(received.Decompressed))
-	for i := range received.Decompressed {
-		sortedResult[i] = &ReceivedEndorsement{
-			Compressed: &CompressedGroupSendEndorsement{
-				Endorsement: received.Compressed[i],
-			},
-			Decompressed: &GroupSendEndorsement{
-				Endorsement: received.Decompressed[i],
-			},
-		}
-	}
-
-	return collectPermutation(sortedResult, perm), nil
+	return r.receivePoints(points, derivedKey)
 }
 
 // ReceiveWithServiceIDs validates and returns the endorsements issued by the
@@ -217,6 +200,15 @@ func (r *GroupSendEndorsementsResponse) ReceiveWithServiceIDs(
 		points[i] = new(ristretto255.Element).ScalarMult(a1, uidStruct.M1)
 	}
 
+	return r.receivePoints(points, derivedKey)
+}
+
+// receivePoints validates the endorsements for points and returns them in the
+// order of points.
+func (r *GroupSendEndorsementsResponse) receivePoints(
+	points []*ristretto255.Element,
+	derivedKey *zkcredential.ServerDerivedPublicKey,
+) ([]*ReceivedEndorsement, error) {
 	// Sort points in the same deterministic order used during issuance.
 	perm, sortedPoints := sortPoints(points)
 

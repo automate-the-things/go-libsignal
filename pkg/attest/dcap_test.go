@@ -206,28 +206,6 @@ func TestParsePEMCertChain_InvalidCertDER(t *testing.T) {
 	}
 }
 
-func TestContainsString(t *testing.T) {
-	tests := []struct {
-		name  string
-		slice []string
-		s     string
-		want  bool
-	}{
-		{"found", []string{"a", "b", "c"}, "b", true},
-		{"not found", []string{"a", "b", "c"}, "d", false},
-		{"empty slice", nil, "a", false},
-		{"empty string found", []string{""}, "", true},
-		{"empty string not found", []string{"a"}, "", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := containsString(tt.slice, tt.s); got != tt.want {
-				t.Errorf("containsString(%v, %q) = %v, want %v", tt.slice, tt.s, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestVerifyRootCertificate_NotSelfSigned(t *testing.T) {
 	// Create two different keys
 	key1, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

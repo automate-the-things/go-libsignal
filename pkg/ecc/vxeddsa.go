@@ -194,18 +194,6 @@ func hashToPoint(input []byte) (*edwards25519.Point, error) {
 	return result, nil
 }
 
-// calculateEdwardsKeyPair derives the Edwards public key and clamped scalar
-// from a Curve25519 private key, matching the XEdDSA calculate_key_pair spec.
-//
-// Spec (Section 2.3):
-//
-//	E = kB
-//	A.y = E.y
-//	A.s = 0
-//	if E.s == 1: a = -k (mod q)
-//	else:        a = k (mod q)
-//	return A, a
-//
 // edwardsKeyPairResult holds the output of calculateEdwardsKeyPair,
 // including the original sign bit needed for Rust/Java interoperability.
 type edwardsKeyPairResult struct {
@@ -221,6 +209,17 @@ type edwardsKeyPairResult struct {
 	SignBit byte
 }
 
+// calculateEdwardsKeyPair derives the Edwards public key and clamped scalar
+// from a Curve25519 private key, matching the XEdDSA calculate_key_pair spec.
+//
+// Spec (Section 2.3):
+//
+//	E = kB
+//	A.y = E.y
+//	A.s = 0
+//	if E.s == 1: a = -k (mod q)
+//	else:        a = k (mod q)
+//	return A, a
 func calculateEdwardsKeyPair(privateKey *[32]byte) edwardsKeyPairResult {
 	privScalar, _ := new(edwards25519.Scalar).SetBytesWithClamping(privateKey[:])
 
@@ -312,7 +311,6 @@ func vrfOutput(V *edwards25519.Point) []byte {
 func vxeddsaSign(privateKey *[32]byte, message []byte, random [64]byte) (*[96]byte, []byte, error) {
 	// Step 1: Calculate Edwards key pair (A has sign bit 0)
 	kpResult := calculateEdwardsKeyPair(privateKey)
-	_ = kpResult.A
 	aScalar := kpResult.Scalar
 	defer zeroScalar(aScalar)
 	aEdBytes := kpResult.PublicKey

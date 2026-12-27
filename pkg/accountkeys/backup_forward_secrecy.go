@@ -31,7 +31,6 @@ const (
 	backupForwardSecrecyEncryptionKeyHMACKeySize = 32
 
 	// HKDF info labels matching the Rust implementation.
-	backupKeyFromEntropyInfo          = "20240801_SIGNAL_BACKUP_KEY"
 	backupIDInfo                      = "20241024_SIGNAL_BACKUP_ID:"
 	backupECKeyInfo                   = "20241024_SIGNAL_BACKUP_ID_KEYPAIR:"
 	localBackupMetadataKeyInfo        = "20241011_SIGNAL_LOCAL_BACKUP_METADATA_KEY"
@@ -77,8 +76,8 @@ func (k *BackupKey) Bytes() [BackupKeyLength]byte {
 }
 
 // expandInto fills out with HKDF-SHA256 output keyed by the backup key, read
-// inside the enclave borrow. It panics if the key has been destroyed, as
-// reading a destroyed key always has.
+// inside the enclave borrow. It returns secret.ErrSecretDestroyed if the key has
+// been destroyed.
 func (k *BackupKey) expandInto(out, salt, info []byte) error {
 	var data *secret.Secret
 	if k != nil {
@@ -105,16 +104,9 @@ func (k *BackupKey) Zeroize() {
 // DeriveBackupKeyFromEntropyPool derives a BackupKey from an AccountEntropyPool
 // using HKDF-SHA256 with the info label "20240801_SIGNAL_BACKUP_KEY".
 func DeriveBackupKeyFromEntropyPool(pool AccountEntropyPool) (BackupKey, error) {
-	if err := pool.Validate(); err != nil {
-		return BackupKey{}, err
-	}
-	buf := make([]byte, BackupKeyLength)
-	hkdfExpandInto(buf, []byte(pool), nil, []byte(backupKeyFromEntropyInfo))
-	// secretAlloc zeroizes buf (move semantics).
-	s, err := secretAlloc(buf)
+	s, err := pool.DeriveBackupKey()
 	if err != nil {
-		crypto.Zeroize(buf)
-		return BackupKey{}, &ErrSecuringSecret{Operation: "backup key", Err: err}
+		return BackupKey{}, err
 	}
 	return BackupKey{data: s}, nil
 }
@@ -304,18 +296,9 @@ func (k *BackupKey) DeriveForwardSecrecyEncryptionKey(salt []byte) (BackupForwar
 	}); err != nil {
 		return BackupForwardSecrecyEncryptionKey{}, &ErrSecuringSecret{Operation: "HKDF output", Err: err}
 	}
-	cipherSecret, err := secretAlloc(cipherBuf)
+	cipherSecret, hmacSecret, err := securePair(cipherBuf, hmacBuf, "cipher key", "HMAC key")
 	if err != nil {
-		crypto.Zeroize(cipherBuf)
-		crypto.Zeroize(hmacBuf)
-		return BackupForwardSecrecyEncryptionKey{}, &ErrSecuringSecret{Operation: "cipher key", Err: err}
-	}
-
-	hmacSecret, err := secretAlloc(hmacBuf)
-	if err != nil {
-		crypto.Zeroize(hmacBuf)
-		cipherSecret.Destroy()
-		return BackupForwardSecrecyEncryptionKey{}, &ErrSecuringSecret{Operation: "HMAC key", Err: err}
+		return BackupForwardSecrecyEncryptionKey{}, err
 	}
 
 	return BackupForwardSecrecyEncryptionKey{

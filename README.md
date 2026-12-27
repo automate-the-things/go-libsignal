@@ -28,8 +28,6 @@ go get github.com/jeremyhahn/go-libsignal@v0.1.0
 
 **Go 1.27.1 is required.** The module pins `go 1.27.1` in `go.mod`; the standard-library `crypto/mlkem` package used for ML-KEM-1024 first appeared in that toolchain.
 
-> **In-tree development only:** If your workspace has a parent `go.work`, set `GOWORK=off` before running `go` commands — the parent workspace requires Go 1.26.3 and will conflict with this module's pin. Downstream consumers importing `go-libsignal` as a dependency do not need `GOWORK=off`.
-
 ## Quickstart
 
 The following example establishes a PQXDH session between Alice and Bob and

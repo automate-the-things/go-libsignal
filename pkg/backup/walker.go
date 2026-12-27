@@ -92,15 +92,9 @@ func scrambleBackupInfo(s *Scrambler, raw []byte) ([]byte, error) {
 	return walkMessage(raw, func(fieldNum uint64, wireType uint64, value []byte) ([]byte, error) {
 		switch fieldNum {
 		case 3: // mediaRootBackupKey: bytes — randomize
-			cp := make([]byte, len(value))
-			copy(cp, value)
-			s.RandomizeBytes(cp)
-			return cp, nil
+			return randomizeBytesCopy(s, value), nil
 		case 6: // debugInfo: bytes — randomize
-			cp := make([]byte, len(value))
-			copy(cp, value)
-			s.RandomizeBytes(cp)
-			return cp, nil
+			return randomizeBytesCopy(s, value), nil
 		default:
 			return value, nil
 		}
@@ -247,17 +241,11 @@ func scrambleAccountSettings(s *Scrambler, raw []byte) ([]byte, error) {
 	})
 }
 
-// ChatStyle: 1=dimWallpaperInDarkMode bool, 2=wallpaper oneof, 3=bubbleColor oneof
+// ChatStyle: oneof wallpaper — 2=wallpaperPreset enum, 3=wallpaperPhoto FilePointer;
+// all other fields (bubble color, dimWallpaperInDarkMode) are kept
 func scrambleChatStyle(s *Scrambler, raw []byte) ([]byte, error) {
 	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
 		switch fieldNum {
-		case 2: // wallpaper oneof — field 1=wallpaperPreset enum, 2=wallpaperPhoto FilePointer
-			// We need to sub-walk to find which oneof branch it is.
-			// wallpaper oneof fields are encoded as a sub-message field of ChatStyle.
-			// Actually the oneof branches are direct fields of ChatStyle at field numbers:
-			// wallpaperPreset=2 (enum/varint), wallpaperPhoto=3 (message)
-			// So this case won't match — handled by fieldNum 3 below.
-			return value, nil
 		case 3: // wallpaperPhoto — FilePointer
 			return scrambleFilePointer(s, value)
 		default:
@@ -312,9 +300,6 @@ func scrambleContact(s *Scrambler, raw []byte) ([]byte, error) {
 			return s.ReplaceServiceID(value), nil
 		case 3: // username — replace with next username
 			return []byte(s.NextUsername()), nil
-		case 4: // e164 — varint; handled inline via walkMessage varint hook
-			// e164 is field 4, varint wire type 0 — handled specially below
-			return value, nil
 		case 9: // profileKey — randomize bytes
 			return randomizeBytesCopy(s, value), nil
 		case 11: // profileGivenName — randomize string
@@ -393,13 +378,13 @@ func scrambleGroupSnapshot(s *Scrambler, raw []byte) ([]byte, error) {
 		case 8: // membersPendingProfileKey
 			return scrambleMemberPendingProfileKey(s, value)
 		case 9: // membersPendingAdminApproval
-			return scrambleMemberPendingAdminApproval(s, value)
+			return scrambleServiceID(s, value)
 		case 10: // inviteLinkPassword — randomize bytes
 			return randomizeBytesCopy(s, value), nil
 		case 11: // description — GroupAttributeBlob
 			return scrambleGroupAttributeBlob(s, value)
 		case 13: // membersBanned
-			return scrambleMemberBanned(s, value)
+			return scrambleServiceID(s, value)
 		default:
 			return value, nil
 		}
@@ -451,30 +436,6 @@ func scrambleMemberPendingProfileKey(s *Scrambler, raw []byte) ([]byte, error) {
 		case 1: // member
 			return scrambleGroupMember(s, value)
 		case 2: // addedByUserId — replace service ID
-			return s.ReplaceServiceID(value), nil
-		default:
-			return value, nil
-		}
-	})
-}
-
-// MemberPendingAdminApproval: 1=userId bytes
-func scrambleMemberPendingAdminApproval(s *Scrambler, raw []byte) ([]byte, error) {
-	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
-		switch fieldNum {
-		case 1: // userId — replace service ID
-			return s.ReplaceServiceID(value), nil
-		default:
-			return value, nil
-		}
-	})
-}
-
-// MemberBanned: 1=userId bytes
-func scrambleMemberBanned(s *Scrambler, raw []byte) ([]byte, error) {
-	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
-		switch fieldNum {
-		case 1: // userId — replace service ID
 			return s.ReplaceServiceID(value), nil
 		default:
 			return value, nil
@@ -875,9 +836,9 @@ func scrambleContactAttachment(s *Scrambler, raw []byte) ([]byte, error) {
 		case 1: // name
 			return scrambleContactAttachmentName(s, value)
 		case 2: // number
-			return scrambleContactPhone(s, value)
+			return scrambleContactValueAndLabel(s, value)
 		case 3: // email
-			return scrambleContactEmail(s, value)
+			return scrambleContactValueAndLabel(s, value)
 		case 4: // address
 			return scrambleContactPostalAddress(s, value)
 		case 5: // avatar FilePointer
@@ -900,20 +861,9 @@ func scrambleContactAttachmentName(s *Scrambler, raw []byte) ([]byte, error) {
 	})
 }
 
-// ContactAttachment.Phone: 1=value str, 3=label str
-func scrambleContactPhone(s *Scrambler, raw []byte) ([]byte, error) {
-	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
-		switch fieldNum {
-		case 1, 3: // value, label
-			return []byte(s.RandomizeString(string(value))), nil
-		default:
-			return value, nil
-		}
-	})
-}
-
+// scrambleContactValueAndLabel handles ContactAttachment.Phone and
 // ContactAttachment.Email: 1=value str, 3=label str
-func scrambleContactEmail(s *Scrambler, raw []byte) ([]byte, error) {
+func scrambleContactValueAndLabel(s *Scrambler, raw []byte) ([]byte, error) {
 	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
 		switch fieldNum {
 		case 1, 3: // value, label
@@ -991,16 +941,16 @@ func scrambleChatUpdateMessage(s *Scrambler, raw []byte) ([]byte, error) {
 		case 4: // profileChange — ProfileChangeChatUpdate
 			return scrambleProfileChangeChatUpdate(s, value)
 		case 5: // threadMerge — ThreadMergeChatUpdate
-			return scrambleThreadMergeChatUpdate(s, value)
+			return scrambleE164ChatUpdate(s, value)
 		case 6: // sessionSwitchover — SessionSwitchoverChatUpdate
-			return scrambleSessionSwitchoverChatUpdate(s, value)
+			return scrambleE164ChatUpdate(s, value)
 		case 9: // learnedProfileChange — LearnedProfileChatUpdate
 			return scrambleLearnedProfileChatUpdate(s, value)
 		case 10: // pollTerminate — PollTerminateUpdate
 			return scramblePollTerminateUpdate(s, value)
 		default:
 			// simpleUpdate, expirationTimerChange, individualCall, groupCall,
-			// pinMessage, adminDeletedMessage: no scrambling
+			// pinMessage: no scrambling
 			return value, nil
 		}
 	})
@@ -1023,79 +973,80 @@ func scrambleGroupChangeChatUpdateEntry(s *Scrambler, raw []byte) ([]byte, error
 	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
 		switch fieldNum {
 		case 1: // GenericGroupUpdate — 1=updaterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 2: // GroupCreationUpdate — 1=updaterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 3: // GroupNameUpdate — 1=updaterAci optional, 2=newGroupName str
-			return scrambleGroupNameUpdate(s, value)
+			return scrambleGroupTextUpdate(s, value)
 		case 4: // GroupAvatarUpdate — 1=updaterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 5: // GroupDescriptionUpdate — 1=updaterAci optional, 2=newDescription str
-			return scrambleGroupDescriptionUpdate(s, value)
+			return scrambleGroupTextUpdate(s, value)
 		case 6: // GroupMembershipAccessLevelChangeUpdate — 1=updaterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 7: // GroupMemberLabelAccessLevelChangeUpdate — 1=updaterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 8: // GroupAttributesAccessLevelChangeUpdate — 1=updaterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 9: // GroupAnnouncementOnlyChangeUpdate — 1=updaterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 10: // GroupAdminStatusUpdate — 1=updaterAci optional, 2=memberAci
-			return scrambleGroupAdminStatusUpdate(s, value)
+			return scrambleServiceIDPair(s, value)
 		case 11: // GroupMemberLeftUpdate — 1=aci
-			return scrambleRequiredACI(s, value)
+			return scrambleServiceID(s, value)
 		case 12: // GroupMemberRemovedUpdate — 1=removerAci optional, 2=removedAci
-			return scrambleGroupMemberRemovedUpdate(s, value)
+			return scrambleServiceIDPair(s, value)
 		case 13: // SelfInvitedToGroupUpdate — 1=inviterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 14: // SelfInvitedOtherUserToGroupUpdate — 1=inviteeServiceId
-			return scrambleRequiredServiceID(s, value)
+			return scrambleServiceID(s, value)
 		case 15: // GroupUnknownInviteeUpdate — 1=inviterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 16: // GroupInvitationAcceptedUpdate — 1=inviterAci optional, 2=newMemberAci
-			return scrambleGroupInvitationAcceptedUpdate(s, value)
+			return scrambleServiceIDPair(s, value)
 		case 17: // GroupInvitationDeclinedUpdate — 1=inviterAci optional, 2=inviteeAci optional
-			return scrambleTwoOptionalACIs(s, value)
+			return scrambleServiceIDPair(s, value)
 		case 18: // GroupMemberJoinedUpdate — 1=newMemberAci
-			return scrambleRequiredACI(s, value)
+			return scrambleServiceID(s, value)
 		case 19: // GroupMemberAddedUpdate — 1=updaterAci optional, 2=newMemberAci, 4=inviterAci optional
 			return scrambleGroupMemberAddedUpdate(s, value)
 		case 20: // GroupSelfInvitationRevokedUpdate — 1=revokerAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 21: // GroupInvitationRevokedUpdate — 1=updaterAci optional, 2=invitees repeated
 			return scrambleGroupInvitationRevokedUpdate(s, value)
 		case 22: // GroupJoinRequestUpdate — 1=requestorAci
-			return scrambleRequiredACI(s, value)
+			return scrambleServiceID(s, value)
 		case 23: // GroupJoinRequestApprovalUpdate — 1=requestorAci, 2=updaterAci optional
-			return scrambleGroupJoinRequestApprovalUpdate(s, value)
+			return scrambleServiceIDPair(s, value)
 		case 24: // GroupJoinRequestCanceledUpdate — 1=requestorAci
-			return scrambleRequiredACI(s, value)
+			return scrambleServiceID(s, value)
 		case 25: // GroupInviteLinkResetUpdate — 1=updaterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 26: // GroupInviteLinkEnabledUpdate — 1=updaterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 27: // GroupInviteLinkAdminApprovalUpdate — 1=updaterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 28: // GroupInviteLinkDisabledUpdate — 1=updaterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		case 29: // GroupMemberJoinedByLinkUpdate — 1=newMemberAci
-			return scrambleRequiredACI(s, value)
+			return scrambleServiceID(s, value)
 		case 30, 31, 32, 33: // V2 migration updates — no ACI scrambling needed
 			return value, nil
 		case 34: // GroupSequenceOfRequestsAndCancelsUpdate — 1=requestorAci
-			return scrambleRequiredACI(s, value)
+			return scrambleServiceID(s, value)
 		case 35: // GroupExpirationTimerUpdate — 2=updaterAci optional
 			return scrambleGroupExpirationTimerUpdate(s, value)
 		case 36: // GroupTerminateChangeUpdate — 1=updaterAci optional
-			return scrambleOptionalACI(s, value)
+			return scrambleServiceID(s, value)
 		default:
 			return value, nil
 		}
 	})
 }
 
-// scrambleOptionalACI handles messages with a single optional field 1 = ACI bytes.
-func scrambleOptionalACI(s *Scrambler, raw []byte) ([]byte, error) {
+// scrambleServiceID handles messages whose only identifier is field 1 = ACI or
+// service ID bytes, such as MemberPendingAdminApproval and MemberBanned.
+func scrambleServiceID(s *Scrambler, raw []byte) ([]byte, error) {
 	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
 		if fieldNum == 1 {
 			return s.ReplaceServiceID(value), nil
@@ -1104,28 +1055,9 @@ func scrambleOptionalACI(s *Scrambler, raw []byte) ([]byte, error) {
 	})
 }
 
-// scrambleRequiredACI handles messages with a single required field 1 = ACI bytes.
-func scrambleRequiredACI(s *Scrambler, raw []byte) ([]byte, error) {
-	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
-		if fieldNum == 1 {
-			return s.ReplaceServiceID(value), nil
-		}
-		return value, nil
-	})
-}
-
-// scrambleRequiredServiceID handles messages with a single required field 1 = service ID bytes.
-func scrambleRequiredServiceID(s *Scrambler, raw []byte) ([]byte, error) {
-	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
-		if fieldNum == 1 {
-			return s.ReplaceServiceID(value), nil
-		}
-		return value, nil
-	})
-}
-
-// scrambleTwoOptionalACIs handles messages with optional fields 1 and 2 = ACI bytes.
-func scrambleTwoOptionalACIs(s *Scrambler, raw []byte) ([]byte, error) {
+// scrambleServiceIDPair handles messages with fields 1 and 2 = ACI bytes, either
+// of which may be absent.
+func scrambleServiceIDPair(s *Scrambler, raw []byte) ([]byte, error) {
 	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
 		if fieldNum == 1 || fieldNum == 2 {
 			return s.ReplaceServiceID(value), nil
@@ -1134,8 +1066,9 @@ func scrambleTwoOptionalACIs(s *Scrambler, raw []byte) ([]byte, error) {
 	})
 }
 
-// GroupNameUpdate: 1=updaterAci optional bytes, 2=newGroupName str
-func scrambleGroupNameUpdate(s *Scrambler, raw []byte) ([]byte, error) {
+// scrambleGroupTextUpdate handles GroupNameUpdate and GroupDescriptionUpdate:
+// 1=updaterAci optional bytes, 2=new name or description str
+func scrambleGroupTextUpdate(s *Scrambler, raw []byte) ([]byte, error) {
 	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
 		switch fieldNum {
 		case 1:
@@ -1145,50 +1078,6 @@ func scrambleGroupNameUpdate(s *Scrambler, raw []byte) ([]byte, error) {
 		default:
 			return value, nil
 		}
-	})
-}
-
-// GroupDescriptionUpdate: 1=updaterAci optional, 2=newDescription str
-func scrambleGroupDescriptionUpdate(s *Scrambler, raw []byte) ([]byte, error) {
-	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
-		switch fieldNum {
-		case 1:
-			return s.ReplaceServiceID(value), nil
-		case 2:
-			return []byte(s.RandomizeString(string(value))), nil
-		default:
-			return value, nil
-		}
-	})
-}
-
-// GroupAdminStatusUpdate: 1=updaterAci optional, 2=memberAci
-func scrambleGroupAdminStatusUpdate(s *Scrambler, raw []byte) ([]byte, error) {
-	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
-		if fieldNum == 1 || fieldNum == 2 {
-			return s.ReplaceServiceID(value), nil
-		}
-		return value, nil
-	})
-}
-
-// GroupMemberRemovedUpdate: 1=removerAci optional, 2=removedAci
-func scrambleGroupMemberRemovedUpdate(s *Scrambler, raw []byte) ([]byte, error) {
-	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
-		if fieldNum == 1 || fieldNum == 2 {
-			return s.ReplaceServiceID(value), nil
-		}
-		return value, nil
-	})
-}
-
-// GroupInvitationAcceptedUpdate: 1=inviterAci optional, 2=newMemberAci
-func scrambleGroupInvitationAcceptedUpdate(s *Scrambler, raw []byte) ([]byte, error) {
-	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
-		if fieldNum == 1 || fieldNum == 2 {
-			return s.ReplaceServiceID(value), nil
-		}
-		return value, nil
 	})
 }
 
@@ -1225,16 +1114,6 @@ func scrambleGroupInvitationRevokedInvitee(s *Scrambler, raw []byte) ([]byte, er
 	})
 }
 
-// GroupJoinRequestApprovalUpdate: 1=requestorAci, 2=updaterAci optional
-func scrambleGroupJoinRequestApprovalUpdate(s *Scrambler, raw []byte) ([]byte, error) {
-	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
-		if fieldNum == 1 || fieldNum == 2 {
-			return s.ReplaceServiceID(value), nil
-		}
-		return value, nil
-	})
-}
-
 // GroupExpirationTimerUpdate: 2=updaterAci optional
 func scrambleGroupExpirationTimerUpdate(s *Scrambler, raw []byte) ([]byte, error) {
 	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
@@ -1255,17 +1134,9 @@ func scrambleProfileChangeChatUpdate(s *Scrambler, raw []byte) ([]byte, error) {
 	})
 }
 
-// ThreadMergeChatUpdate: 1=previousE164 uint64
-func scrambleThreadMergeChatUpdate(s *Scrambler, raw []byte) ([]byte, error) {
-	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
-		return value, nil
-	}, withVarintHook(1, func(v uint64) uint64 {
-		return s.ReplaceE164(v)
-	}))
-}
-
-// SessionSwitchoverChatUpdate: 1=e164 uint64
-func scrambleSessionSwitchoverChatUpdate(s *Scrambler, raw []byte) ([]byte, error) {
+// scrambleE164ChatUpdate handles ThreadMergeChatUpdate (1=previousE164 uint64)
+// and SessionSwitchoverChatUpdate (1=e164 uint64)
+func scrambleE164ChatUpdate(s *Scrambler, raw []byte) ([]byte, error) {
 	return walkMessage(raw, func(fieldNum uint64, _ uint64, value []byte) ([]byte, error) {
 		return value, nil
 	}, withVarintHook(1, func(v uint64) uint64 {
@@ -1569,72 +1440,32 @@ func walkMessage(raw []byte, handler fieldHandler, hooks ...varintHook) ([]byte,
 	}
 
 	var buf bytes.Buffer
-	data := raw
-
-	for len(data) > 0 {
-		// Read tag (field number | wire type).
-		tag, n := binary.Uvarint(data)
-		if n <= 0 {
-			return raw, &ErrScrambleInvalidBackup{Reason: "invalid varint tag"}
+	for data := raw; len(data) > 0; {
+		f, rest, reason := nextWireField(data)
+		if reason != "" {
+			return raw, &ErrScrambleInvalidBackup{Reason: reason}
 		}
-		fieldNum := tag >> 3
-		wireType := tag & 7
-		data = data[n:]
+		data = rest
 
-		switch wireType {
+		writeTag(&buf, f.tag)
+		switch f.wireType {
 		case 0: // varint
-			val, vn := binary.Uvarint(data)
-			if vn <= 0 {
-				return raw, &ErrScrambleInvalidBackup{Reason: "invalid varint value"}
-			}
-			data = data[vn:]
-
-			if fn, ok := hookMap[fieldNum]; ok {
+			val := f.varint
+			if fn, ok := hookMap[f.num]; ok {
 				val = fn(val)
 			}
-
-			writeTag(&buf, tag)
 			writeVarint(&buf, val)
 
-		case 1: // 64-bit fixed
-			if len(data) < 8 {
-				return raw, &ErrScrambleInvalidBackup{Reason: "truncated 64-bit field"}
-			}
-			writeTag(&buf, tag)
-			buf.Write(data[:8])
-			data = data[8:]
-
 		case 2: // length-delimited
-			length, ln := binary.Uvarint(data)
-			if ln <= 0 {
-				return raw, &ErrScrambleInvalidBackup{Reason: "invalid length varint"}
+			replacement, err := handler(f.num, f.wireType, f.value)
+			if err != nil {
+				return nil, err
 			}
-			data = data[ln:]
-			if uint64(len(data)) < length {
-				return raw, &ErrScrambleInvalidBackup{Reason: "truncated length-delimited field"}
-			}
-			value := data[:length]
-			data = data[length:]
-
-			replacement, herr := handler(fieldNum, wireType, value)
-			if herr != nil {
-				return nil, herr
-			}
-			writeTag(&buf, tag)
 			writeVarint(&buf, uint64(len(replacement)))
 			buf.Write(replacement)
 
-		case 5: // 32-bit fixed
-			if len(data) < 4 {
-				return raw, &ErrScrambleInvalidBackup{Reason: "truncated 32-bit field"}
-			}
-			writeTag(&buf, tag)
-			buf.Write(data[:4])
-			data = data[4:]
-
-		default:
-			// Unknown wire type — emit as-is by aborting the walk.
-			return raw, &ErrScrambleInvalidBackup{Reason: "unknown wire type"}
+		default: // fixed-width: copied unchanged
+			buf.Write(f.value)
 		}
 	}
 
@@ -1643,49 +1474,86 @@ func walkMessage(raw []byte, handler fieldHandler, hooks ...varintHook) ([]byte,
 
 // walkMessagePeek inspects all length-delimited fields without modifying them.
 func walkMessagePeek(raw []byte, fn func(fieldNum uint64, wireType uint64, value []byte)) error {
-	data := raw
-	for len(data) > 0 {
-		tag, n := binary.Uvarint(data)
-		if n <= 0 {
-			return &ErrScrambleInvalidBackup{Reason: "invalid varint tag in peek"}
+	for data := raw; len(data) > 0; {
+		f, rest, reason := nextWireField(data)
+		if reason == reasonTruncatedLenField {
+			reason = "truncated field"
 		}
-		fieldNum := tag >> 3
-		wireType := tag & 7
-		data = data[n:]
+		if reason != "" {
+			return &ErrScrambleInvalidBackup{Reason: reason + " in peek"}
+		}
+		data = rest
 
-		switch wireType {
-		case 0:
-			_, vn := binary.Uvarint(data)
-			if vn <= 0 {
-				return &ErrScrambleInvalidBackup{Reason: "invalid varint value in peek"}
-			}
-			data = data[vn:]
-		case 1:
-			if len(data) < 8 {
-				return &ErrScrambleInvalidBackup{Reason: "truncated 64-bit field in peek"}
-			}
-			data = data[8:]
-		case 2:
-			length, ln := binary.Uvarint(data)
-			if ln <= 0 {
-				return &ErrScrambleInvalidBackup{Reason: "invalid length varint in peek"}
-			}
-			data = data[ln:]
-			if uint64(len(data)) < length {
-				return &ErrScrambleInvalidBackup{Reason: "truncated field in peek"}
-			}
-			fn(fieldNum, wireType, data[:length])
-			data = data[length:]
-		case 5:
-			if len(data) < 4 {
-				return &ErrScrambleInvalidBackup{Reason: "truncated 32-bit field in peek"}
-			}
-			data = data[4:]
-		default:
-			return &ErrScrambleInvalidBackup{Reason: "unknown wire type in peek"}
+		if f.wireType == 2 {
+			fn(f.num, f.wireType, f.value)
 		}
 	}
 	return nil
+}
+
+// reasonTruncatedLenField is the reason nextWireField gives for a
+// length-delimited field longer than the remaining data.
+const reasonTruncatedLenField = "truncated length-delimited field"
+
+// wireField is one decoded protobuf field. varint is set for wire type 0;
+// value holds the payload bytes of every other wire type.
+type wireField struct {
+	tag      uint64
+	num      uint64
+	wireType uint64
+	varint   uint64
+	value    []byte
+}
+
+// nextWireField decodes the first field of data and returns it with the
+// remaining bytes. A non-empty reason says why data is malformed; an unknown
+// wire type is malformed too, as its length cannot be known.
+func nextWireField(data []byte) (f wireField, rest []byte, reason string) {
+	tag, n := binary.Uvarint(data)
+	if n <= 0 {
+		return f, data, "invalid varint tag"
+	}
+	data = data[n:]
+	f = wireField{tag: tag, num: tag >> 3, wireType: tag & 7}
+
+	switch f.wireType {
+	case 0: // varint
+		val, vn := binary.Uvarint(data)
+		if vn <= 0 {
+			return f, data, "invalid varint value"
+		}
+		f.varint = val
+		return f, data[vn:], ""
+
+	case 1: // 64-bit fixed
+		if len(data) < 8 {
+			return f, data, "truncated 64-bit field"
+		}
+		f.value = data[:8]
+		return f, data[8:], ""
+
+	case 2: // length-delimited
+		length, ln := binary.Uvarint(data)
+		if ln <= 0 {
+			return f, data, "invalid length varint"
+		}
+		data = data[ln:]
+		if uint64(len(data)) < length {
+			return f, data, reasonTruncatedLenField
+		}
+		f.value = data[:length]
+		return f, data[length:], ""
+
+	case 5: // 32-bit fixed
+		if len(data) < 4 {
+			return f, data, "truncated 32-bit field"
+		}
+		f.value = data[:4]
+		return f, data[4:], ""
+
+	default:
+		return f, data, "unknown wire type"
+	}
 }
 
 // writeTag writes a protobuf field tag varint.

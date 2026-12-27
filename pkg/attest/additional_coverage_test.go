@@ -124,50 +124,6 @@ func TestExtractUint16FieldSafe_NotANumber(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// computeClaimsSize edge cases
-// ---------------------------------------------------------------------------
-
-func TestComputeClaimsSize_TooShort(t *testing.T) {
-	data := []byte{0x01, 0x02}
-	size := computeClaimsSize(data)
-	if size != len(data) {
-		t.Fatalf("expected %d for short data, got %d", len(data), size)
-	}
-}
-
-func TestComputeClaimsSize_TooManyClaimsGuard(t *testing.T) {
-	// Build data with numClaims > 256
-	data := make([]byte, 16)
-	binary.LittleEndian.PutUint64(data[8:16], 257)
-	size := computeClaimsSize(data)
-	if size != len(data) {
-		t.Fatalf("expected full length for excessive claims count, got %d", size)
-	}
-}
-
-func TestComputeClaimsSize_TruncatedAtEntry(t *testing.T) {
-	// numClaims=1 but data is too short to read entry header
-	data := make([]byte, 20) // 16 header + only 4 bytes (need 16)
-	binary.LittleEndian.PutUint64(data[8:16], 1)
-	size := computeClaimsSize(data)
-	if size != len(data) {
-		t.Fatalf("expected full length for truncated entry, got %d", size)
-	}
-}
-
-func TestComputeClaimsSize_OversizedEntry(t *testing.T) {
-	// numClaims=1 with oversized name (> 1024)
-	data := make([]byte, 32)
-	binary.LittleEndian.PutUint64(data[8:16], 1)     // numClaims = 1
-	binary.LittleEndian.PutUint64(data[16:24], 2000) // nameSize > 1024
-	binary.LittleEndian.PutUint64(data[24:32], 0)    // valueSize = 0
-	size := computeClaimsSize(data)
-	if size != len(data) {
-		t.Fatalf("expected full length for oversized entry, got %d", size)
-	}
-}
-
-// ---------------------------------------------------------------------------
 // parseEndorsements edge cases
 // ---------------------------------------------------------------------------
 

@@ -440,16 +440,6 @@ func (pub *ServerPublicParams) CreateExpiringProfileKeyCredentialPresentation(
 	uuidCiphertext := groupSecretParams.EncryptServiceID(aci)
 	profileKeyCiphertext := groupSecretParams.EncryptProfileKeyBytes(credential.ProfileKeyBytes, aci)
 
-	EA1 := uuidCiphertext.Ciphertext.EA1
-	EA2 := uuidCiphertext.Ciphertext.EA2
-	EB1 := profileKeyCiphertext.Ciphertext.EA1
-	EB2 := profileKeyCiphertext.Ciphertext.EA2
-
-	uidDomain := UIDEncryptionDomain{}
-	pkDomain := ProfileKeyEncryptionDomain{}
-	uidGa := uidDomain.Ga()
-	pkGa := pkDomain.Ga()
-
 	z0 := new(ristretto255.Scalar).Multiply(z, cred.T)
 	z0 = z0.Negate(z0)
 	z1 := new(ristretto255.Scalar).Multiply(z, groupSecretParams.UIDEncKeyPair.A1)
@@ -469,56 +459,7 @@ func (pub *ServerPublicParams) CreateExpiringProfileKeyCredentialPresentation(
 	scalarArgs.Add("z1", z1)
 	scalarArgs.Add("z2", z2)
 
-	// Point args
-	pointArgs := poksho.NewPointArgs()
-	pointArgs.Add("Z", Z)
-	pointArgs.Add("I", I)
-	pointArgs.Add("C_x1", Cx1)
-	pointArgs.Add("C_x0", Cx0)
-	pointArgs.Add("G_x0", legacySys.Gx0)
-	pointArgs.Add("G_x1", legacySys.Gx1)
-
-	AplusB := new(ristretto255.Element).Add(
-		groupSecretParams.UIDEncKeyPair.PublicKey.A,
-		groupSecretParams.ProfileKeyEncKeyPair.PublicKey.A,
-	)
-	pointArgs.Add("A+B", AplusB)
-	pointArgs.Add("G_a1", uidGa[0])
-	pointArgs.Add("G_a2", uidGa[1])
-	pointArgs.Add("G_b1", pkGa[0])
-	pointArgs.Add("G_b2", pkGa[1])
-
-	Cy2minusEA2 := new(ristretto255.Element).Subtract(Cy2, EA2)
-	pointArgs.Add("C_y2-E_A2", Cy2minusEA2)
-	pointArgs.Add("G_y2", legacySys.Gy[1])
-	pointArgs.Add("-E_A1", new(ristretto255.Element).Negate(EA1))
-	pointArgs.Add("E_A1", EA1)
-	pointArgs.Add("C_y1", Cy1)
-	pointArgs.Add("G_y1", legacySys.Gy[0])
-
-	Cy4minusEB2 := new(ristretto255.Element).Subtract(Cy4, EB2)
-	pointArgs.Add("C_y4-E_B2", Cy4minusEB2)
-	pointArgs.Add("G_y4", legacySys.Gy[3])
-	pointArgs.Add("-E_B1", new(ristretto255.Element).Negate(EB1))
-	pointArgs.Add("E_B1", EB1)
-	pointArgs.Add("C_y3", Cy3)
-	pointArgs.Add("G_y3", legacySys.Gy[2])
-	pointArgs.Add("0", ristretto255.NewIdentityElement())
-
-	if fullChecking {
-		// V4 binds the C_y5 commitment into the proof. Add the matching points.
-		pointArgs.Add("C_y5", Cy5)
-		pointArgs.Add("G_y5", legacySys.Gy[4])
-	}
-
-	proofRandomness := sho.SqueezeAndRatchet(RandomnessLen)
-	st := expiringProfileKeyCredentialPresentationStatement(fullChecking)
-	proofBytes, err := st.Prove(scalarArgs, pointArgs, nil, proofRandomness)
-	if err != nil {
-		return nil, &ZkGroupVerificationFailure{Context: "expiring profile key presentation proof: " + err.Error()}
-	}
-
-	return &ExpiringProfileKeyCredentialPresentation{
+	presentation := &ExpiringProfileKeyCredentialPresentation{
 		Cx0:                      Cx0,
 		Cx1:                      Cx1,
 		Cy1:                      Cy1,
@@ -527,11 +468,30 @@ func (pub *ServerPublicParams) CreateExpiringProfileKeyCredentialPresentation(
 		Cy4:                      Cy4,
 		Cy5:                      Cy5,
 		CV:                       CV,
-		PokshoProof:              proofBytes,
 		UIDEncCiphertext:         uuidCiphertext,
 		ProfileKeyEncCiphertext:  profileKeyCiphertext,
 		CredentialExpirationTime: credential.CredentialExpirationTime,
-	}, nil
+	}
+
+	// Point args
+	pointArgs := expiringProfileKeyCredentialPresentationPointArgs(
+		Z,
+		I,
+		groupSecretParams.UIDEncKeyPair.PublicKey.A,
+		groupSecretParams.ProfileKeyEncKeyPair.PublicKey.A,
+		presentation,
+		fullChecking,
+	)
+
+	proofRandomness := sho.SqueezeAndRatchet(RandomnessLen)
+	st := expiringProfileKeyCredentialPresentationStatement(fullChecking)
+	proofBytes, err := st.Prove(scalarArgs, pointArgs, nil, proofRandomness)
+	if err != nil {
+		return nil, &ZkGroupVerificationFailure{Context: "expiring profile key presentation proof: " + err.Error()}
+	}
+
+	presentation.PokshoProof = proofBytes
+	return presentation, nil
 }
 
 // VerifyExpiringProfileKeyCredentialPresentation verifies an expiring profile
@@ -551,16 +511,6 @@ func (s *ServerSecretParams) VerifyExpiringProfileKeyCredentialPresentation(
 	legacySys := zkcredential.GetLegacySystemParams()
 	priv := s.ExpiringProfileKeyCredentialsKeyPair.PrivateKey()
 	credPubKey := s.ExpiringProfileKeyCredentialsKeyPair.PublicKey()
-
-	uidDomain := UIDEncryptionDomain{}
-	pkDomain := ProfileKeyEncryptionDomain{}
-	uidGa := uidDomain.Ga()
-	pkGa := pkDomain.Ga()
-
-	EA1 := presentation.UIDEncCiphertext.Ciphertext.EA1
-	EA2 := presentation.UIDEncCiphertext.Ciphertext.EA2
-	EB1 := presentation.ProfileKeyEncCiphertext.Ciphertext.EA1
-	EB2 := presentation.ProfileKeyEncCiphertext.Ciphertext.EA2
 
 	m5Scalar := CalcTimestampM(presentation.CredentialExpirationTime)
 	M5 := new(ristretto255.Element).ScalarMult(m5Scalar, legacySys.Gm[4]) // G_m5
@@ -593,6 +543,46 @@ func (s *ServerSecretParams) VerifyExpiringProfileKeyCredentialPresentation(
 
 	I := credPubKey.GetI(LegacyExpiringProfileKeyCredentialConfig.NumAttrs)
 
+	pointArgs := expiringProfileKeyCredentialPresentationPointArgs(
+		Z,
+		I,
+		groupPublicParams.UIDEncPublicKey.A,
+		groupPublicParams.ProfileKeyEncPublicKey.A,
+		presentation,
+		fullChecking,
+	)
+
+	st := expiringProfileKeyCredentialPresentationStatement(fullChecking)
+	err := st.VerifyProof(presentation.PokshoProof, pointArgs, nil)
+	if err != nil {
+		return &ZkGroupVerificationFailure{Context: "expiring profile key presentation verification failed"}
+	}
+
+	// Check expiration time.
+	if presentation.CredentialExpirationTime.EpochSeconds() <= currentTime.EpochSeconds() {
+		return &ZkGroupVerificationFailure{Context: "credential has expired"}
+	}
+
+	return nil
+}
+
+// expiringProfileKeyCredentialPresentationPointArgs builds the point arguments
+// that creating and verifying a presentation share. uidA and profileKeyA are the
+// A points of the group's two encryption keys.
+func expiringProfileKeyCredentialPresentationPointArgs(
+	Z, I, uidA, profileKeyA *ristretto255.Element,
+	presentation *ExpiringProfileKeyCredentialPresentation,
+	fullChecking bool,
+) *poksho.PointArgs {
+	legacySys := zkcredential.GetLegacySystemParams()
+	uidGa := UIDEncryptionDomain{}.Ga()
+	pkGa := ProfileKeyEncryptionDomain{}.Ga()
+
+	EA1 := presentation.UIDEncCiphertext.Ciphertext.EA1
+	EA2 := presentation.UIDEncCiphertext.Ciphertext.EA2
+	EB1 := presentation.ProfileKeyEncCiphertext.Ciphertext.EA1
+	EB2 := presentation.ProfileKeyEncCiphertext.Ciphertext.EA2
+
 	pointArgs := poksho.NewPointArgs()
 	pointArgs.Add("Z", Z)
 	pointArgs.Add("I", I)
@@ -601,10 +591,7 @@ func (s *ServerSecretParams) VerifyExpiringProfileKeyCredentialPresentation(
 	pointArgs.Add("G_x0", legacySys.Gx0)
 	pointArgs.Add("G_x1", legacySys.Gx1)
 
-	AplusB := new(ristretto255.Element).Add(
-		groupPublicParams.UIDEncPublicKey.A,
-		groupPublicParams.ProfileKeyEncPublicKey.A,
-	)
+	AplusB := new(ristretto255.Element).Add(uidA, profileKeyA)
 	pointArgs.Add("A+B", AplusB)
 	pointArgs.Add("G_a1", uidGa[0])
 	pointArgs.Add("G_a2", uidGa[1])
@@ -629,22 +616,12 @@ func (s *ServerSecretParams) VerifyExpiringProfileKeyCredentialPresentation(
 	pointArgs.Add("0", ristretto255.NewIdentityElement())
 
 	if fullChecking {
+		// V4 binds the C_y5 commitment into the proof. Add the matching points.
 		pointArgs.Add("C_y5", presentation.Cy5)
 		pointArgs.Add("G_y5", legacySys.Gy[4])
 	}
 
-	st := expiringProfileKeyCredentialPresentationStatement(fullChecking)
-	err := st.VerifyProof(presentation.PokshoProof, pointArgs, nil)
-	if err != nil {
-		return &ZkGroupVerificationFailure{Context: "expiring profile key presentation verification failed"}
-	}
-
-	// Check expiration time.
-	if presentation.CredentialExpirationTime.EpochSeconds() <= currentTime.EpochSeconds() {
-		return &ZkGroupVerificationFailure{Context: "credential has expired"}
-	}
-
-	return nil
+	return pointArgs
 }
 
 // expiringProfileKeyCredentialPresentationStatement returns the poksho statement
@@ -706,12 +683,7 @@ func expiringProfileKeyCredentialIssuanceProofNew(
 	credentialExpirationTime Timestamp,
 	sho *zkcredential.ShoExt,
 ) ([]byte, error) {
-	legacySys := zkcredential.GetLegacySystemParams()
 	priv := keyPair.PrivateKey()
-	credPubKey := keyPair.PublicKey()
-
-	m5Scalar := CalcTimestampM(credentialExpirationTime)
-	M5 := new(ristretto255.Element).ScalarMult(m5Scalar, legacySys.Gm[4]) // G_m5
 
 	scalarArgs := poksho.NewScalarArgs()
 	scalarArgs.Add("w", priv.W)
@@ -725,34 +697,19 @@ func expiringProfileKeyCredentialIssuanceProofNew(
 	scalarArgs.Add("y5", priv.Y[4])
 	scalarArgs.Add("rprime", blindedCred.rprime)
 
-	I := credPubKey.GetI(LegacyExpiringProfileKeyCredentialConfig.NumAttrs)
-	GVminusI := new(ristretto255.Element).Subtract(legacySys.GV, I)
-	tU := new(ristretto255.Element).ScalarMult(blindedCred.t, blindedCred.U)
-
-	pointArgs := poksho.NewPointArgs()
-	pointArgs.Add("C_W", credPubKey.CW)
-	pointArgs.Add("G_w", legacySys.Gw)
-	pointArgs.Add("G_wprime", legacySys.Gwprime)
-	pointArgs.Add("G_V-I", GVminusI)
-	pointArgs.Add("G_x0", legacySys.Gx0)
-	pointArgs.Add("G_x1", legacySys.Gx1)
-	pointArgs.Add("G_y1", legacySys.Gy[0])
-	pointArgs.Add("G_y2", legacySys.Gy[1])
-	pointArgs.Add("G_y3", legacySys.Gy[2])
-	pointArgs.Add("G_y4", legacySys.Gy[3])
-	pointArgs.Add("G_y5", legacySys.Gy[4])
-	pointArgs.Add("S1", blindedCred.S1)
-	pointArgs.Add("D1", request.D1)
-	pointArgs.Add("E1", request.E1)
-	pointArgs.Add("S2", blindedCred.S2)
-	pointArgs.Add("D2", request.D2)
-	pointArgs.Add("E2", request.E2)
-	pointArgs.Add("Y", requestPublicKey)
-	pointArgs.Add("U", blindedCred.U)
-	pointArgs.Add("tU", tU)
-	pointArgs.Add("M1", uid.M1)
-	pointArgs.Add("M2", uid.M2)
-	pointArgs.Add("M5", M5)
+	pointArgs := expiringProfileKeyCredentialIssuancePointArgs(
+		keyPair.PublicKey(),
+		requestPublicKey,
+		request,
+		&blindedExpiringProfileKeyCredential{
+			t:  blindedCred.t,
+			U:  blindedCred.U,
+			S1: blindedCred.S1,
+			S2: blindedCred.S2,
+		},
+		uid,
+		credentialExpirationTime,
+	)
 
 	proofRandomness := sho.SqueezeAndRatchet(RandomnessLen)
 	st := expiringProfileKeyCredentialIssuanceStatement()
@@ -770,10 +727,28 @@ func expiringProfileKeyCredentialIssuanceProofVerify(
 	blindedCred *blindedExpiringProfileKeyCredential,
 	credentialExpirationTime Timestamp,
 ) error {
-	legacySys := zkcredential.GetLegacySystemParams()
-
 	aci := NewACI(aciBytes)
 	uid := NewUIDStructFromServiceID(aci)
+
+	pointArgs := expiringProfileKeyCredentialIssuancePointArgs(
+		credPubKey, requestPublicKey, request, blindedCred, uid, credentialExpirationTime,
+	)
+
+	st := expiringProfileKeyCredentialIssuanceStatement()
+	return st.VerifyProof(proofBytes, pointArgs, nil)
+}
+
+// expiringProfileKeyCredentialIssuancePointArgs builds the point arguments that
+// proving and verifying an issuance share.
+func expiringProfileKeyCredentialIssuancePointArgs(
+	credPubKey *zkcredential.CredentialPublicKey,
+	requestPublicKey *ristretto255.Element,
+	request *profileKeyCredentialRequestCiphertext,
+	blindedCred *blindedExpiringProfileKeyCredential,
+	uid *UIDStruct,
+	credentialExpirationTime Timestamp,
+) *poksho.PointArgs {
+	legacySys := zkcredential.GetLegacySystemParams()
 
 	m5Scalar := CalcTimestampM(credentialExpirationTime)
 	M5 := new(ristretto255.Element).ScalarMult(m5Scalar, legacySys.Gm[4]) // G_m5
@@ -807,8 +782,7 @@ func expiringProfileKeyCredentialIssuanceProofVerify(
 	pointArgs.Add("M2", uid.M2)
 	pointArgs.Add("M5", M5)
 
-	st := expiringProfileKeyCredentialIssuanceStatement()
-	return st.VerifyProof(proofBytes, pointArgs, nil)
+	return pointArgs
 }
 
 // profileKeyCredentialRequestProofStatement returns the poksho statement for
@@ -833,27 +807,22 @@ func profileKeyCredentialRequestProofNew(
 	commitment *ProfileKeyCommitmentWithSecretNonce,
 	sho *zkcredential.ShoExt,
 ) ([]byte, error) {
-	commitmentSystem := GenerateProfileKeyCommitmentSystemParams()
-
 	scalarArgs := poksho.NewScalarArgs()
 	scalarArgs.Add("y", keyPair.y)
 	scalarArgs.Add("r1", ciphertext.r1)
 	scalarArgs.Add("r2", ciphertext.r2)
 	scalarArgs.Add("j3", commitment.J3s)
 
-	D2minusJ1 := new(ristretto255.Element).Subtract(ciphertext.D2, commitment.J1)
-	E2minusJ2 := new(ristretto255.Element).Subtract(ciphertext.E2, commitment.J2)
-
-	pointArgs := poksho.NewPointArgs()
-	pointArgs.Add("Y", keyPair.Y)
-	pointArgs.Add("D1", ciphertext.D1)
-	pointArgs.Add("E1", ciphertext.E1)
-	pointArgs.Add("J3", commitment.J3)
-	pointArgs.Add("G_j3", commitmentSystem.GJ3)
-	pointArgs.Add("D2-J1", D2minusJ1)
-	pointArgs.Add("-G_j1", new(ristretto255.Element).Negate(commitmentSystem.GJ1))
-	pointArgs.Add("E2-J2", E2minusJ2)
-	pointArgs.Add("-G_j2", new(ristretto255.Element).Negate(commitmentSystem.GJ2))
+	pointArgs := profileKeyCredentialRequestPointArgs(
+		keyPair.Y,
+		&profileKeyCredentialRequestCiphertext{
+			D1: ciphertext.D1,
+			D2: ciphertext.D2,
+			E1: ciphertext.E1,
+			E2: ciphertext.E2,
+		},
+		commitment.GetCommitment(),
+	)
 
 	proofRandomness := sho.SqueezeAndRatchet(RandomnessLen)
 	st := profileKeyCredentialRequestProofStatement()
@@ -868,6 +837,19 @@ func profileKeyCredentialRequestProofVerify(
 	ciphertext *profileKeyCredentialRequestCiphertext,
 	commitment *ProfileKeyCommitmentInternal,
 ) error {
+	pointArgs := profileKeyCredentialRequestPointArgs(publicKey, ciphertext, commitment)
+
+	st := profileKeyCredentialRequestProofStatement()
+	return st.VerifyProof(proofBytes, pointArgs, nil)
+}
+
+// profileKeyCredentialRequestPointArgs builds the point arguments that proving
+// and verifying a profile key credential request share.
+func profileKeyCredentialRequestPointArgs(
+	publicKey *ristretto255.Element,
+	ciphertext *profileKeyCredentialRequestCiphertext,
+	commitment *ProfileKeyCommitmentInternal,
+) *poksho.PointArgs {
 	commitmentSystem := GenerateProfileKeyCommitmentSystemParams()
 
 	D2minusJ1 := new(ristretto255.Element).Subtract(ciphertext.D2, commitment.J1)
@@ -884,6 +866,5 @@ func profileKeyCredentialRequestProofVerify(
 	pointArgs.Add("E2-J2", E2minusJ2)
 	pointArgs.Add("-G_j2", new(ristretto255.Element).Negate(commitmentSystem.GJ2))
 
-	st := profileKeyCredentialRequestProofStatement()
-	return st.VerifyProof(proofBytes, pointArgs, nil)
+	return pointArgs
 }

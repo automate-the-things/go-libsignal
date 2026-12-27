@@ -19,8 +19,7 @@ puts it in the mode where a non-approved operation **fails** — `crypto/hmac`
 and `crypto/hkdf` panic, `crypto/ecdh` and `crypto/cipher` return an error.
 The weaker `fips140=on` merely loads the module and still permits MD5, SHA-1
 and the rest, so a gate built on it cannot fail on the thing it exists to
-catch. `only` is mandatory portfolio-wide
-(`automatethethings` `software/conventions/configuration.md` §5).
+catch. The gate therefore uses `only`.
 
 `make fips` runs both steps with the same environment, so a local run
 reproduces CI exactly.
@@ -224,8 +223,8 @@ ending it, at the cost of a new dependency for a weaker guarantee than an import
 edge already gives.
 
 The register is a table of module-relative package directories and the
-primitives reachable from each. **46 of the module's 70 packages** are listed;
-the other 24 are absent, and their absence asserts something stronger than an
+primitives reachable from each. **46 of the module's 71 packages** are listed;
+the other 25 are absent, and their absence asserts something stronger than an
 exemption — that no non-approved primitive is reachable from them at all. A new
 import edge into a registered package fails
 `TestFIPSAudit_PackageReachMatchesRegister` until the register says the package

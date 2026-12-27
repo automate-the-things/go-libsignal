@@ -486,9 +486,8 @@ func TestSanitizeMP4_TruncatedInput(t *testing.T) {
 // branch where a box has type "mdat" but is not *mp4.MdatBox (covered by
 // using the function directly with an empty children slice).
 func TestSanitizeMP4_FindMdatInChildren_NotMdatType(t *testing.T) {
-	mdat, idx := findMdatInChildren(nil)
-	if mdat != nil || idx != -1 {
-		t.Errorf("findMdatInChildren(nil): expected (nil, -1), got (%v, %d)", mdat, idx)
+	if mdat := findMdatInChildren(nil); mdat != nil {
+		t.Errorf("findMdatInChildren(nil): expected nil, got %v", mdat)
 	}
 }
 

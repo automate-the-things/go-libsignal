@@ -1,8 +1,6 @@
 package protocol
 
 import (
-	"bytes"
-
 	"github.com/jeremyhahn/go-libsignal/pkg/ecc"
 	"github.com/jeremyhahn/go-libsignal/pkg/util/bytehelper"
 )
@@ -45,22 +43,14 @@ func NewSenderKeyMessageFromBytes(serialized []byte,
 	// Non-binary (JSON): re-serialize without the signature field to reproduce
 	//   the canonical pre-signature bytes. This matches the original behavior and
 	//   carries no additional malleability risk for test-only formats.
-	if len(serialized) > SenderKeySignatureLength &&
-		bytes.Equal(serialized[len(serialized)-SenderKeySignatureLength:], senderKeyMessageStructure.Signature) {
-		// Binary wire format: signature is a binary suffix.
-		preSig := make([]byte, len(serialized)-SenderKeySignatureLength)
-		copy(preSig, serialized[:len(serialized)-SenderKeySignatureLength])
-		msg.serializedBytes = preSig
-	} else {
-		// Non-binary format: re-serialize without signature to reproduce the
-		// canonical pre-signature bytes.
-		zeroedStruct := *senderKeyMessageStructure
-		zeroedStruct.Signature = nil
-		preSig, serErr := serializer.Serialize(&zeroedStruct)
-		if serErr != nil {
-			return nil, serErr
-		}
-		msg.serializedBytes = preSig
+	msg.serializedBytes, err = bytesBeforeTag(serialized, senderKeyMessageStructure.Signature, SenderKeySignatureLength,
+		func() ([]byte, error) {
+			zeroedStruct := *senderKeyMessageStructure
+			zeroedStruct.Signature = nil
+			return serializer.Serialize(&zeroedStruct)
+		})
+	if err != nil {
+		return nil, err
 	}
 
 	return msg, nil

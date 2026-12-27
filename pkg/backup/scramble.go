@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 )
 
@@ -138,15 +139,12 @@ func (s *Scrambler) ReplaceServiceID(field []byte) []byte {
 		return field
 	}
 
-	// Check for nil UUID.
-	allZero := true
-	for _, b := range field {
-		if b != 0 {
-			allZero = false
-			break
-		}
+	// A nil UUID stays unchanged, with or without the leading type byte.
+	uuid := field
+	if len(field) == uuidLen+1 {
+		uuid = field[1:]
 	}
-	if allZero && len(field) == uuidLen {
+	if len(uuid) == uuidLen && !slices.ContainsFunc(uuid, func(b byte) bool { return b != 0 }) {
 		return field
 	}
 
@@ -225,11 +223,16 @@ func (s *Scrambler) RandomizeUint32() uint32 {
 func (s *Scrambler) RandomUUID() []byte {
 	uuid := make([]byte, uuidLen)
 	s.RandomizeBytes(uuid)
+	setUUIDv4Bits(uuid)
+	return uuid
+}
+
+// setUUIDv4Bits marks 16 random bytes as an RFC 4122 v4 UUID.
+func setUUIDv4Bits(uuid []byte) {
 	// Set version to 4 (0100 in the high nibble of byte 6).
 	uuid[6] = (uuid[6] & 0x0f) | 0x40
 	// Set variant to RFC 4122 (10xx in the high bits of byte 8).
 	uuid[8] = (uuid[8] & 0x3f) | 0x80
-	return uuid
 }
 
 // ScrambleContentType scrambles a MIME content type by preserving the
@@ -270,10 +273,7 @@ func CryptoRandomUUID() ([]byte, error) {
 	if _, err := rand.Read(uuid); err != nil {
 		return nil, &ScramblerError{Op: "generate random UUID", Err: err}
 	}
-	// Set version to 4.
-	uuid[6] = (uuid[6] & 0x0f) | 0x40
-	// Set variant to RFC 4122.
-	uuid[8] = (uuid[8] & 0x3f) | 0x80
+	setUUIDv4Bits(uuid)
 	return uuid, nil
 }
 

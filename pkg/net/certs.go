@@ -159,39 +159,30 @@ func (p *StaticCertificatePinner) PinCertificates(certs RootCertificates) *tls.C
 	case RootCertificatesNative:
 		return nil
 	case RootCertificatesSignal:
-		pool, err := NewCertPoolFromDER(p.SignalCerts...)
-		if err != nil {
-			// Fail-closed: return config with empty pool that rejects all certs
-			// rather than returning nil which falls back to system roots.
-			return &tls.Config{
-				RootCAs:    x509.NewCertPool(),
-				MinVersion: tls.VersionTLS12,
-			}
-		}
-		return &tls.Config{
-			RootCAs:    pool,
-			MinVersion: tls.VersionTLS12,
-		}
+		return pinnedTLSConfig(p.SignalCerts)
 	case RootCertificatesProxyG:
-		pool, err := NewCertPoolFromDER(p.ProxyCerts...)
-		if err != nil {
-			// Fail-closed: return config with empty pool that rejects all certs
-			// rather than returning nil which falls back to system roots.
-			return &tls.Config{
-				RootCAs:    x509.NewCertPool(),
-				MinVersion: tls.VersionTLS12,
-			}
-		}
-		return &tls.Config{
-			RootCAs:    pool,
-			MinVersion: tls.VersionTLS12,
-		}
+		return pinnedTLSConfig(p.ProxyCerts)
 	default:
 		// Unknown certificate type: fail-closed.
 		return &tls.Config{
 			RootCAs:    x509.NewCertPool(),
 			MinVersion: tls.VersionTLS12,
 		}
+	}
+}
+
+// pinnedTLSConfig returns a tls.Config that trusts only the given DER-encoded
+// root certificates.
+func pinnedTLSConfig(rootCerts [][]byte) *tls.Config {
+	pool, err := NewCertPoolFromDER(rootCerts...)
+	if err != nil {
+		// Fail-closed: use an empty pool that rejects all certs rather than
+		// returning nil which falls back to system roots.
+		pool = x509.NewCertPool()
+	}
+	return &tls.Config{
+		RootCAs:    pool,
+		MinVersion: tls.VersionTLS12,
 	}
 }
 

@@ -89,12 +89,17 @@ func GenerateSignedPreKey(identityKeyPair *identity.KeyPair, signedPreKeyID uint
 //
 // Java ref: libsignal-protocol-java KeyHelper.generateRegistrationId.
 func GenerateRegistrationID() uint32 {
+	return randomUint32("registration ID")%16380 + 1
+}
+
+// randomUint32 returns a random uint32. It panics if the random source fails;
+// purpose names the value in the panic message.
+func randomUint32(purpose string) uint32 {
 	var n uint32
 	if err := binary.Read(rand.Reader, binary.LittleEndian, &n); err != nil {
-		panic("keyhelper: failed to read random bytes for registration ID: " + err.Error())
+		panic("keyhelper: failed to read random bytes for " + purpose + ": " + err.Error())
 	}
-
-	return (n % 16380) + 1
+	return n
 }
 
 //---------- Group Stuff ----------------
@@ -116,11 +121,7 @@ func GenerateSenderKey() ([]byte, error) {
 // (~2 billion possible values). This is intentionally different from
 // GenerateRegistrationID (14-bit), which serves a distinct protocol concept.
 func GenerateSenderKeyID() uint32 {
-	var n uint32
-	if err := binary.Read(rand.Reader, binary.LittleEndian, &n); err != nil {
-		panic("keyhelper: failed to read random bytes for sender key ID: " + err.Error())
-	}
-	return n >> 1
+	return randomUint32("sender key ID") >> 1
 }
 
 //---------- End Group Stuff --------------

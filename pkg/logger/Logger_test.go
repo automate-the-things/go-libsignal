@@ -270,3 +270,20 @@ func TestGet_NilLoggerHolder(t *testing.T) {
 		t.Fatal("Get should return nil when holder contains nil Loggable")
 	}
 }
+
+// TestDefaultLogger_ConcurrentConfigure fails under the race detector when the
+// namespace list is not guarded.
+func TestDefaultLogger_ConcurrentConfigure(t *testing.T) {
+	dl := &defaultLogger{}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 100; i++ {
+			dl.Configure("none")
+		}
+	}()
+	for i := 0; i < 100; i++ {
+		dl.shouldLog("Curve.go")
+	}
+	<-done
+}

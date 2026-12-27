@@ -137,7 +137,7 @@ func parseEvidence(data []byte) (*dcapEvidence, error) {
 
 	// Remaining bytes are custom claims
 	claimsData := data[offset:]
-	claims, claimsConsumed, err := parseCustomClaimsStrict(claimsData)
+	claims, claimsConsumed, err := parseCustomClaims(claimsData)
 	if err != nil {
 		return nil, &EvidenceParseError{Detail: "custom claims", Err: err}
 	}
@@ -319,65 +319,21 @@ func parseQuoteSupport(data []byte) (*sgxQuoteSupport, int, error) {
 	}, offset, nil
 }
 
-// parseCustomClaimsStrict parses Open Enclave custom claims format and returns
-// the number of bytes consumed. Callers should verify no trailing data remains.
-func parseCustomClaimsStrict(data []byte) (map[string][]byte, int, error) {
-	claims, err := parseCustomClaims(data)
-	if err != nil {
-		return nil, 0, err
-	}
-	// Calculate consumed bytes by re-walking the structure.
-	consumed := computeClaimsSize(data)
-	return claims, consumed, nil
-}
-
-// computeClaimsSize walks the claims structure to determine exact byte count.
-// Uses the same bounds checks as parseCustomClaims to avoid integer overflow.
-func computeClaimsSize(data []byte) int {
+// parseCustomClaims parses Open Enclave custom claims format and returns the
+// number of bytes consumed. Callers should verify no trailing data remains.
+func parseCustomClaims(data []byte) (map[string][]byte, int, error) {
 	if len(data) < 16 {
-		return len(data)
-	}
-	numClaims := binary.LittleEndian.Uint64(data[8:16])
-	if numClaims > 256 {
-		return len(data)
-	}
-	offset := 16
-	for i := uint64(0); i < numClaims; i++ {
-		if offset+16 > len(data) {
-			return len(data)
-		}
-		nameSize := binary.LittleEndian.Uint64(data[offset : offset+8])
-		offset += 8
-		valueSize := binary.LittleEndian.Uint64(data[offset : offset+8])
-		offset += 8
-
-		// Apply same bounds as parseCustomClaims to prevent overflow
-		if nameSize > 1024 || valueSize > 1024*1024 {
-			return len(data)
-		}
-		entrySize := int(nameSize) + int(valueSize)
-		if offset+entrySize > len(data) {
-			return len(data)
-		}
-		offset += entrySize
-	}
-	return offset
-}
-
-// parseCustomClaims parses Open Enclave custom claims format.
-func parseCustomClaims(data []byte) (map[string][]byte, error) {
-	if len(data) < 16 {
-		return nil, &ClaimsParseError{Detail: "custom claims too short"}
+		return nil, 0, &ClaimsParseError{Detail: "custom claims too short"}
 	}
 
 	version := binary.LittleEndian.Uint64(data[0:8])
 	if version != oeClaimsV1 {
-		return nil, &ClaimsParseError{Detail: fmt.Sprintf("unsupported claims version: %d", version)}
+		return nil, 0, &ClaimsParseError{Detail: fmt.Sprintf("unsupported claims version: %d", version)}
 	}
 
 	numClaims := binary.LittleEndian.Uint64(data[8:16])
 	if numClaims > 256 {
-		return nil, &ClaimsParseError{Detail: fmt.Sprintf("too many custom claims: %d", numClaims)}
+		return nil, 0, &ClaimsParseError{Detail: fmt.Sprintf("too many custom claims: %d", numClaims)}
 	}
 
 	claims := make(map[string][]byte, numClaims)
@@ -385,7 +341,7 @@ func parseCustomClaims(data []byte) (map[string][]byte, error) {
 
 	for i := uint64(0); i < numClaims; i++ {
 		if offset+16 > len(data) {
-			return nil, &ClaimsParseError{Detail: "underflow reading claim entry header"}
+			return nil, 0, &ClaimsParseError{Detail: "underflow reading claim entry header"}
 		}
 
 		nameSize := binary.LittleEndian.Uint64(data[offset : offset+8])
@@ -394,14 +350,14 @@ func parseCustomClaims(data []byte) (map[string][]byte, error) {
 		offset += 8
 
 		if nameSize > 1024 {
-			return nil, &ClaimsParseError{Detail: "custom claim name too long"}
+			return nil, 0, &ClaimsParseError{Detail: "custom claim name too long"}
 		}
 		if valueSize > 1024*1024 {
-			return nil, &ClaimsParseError{Detail: "custom claim value too long"}
+			return nil, 0, &ClaimsParseError{Detail: "custom claim value too long"}
 		}
 
 		if offset+int(nameSize)+int(valueSize) > len(data) {
-			return nil, &ClaimsParseError{Detail: "underflow reading claim data"}
+			return nil, 0, &ClaimsParseError{Detail: "underflow reading claim data"}
 		}
 
 		nameBytes := data[offset : offset+int(nameSize)]
@@ -416,10 +372,10 @@ func parseCustomClaims(data []byte) (map[string][]byte, error) {
 		offset += int(valueSize)
 
 		if _, exists := claims[name]; exists {
-			return nil, &ClaimsParseError{Detail: fmt.Sprintf("duplicate custom claim name: %s", name)}
+			return nil, 0, &ClaimsParseError{Detail: fmt.Sprintf("duplicate custom claim name: %s", name)}
 		}
 		claims[name] = value
 	}
 
-	return claims, nil
+	return claims, offset, nil
 }

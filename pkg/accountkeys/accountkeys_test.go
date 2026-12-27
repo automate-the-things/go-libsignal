@@ -728,3 +728,21 @@ func bytesEqual(a, b []byte) bool {
 	}
 	return true
 }
+
+// TestTransliterateDigits_AdjacentSets covers digit sets with no gap between
+// them: the mathematical digits (U+1D7CE..U+1D7FF) are five sets in a row.
+func TestTransliterateDigits_AdjacentSets(t *testing.T) {
+	const ascii = "0123456789"
+	for zero := rune(0x1D7CE); zero <= 0x1D7F6; zero += 10 {
+		var in []rune
+		for i := rune(0); i < 10; i++ {
+			in = append(in, zero+i)
+		}
+		if got := transliterateDigits(string(in)); got != ascii {
+			t.Errorf("set at %U: got %q, want %q", zero, got, ascii)
+		}
+	}
+	if got := normalizePin("\U0001D7D8\U0001D7D9\U0001D7DA\U0001D7DB"); got != "0123" {
+		t.Errorf("normalizePin(double-struck 0123) = %q, want 0123", got)
+	}
+}

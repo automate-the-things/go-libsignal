@@ -330,3 +330,100 @@ func TestRotateStartWireByteEquality(t *testing.T) {
 		t.Errorf("wire bytes differ:\n  hand-rolled: %x\n  generated:   %x", handRolled, generated)
 	}
 }
+
+// TestRotationRequestWireBytes pins the wire bytes of the three rotation
+// requests. A zero version and empty deltas are written explicitly.
+func TestRotationRequestWireBytes(t *testing.T) {
+	tests := []struct {
+		name                string
+		version             uint32
+		oprfDelta, encDelta []byte
+		wantStart           []byte
+		wantCommit          []byte
+		wantRollback        []byte
+	}{
+		{
+			name:      "all fields set",
+			version:   0x42,
+			oprfDelta: []byte{0xDE, 0xAD, 0xBE, 0xEF},
+			encDelta:  []byte{1, 2, 3, 4, 5},
+			wantStart: []byte{
+				0x32, 0x12, // field 6, 18 bytes
+				0x0d, 0x42, 0x00, 0x00, 0x00, // version, fixed32
+				0x12, 0x04, 0xDE, 0xAD, 0xBE, 0xEF, // oprf_secretshare_delta
+				0x1a, 0x05, 1, 2, 3, 4, 5, // encryption_secretshare_delta
+			},
+			wantCommit:   []byte{0x3a, 0x05, 0x0d, 0x42, 0x00, 0x00, 0x00},
+			wantRollback: []byte{0x42, 0x05, 0x0d, 0x42, 0x00, 0x00, 0x00},
+		},
+		{
+			name: "zero version and empty deltas",
+			wantStart: []byte{
+				0x32, 0x09, // field 6, 9 bytes
+				0x0d, 0x00, 0x00, 0x00, 0x00, // version, fixed32
+				0x12, 0x00, // oprf_secretshare_delta
+				0x1a, 0x00, // encryption_secretshare_delta
+			},
+			wantCommit:   []byte{0x3a, 0x05, 0x0d, 0x00, 0x00, 0x00, 0x00},
+			wantRollback: []byte{0x42, 0x05, 0x0d, 0x00, 0x00, 0x00, 0x00},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			start, err := NewRotateStart4(2, tt.version, tt.oprfDelta, tt.encDelta)
+			if err != nil {
+				t.Fatalf("NewRotateStart4: %v", err)
+			}
+			commit, err := NewRotateCommit4(2, tt.version)
+			if err != nil {
+				t.Fatalf("NewRotateCommit4: %v", err)
+			}
+			rollback, err := NewRotateRollback4(2, tt.version)
+			if err != nil {
+				t.Fatalf("NewRotateRollback4: %v", err)
+			}
+			for i := range 2 {
+				if !bytes.Equal(start.Requests[i], tt.wantStart) {
+					t.Errorf("start %d = %x, want %x", i, start.Requests[i], tt.wantStart)
+				}
+				if !bytes.Equal(commit.Requests[i], tt.wantCommit) {
+					t.Errorf("commit %d = %x, want %x", i, commit.Requests[i], tt.wantCommit)
+				}
+				if !bytes.Equal(rollback.Requests[i], tt.wantRollback) {
+					t.Errorf("rollback %d = %x, want %x", i, rollback.Requests[i], tt.wantRollback)
+				}
+			}
+		})
+	}
+}
+
+// TestFinalizeRotationFieldOccurrences pins how a response with a missing, an
+// explicit zero or a repeated field is handled: the first occurrence counts.
+func TestFinalizeRotationFieldOccurrences(t *testing.T) {
+	ok, bad := byte(svrpb.Response4_OK), byte(svrpb.Response4_NOT_ROTATING)
+	statusErr := func(s svrpb.Response4_Status) string { return checkStatus(s).Error() }
+	tests := []struct {
+		name string
+		resp []byte
+		want string // error text, empty for success
+	}{
+		{"missing status", []byte{0x32, 0x00}, ErrBadResponse.Error()},
+		{"explicit zero status", []byte{0x32, 0x02, 0x08, 0x00}, statusErr(svrpb.Response4_UNSET)},
+		{"status OK then not OK", []byte{0x32, 0x04, 0x08, ok, 0x08, bad}, ""},
+		{"status not OK then OK", []byte{0x32, 0x04, 0x08, bad, 0x08, ok}, statusErr(svrpb.Response4_NOT_ROTATING)},
+		{"arm OK then not OK", []byte{0x32, 0x02, 0x08, ok, 0x32, 0x02, 0x08, bad}, ""},
+		{"arm not OK then OK", []byte{0x32, 0x02, 0x08, bad, 0x32, 0x02, 0x08, ok}, statusErr(svrpb.Response4_NOT_ROTATING)},
+		{"arm followed by another arm", []byte{0x32, 0x02, 0x08, ok, 0x3a, 0x02, 0x08, bad}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ""
+			if err := FinalizeRotateStart4([][]byte{tt.resp}); err != nil {
+				got = err.Error()
+			}
+			if got != tt.want {
+				t.Errorf("error = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

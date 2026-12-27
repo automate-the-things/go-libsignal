@@ -62,12 +62,12 @@ func (e *ErrHKDFExpand) Unwrap() error {
 	return e.Err
 }
 
-// ErrHKDFInvalidPRK is returned when the PRK passed to ExpandFromPRK is the
-// wrong length for the underlying hash function.
+// ErrHKDFInvalidPRK is returned when the PRK passed to Expand is shorter than
+// one output block of the underlying hash function.
 type ErrHKDFInvalidPRK struct {
 	Got int
 }
 
 func (e *ErrHKDFInvalidPRK) Error() string {
-	return fmt.Sprintf("kdf: invalid PRK length %d (must be 32 bytes for HMAC-SHA256)", e.Got)
+	return fmt.Sprintf("kdf: invalid PRK length %d (must be at least 32 bytes for HMAC-SHA256)", e.Got)
 }

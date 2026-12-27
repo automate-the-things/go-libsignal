@@ -175,7 +175,7 @@ func (p AccountEntropyPool) DeriveBackupKey() (*secret.Secret, error) {
 	if err := p.Validate(); err != nil {
 		return nil, err
 	}
-	buf := make([]byte, 32)
+	buf := make([]byte, BackupKeyLength)
 	hkdfExpandInto(buf, []byte(p), nil, []byte(backupKeyInfo))
 	// secretAlloc zeroizes buf (move semantics).
 	s, err := secretAlloc(buf)
@@ -206,7 +206,8 @@ func (h *PinHash) Zeroize() {
 }
 
 // HashPin derives access and encryption keys from a PIN string and salt using Argon2id.
-// The salt is expected to be 32 bytes. The PIN is normalized by trimming whitespace.
+// The salt is expected to be 32 bytes. The PIN is normalized as
+// described on normalizePin before hashing.
 func HashPin(pin string, salt []byte) (*PinHash, error) {
 	if len(salt) != expectedSaltLength {
 		return nil, &ErrInvalidSaltLength{Expected: expectedSaltLength, Got: len(salt)}
@@ -245,24 +246,34 @@ func HashPin(pin string, salt []byte) (*PinHash, error) {
 	}); err != nil {
 		return nil, &ErrSecuringSecret{Operation: "encryption key", Err: err}
 	}
-	encSecret, err := secretAlloc(encBuf)
+	encSecret, accSecret, err := securePair(encBuf, accBuf, "encryption key", "access key")
 	if err != nil {
-		crypto.Zeroize(encBuf)
-		crypto.Zeroize(accBuf)
-		return nil, &ErrSecuringSecret{Operation: "encryption key", Err: err}
-	}
-
-	accSecret, err := secretAlloc(accBuf)
-	if err != nil {
-		crypto.Zeroize(accBuf)
-		encSecret.Destroy()
-		return nil, &ErrSecuringSecret{Operation: "access key", Err: err}
+		return nil, err
 	}
 
 	return &PinHash{
 		EncryptionKey: encSecret,
 		AccessKey:     accSecret,
 	}, nil
+}
+
+// securePair moves two key buffers into their own secrets. If either
+// allocation fails, both keys are wiped and the error names the operation of
+// the one that failed.
+func securePair(first, second []byte, firstOp, secondOp string) (*secret.Secret, *secret.Secret, error) {
+	firstSecret, err := secretAlloc(first)
+	if err != nil {
+		crypto.Zeroize(first)
+		crypto.Zeroize(second)
+		return nil, nil, &ErrSecuringSecret{Operation: firstOp, Err: err}
+	}
+	secondSecret, err := secretAlloc(second)
+	if err != nil {
+		crypto.Zeroize(second)
+		firstSecret.Destroy()
+		return nil, nil, &ErrSecuringSecret{Operation: secondOp, Err: err}
+	}
+	return firstSecret, secondSecret, nil
 }
 
 // VerifyPin checks if a PIN matches a previously derived access key by hashing
@@ -305,8 +316,9 @@ func LocalPinHash(pin string) (string, error) {
 	return localPinHashWithSalt([]byte(normalized), salt)
 }
 
-// localPinHashWithSalt computes an Argon2i hash and returns the PHC-string encoding.
-func localPinHashWithSalt(pin, salt []byte) (string, error) {
+// localArgon2i hashes a normalized PIN with the local Argon2i parameters and
+// moves the output into guarded memory.
+func localArgon2i(pin, salt []byte) (*secret.Secret, error) {
 	derived := argon2.Key(
 		pin,
 		salt,
@@ -315,12 +327,19 @@ func localPinHashWithSalt(pin, salt []byte) (string, error) {
 		localArgon2iParallelism,
 		localArgon2iOutputLen,
 	)
-
-	// Move the Argon2 hash into guarded memory and zeroize the heap copy.
 	derivedSecret, err := secretAlloc(derived)
 	if err != nil {
 		crypto.Zeroize(derived)
-		return "", &ErrSecuringSecret{Operation: "argon2i output", Err: err}
+		return nil, &ErrSecuringSecret{Operation: "argon2i output", Err: err}
+	}
+	return derivedSecret, nil
+}
+
+// localPinHashWithSalt computes an Argon2i hash and returns the PHC-string encoding.
+func localPinHashWithSalt(pin, salt []byte) (string, error) {
+	derivedSecret, err := localArgon2i(pin, salt)
+	if err != nil {
+		return "", err
 	}
 	defer derivedSecret.Destroy()
 
@@ -351,20 +370,9 @@ func VerifyLocalPinHash(pin string, encodedHash string) (bool, error) {
 	if err != nil {
 		return false, &ErrInvalidPHCString{Err: err}
 	}
-	derived := argon2.Key(
-		[]byte(normalized),
-		salt,
-		localArgon2iTime,
-		localArgon2iMemory,
-		localArgon2iParallelism,
-		localArgon2iOutputLen,
-	)
-
-	// Move the Argon2 output into guarded memory and zeroize the heap copy.
-	derivedSecret, err := secretAlloc(derived)
+	derivedSecret, err := localArgon2i([]byte(normalized), salt)
 	if err != nil {
-		crypto.Zeroize(derived)
-		return false, &ErrSecuringSecret{Operation: "argon2i output", Err: err}
+		return false, err
 	}
 	defer derivedSecret.Destroy()
 
@@ -455,21 +463,21 @@ func normalizePin(pin string) string {
 
 // transliterateDigits converts non-ASCII Unicode decimal digits to their ASCII
 // equivalents. For any digit rune where unicode.IsDigit returns true but the
-// rune is outside ASCII 0-9, it finds the zero digit of that Unicode block
-// (decimal digit blocks are contiguous runs of 10) and maps it to '0' + offset.
+// rune is outside ASCII 0-9, it maps the rune to '0' plus its value in its set
+// (every decimal digit set is a run of ten code points).
 func transliterateDigits(s string) string {
 	var result []rune
 	for _, r := range s {
 		if r >= '0' && r <= '9' {
 			result = append(result, r)
 		} else if unicode.IsDigit(r) {
-			// Find the zero digit of this block by walking back to the
-			// start of the contiguous digit range.
-			zero := r
-			for unicode.IsDigit(zero - 1) {
-				zero--
+			// Sets can be adjacent, so the offset from the start of the
+			// contiguous range counts modulo ten.
+			start := r
+			for unicode.IsDigit(start - 1) {
+				start--
 			}
-			result = append(result, '0'+(r-zero))
+			result = append(result, '0'+(r-start)%10)
 		} else {
 			result = append(result, r)
 		}

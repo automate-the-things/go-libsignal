@@ -1,21 +1,17 @@
-// Package cipher provides symmetric encryption primitives used by
-// the Signal protocol, including AES-CBC (existing) and AES-CTR
-// (used by sealed sender v1).
+// This file implements AES-CTR, used by sealed sender v1.
 //
-// The AES-CTR implementation uses a 32-bit big-endian counter matching
+// The implementation uses a 32-bit big-endian counter matching
 // Rust's ctr::Ctr32BE<Aes256>. The first 12 bytes of the 16-byte IV
 // are a fixed nonce, and only the last 4 bytes are incremented as a
 // big-endian 32-bit counter.
+
 package cipher
 
 import (
 	"crypto/aes"
 	goCipher "crypto/cipher"
-	"crypto/subtle"
 	"encoding/binary"
 	"math"
-
-	"github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
 )
 
 // AES256CTRNonceSize is the nonce size for AES-256-CTR-32-BE.
@@ -31,7 +27,9 @@ const AES256CTRNonceSize = 12
 // (2^32 - initCtr) * 16 bytes from the starting counter position.
 // Process returns ErrAESCTRInputTooLong if cumulative bytes across all
 // calls would exceed this bound, preventing keystream reuse from counter
-// wrap that would diverge from Rust's ctr::Ctr32BE semantics.
+// wrap that would diverge from Rust's ctr::Ctr32BE semantics. Rust itself
+// enforces no length cap and lets the counter wrap silently; the limit is a
+// deliberate hardening measure beyond the Rust reference.
 //
 // Use NewAES256CTR to construct; call Process to encrypt or decrypt in-place.
 type AES256CTR struct {
@@ -81,24 +79,22 @@ func NewAES256CTR(key, nonce []byte, initCtr uint32) (*AES256CTR, error) {
 // the point at which Go's underlying 128-bit counter would diverge from Rust's
 // 32-bit ctr::Ctr32BE counter due to carry propagation.
 func (c *AES256CTR) Process(buf []byte) error {
-	if int64(len(buf)) > c.remaining {
-		return &ErrAESCTRInputTooLong{Length: int64(len(buf)), Max: c.remaining}
+	if err := c.reserve(len(buf)); err != nil {
+		return err
 	}
-	c.remaining -= int64(len(buf))
 	c.stream.XORKeyStream(buf, buf)
 	return nil
 }
 
-// aesCTR32BEMaxLength is the maximum input length for AES-CTR with a 32-bit
-// counter. The counter starts at 0 and can produce 2^32 distinct keystream
-// blocks (counter values 0x00000000 through 0xFFFFFFFF, inclusive) of 16
-// bytes each, giving 2^32 * 16 bytes total before the counter wraps.
-//
-// Note: The Rust reference implementation does not enforce an explicit length
-// cap and allows the ctr crate to silently wrap the 32-bit counter. Go
-// intentionally rejects inputs that would wrap in order to prevent keystream
-// reuse. This is a deliberate hardening measure beyond the Rust reference.
-const aesCTR32BEMaxLength = (int64(math.MaxUint32) + 1) * aes.BlockSize
+// reserve takes n bytes from the remaining keystream capacity, or returns
+// ErrAESCTRInputTooLong if fewer than n are left.
+func (c *AES256CTR) reserve(n int) error {
+	if int64(n) > c.remaining {
+		return &ErrAESCTRInputTooLong{Length: int64(n), Max: c.remaining}
+	}
+	c.remaining -= int64(n)
+	return nil
+}
 
 // AESCTREncrypt encrypts plaintext using AES-256-CTR with a zero IV
 // and a 32-bit big-endian counter (matching Rust ctr::Ctr32BE).
@@ -115,55 +111,24 @@ func AESCTRDecrypt(key, ciphertext []byte) ([]byte, error) {
 	return aesCTR32BE(key, ciphertext)
 }
 
-// aesCTR32BE performs AES-CTR encryption or decryption with a zero IV,
-// using a 32-bit big-endian counter in the last 4 bytes of the 16-byte
-// counter block. The first 12 bytes remain fixed (all zeros for the
-// sealed sender protocol).
-//
-// This matches Rust's ctr::Ctr32BE<Aes256>, where only bytes [12..16]
-// of the counter block are incremented as a big-endian uint32.
+// aesCTR32BE performs AES-CTR encryption or decryption with a zero nonce and
+// an initial counter of 0, as the sealed sender protocol requires.
 func aesCTR32BE(key, input []byte) ([]byte, error) {
 	if len(key) != 32 {
 		return nil, &ErrAESCTRKeySize{}
 	}
 
-	if int64(len(input)) > aesCTR32BEMaxLength {
-		return nil, &ErrAESCTRInputTooLong{Length: int64(len(input)), Max: aesCTR32BEMaxLength}
-	}
-
-	block, err := aes.NewCipher(key)
+	var nonce [AES256CTRNonceSize]byte
+	c, err := NewAES256CTR(key, nonce[:], 0)
 	if err != nil {
 		return nil, err
 	}
-
-	if len(input) == 0 {
-		return make([]byte, 0), nil
+	// Check the limit before allocating the output.
+	if err := c.reserve(len(input)); err != nil {
+		return nil, err
 	}
 
 	output := make([]byte, len(input))
-
-	// Counter block: 12-byte nonce (zeros) || 4-byte big-endian counter.
-	// Initial counter value is 0.
-	var counter [aes.BlockSize]byte
-	defer crypto.Zeroize(counter[:])
-	var keystreamBlock [aes.BlockSize]byte
-	defer crypto.Zeroize(keystreamBlock[:])
-
-	for i := 0; i < len(input); i += aes.BlockSize {
-		block.Encrypt(keystreamBlock[:], counter[:])
-
-		end := i + aes.BlockSize
-		if end > len(input) {
-			end = len(input)
-		}
-
-		subtle.XORBytes(output[i:end], input[i:end], keystreamBlock[:end-i])
-
-		// Increment only the last 4 bytes as a big-endian 32-bit counter.
-		ctr := binary.BigEndian.Uint32(counter[12:16])
-		ctr++
-		binary.BigEndian.PutUint32(counter[12:16], ctr)
-	}
-
+	c.stream.XORKeyStream(output, input)
 	return output, nil
 }

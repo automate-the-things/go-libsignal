@@ -11,9 +11,7 @@ import (
 // to the verifying server during presentation so it can enforce room access.
 //
 // The attribute hashes its raw bytes to a Ristretto255 point using the
-// ShoSha256 Stateful Hash Object, matching the Rust convention for
-// RevealedAttribute implementations that call sho.get_point_single_elligator
-// or equivalent.
+// ShoSha256 Stateful Hash Object and its MustGetPoint method.
 //
 // Rust reference: this type mirrors the RoomId attribute shown in the Rust
 // zkcredential benchmark (libsignal/rust/zkcredential/benches/) and

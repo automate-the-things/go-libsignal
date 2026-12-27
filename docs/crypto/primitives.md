@@ -135,7 +135,7 @@ Note the parameter order difference: the legacy interface takes `(iv, key, ...)`
 
 ### PKCS7 Padding
 
-The `pkcs7Unpad` function validates padding in constant time. It iterates over the last `blocksize` bytes regardless of the actual padding length, using `subtle.ConstantTimeLessOrEq` and `subtle.ConstantTimeByteEq` to avoid leaking the padding length through timing:
+The `Unpad` function of `pkg/internal/pkcs7` validates padding in constant time. It iterates over the last `blocksize` bytes regardless of the actual padding length, using `subtle.ConstantTimeLessOrEq` and `subtle.ConstantTimeByteEq` to avoid leaking the padding length through timing:
 
 ```go
 for i := 0; i < blocksize; i++ {

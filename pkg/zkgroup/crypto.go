@@ -145,15 +145,20 @@ var profileKeyEncryptionSystemHardcoded = [64]byte{
 
 // parseHardcodedPoints parses a byte slice into two Ristretto255 points.
 func parseHardcodedPoints(blob []byte) [2]*ristretto255.Element {
-	p1 := ristretto255.NewIdentityElement()
-	if _, err := p1.SetCanonicalBytes(blob[:32]); err != nil {
-		panic(fmt.Sprintf("zkgroup: invalid hardcoded point at offset 0: %v", err))
+	return [2]*ristretto255.Element{
+		parseHardcodedPoint(blob[:32], "point at offset 0"),
+		parseHardcodedPoint(blob[32:64], "point at offset 32"),
 	}
-	p2 := ristretto255.NewIdentityElement()
-	if _, err := p2.SetCanonicalBytes(blob[32:64]); err != nil {
-		panic(fmt.Sprintf("zkgroup: invalid hardcoded point at offset 32: %v", err))
+}
+
+// parseHardcodedPoint parses one Ristretto255 point. It panics if the encoding
+// is invalid; name describes the point in the panic message.
+func parseHardcodedPoint(encoded []byte, name string) *ristretto255.Element {
+	p := ristretto255.NewIdentityElement()
+	if _, err := p.SetCanonicalBytes(encoded); err != nil {
+		panic(fmt.Sprintf("zkgroup: invalid hardcoded %s: %v", name, err))
 	}
-	return [2]*ristretto255.Element{p1, p2}
+	return p
 }
 
 // UIDEncryptionDomain is the domain identifier for UID encryption keys.
@@ -421,14 +426,18 @@ func NewProfileKeyStruct(profileKeyBytes ProfileKeyBytes, uidBytes UIDBytes) *Pr
 	}
 }
 
+// profileKeyAndUID returns the profile key followed by the user ID.
+func profileKeyAndUID(profileKeyBytes ProfileKeyBytes, uidBytes UIDBytes) []byte {
+	combined := make([]byte, 0, ProfileKeyLen+UUIDLen)
+	combined = append(combined, profileKeyBytes[:]...)
+	return append(combined, uidBytes[:]...)
+}
+
 // calcProfileKeyM3 computes the M3 point for a ProfileKeyStruct.
 // This matches Rust's ProfileKeyStruct::calc_M3 with seed_M3().
 func calcProfileKeyM3(profileKeyBytes ProfileKeyBytes, uidBytes UIDBytes) *ristretto255.Element {
 	sho := zkcredential.NewShoHmacSha256Ext("Signal_ZKGroup_20200424_ProfileKeyAndUid_ProfileKey_CalcM3")
-	combined := make([]byte, ProfileKeyLen+UUIDLen)
-	copy(combined[:ProfileKeyLen], profileKeyBytes[:])
-	copy(combined[ProfileKeyLen:], uidBytes[:])
-	sho.AbsorbAndRatchet(combined)
+	sho.AbsorbAndRatchet(profileKeyAndUID(profileKeyBytes, uidBytes))
 	return sho.MustGetPointSingleElligator()
 }
 
@@ -462,22 +471,10 @@ type ProfileKeyCommitmentSystemParams struct {
 // for profile key commitments, parsed from the Rust reference implementation blob.
 func GenerateProfileKeyCommitmentSystemParams() *ProfileKeyCommitmentSystemParams {
 	blob := profileKeyCommitmentSystemHardcoded[:]
-	gj1 := ristretto255.NewIdentityElement()
-	if _, err := gj1.SetCanonicalBytes(blob[:32]); err != nil {
-		panic(fmt.Sprintf("zkgroup: invalid hardcoded profile key commitment point G_j1: %v", err))
-	}
-	gj2 := ristretto255.NewIdentityElement()
-	if _, err := gj2.SetCanonicalBytes(blob[32:64]); err != nil {
-		panic(fmt.Sprintf("zkgroup: invalid hardcoded profile key commitment point G_j2: %v", err))
-	}
-	gj3 := ristretto255.NewIdentityElement()
-	if _, err := gj3.SetCanonicalBytes(blob[64:96]); err != nil {
-		panic(fmt.Sprintf("zkgroup: invalid hardcoded profile key commitment point G_j3: %v", err))
-	}
 	return &ProfileKeyCommitmentSystemParams{
-		GJ1: gj1,
-		GJ2: gj2,
-		GJ3: gj3,
+		GJ1: parseHardcodedPoint(blob[:32], "profile key commitment point G_j1"),
+		GJ2: parseHardcodedPoint(blob[32:64], "profile key commitment point G_j2"),
+		GJ3: parseHardcodedPoint(blob[64:96], "profile key commitment point G_j3"),
 	}
 }
 
@@ -531,13 +528,10 @@ func (c *ProfileKeyCommitmentWithSecretNonce) GetCommitment() *ProfileKeyCommitm
 }
 
 func calcJ3(profileKeyBytes ProfileKeyBytes, uidBytes UIDBytes) *ristretto255.Scalar {
-	combined := make([]byte, ProfileKeyLen+UUIDLen)
-	copy(combined[:ProfileKeyLen], profileKeyBytes[:])
-	copy(combined[ProfileKeyLen:], uidBytes[:])
 	sho := zkcredential.NewShoHmacSha256Ext(
 		"Signal_ZKGroup_20200424_ProfileKeyAndUid_ProfileKeyCommitment_Calcj3",
 	)
-	sho.AbsorbAndRatchet(combined)
+	sho.AbsorbAndRatchet(profileKeyAndUID(profileKeyBytes, uidBytes))
 	return sho.MustGetScalar()
 }
 
@@ -588,10 +582,9 @@ func CalcReceiptM1(expirationTime Timestamp, level ReceiptLevel) *ristretto255.S
 func ConvertToPointsReceiptStruct(receipt *ReceiptStruct) []*ristretto255.Element {
 	system := zkcredential.GetLegacySystemParams()
 	m1 := receipt.CalcM1()
-	receiptSerialScalar := encodeReceiptSerialBytes(receipt.ReceiptSerialBytes)
 	return []*ristretto255.Element{
 		new(ristretto255.Element).ScalarMult(m1, system.Gm[0]),
-		new(ristretto255.Element).ScalarMult(receiptSerialScalar, system.Gm[1]),
+		ConvertToPointM2ReceiptSerialBytes(receipt.ReceiptSerialBytes),
 	}
 }
 

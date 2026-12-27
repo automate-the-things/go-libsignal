@@ -84,27 +84,26 @@ func DecodePoint(bytes []byte, offset int) (ECPublicKeyable, error) {
 	}
 }
 
+// fillCurve25519KeyPair sets private to a random clamped scalar and public to
+// its public key. The caller owns the private bytes and must move or wipe them.
+// Documented at: http://cr.yp.to/ecdh.html
+func fillCurve25519KeyPair(private, public *[32]byte) error {
+	if _, err := io.ReadFull(rand.Reader, private[:]); err != nil {
+		return err
+	}
+	clampCurve25519(private)
+	curve25519.ScalarBaseMult(public, private)
+	return nil
+}
+
 // GenerateKeyPair returns an EC Key Pair.
 func GenerateKeyPair() (*ECKeyPair, error) {
 	logger.Debug("Generating EC Key Pair...")
-	// Get cryptographically secure random numbers.
-	random := rand.Reader
 
-	// Create a byte array for our public and private keys.
 	var private, public [32]byte
-
-	// Generate some random data
-	_, err := io.ReadFull(random, private[:])
-	if err != nil {
+	if err := fillCurve25519KeyPair(&private, &public); err != nil {
 		return nil, err
 	}
-
-	// Documented at: http://cr.yp.to/ecdh.html
-	private[0] &= 248
-	private[31] &= 127
-	private[31] |= 64
-
-	curve25519.ScalarBaseMult(&public, &private)
 
 	// Put data into our keypair struct
 	djbECPub := NewDjbECPublicKey(public)

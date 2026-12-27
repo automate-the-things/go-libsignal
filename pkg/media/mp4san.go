@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
+	"iter"
 	"math"
 
 	mp4 "github.com/Eyevinn/mp4ff/mp4"
@@ -314,7 +315,7 @@ func sanitizeMP4Internal(input []byte, cumulativeMdatBoxSize int64) (*SanitizedM
 	}
 
 	// Locate the mdat box in Children (parse order).
-	mdatBox, mdatIdx := findMdatInChildren(f.Children)
+	mdatBox := findMdatInChildren(f.Children)
 	if mdatBox == nil {
 		return nil, &ErrMissingMdat{}
 	}
@@ -324,14 +325,6 @@ func sanitizeMP4Internal(input []byte, cumulativeMdatBoxSize int64) (*SanitizedM
 	if countMdatBoxes(f.Children) > 1 {
 		return nil, &ErrDiscontiguousMdat{}
 	}
-
-	// Reject discontiguous layout: mdat interspersed with moov children means
-	// boxes of other types appear between two mdat boxes. With a single mdat
-	// box (already checked above) the only discontiguity concern is whether
-	// moov boxes appear between mdat segments, which cannot happen with one mdat.
-	// The mp4san definition also covers mdat interleaved with moov-level boxes;
-	// we check that mdat is not split around moov at the top level.
-	_ = mdatIdx // used above; position is tracked via StartPos below
 
 	// DataOffset and DataLength refer to the ORIGINAL input byte stream.
 	// mp4ff stores the decoded box start position as StartPos (set during decode).
@@ -380,6 +373,20 @@ func sanitizeMP4Internal(input []byte, cumulativeMdatBoxSize int64) (*SanitizedM
 	}, nil
 }
 
+// eachStbl iterates over the sample table of every track that has one.
+func eachStbl(moov *mp4.MoovBox) iter.Seq[*mp4.StblBox] {
+	return func(yield func(*mp4.StblBox) bool) {
+		for _, trak := range moov.Traks {
+			if trak.Mdia == nil || trak.Mdia.Minf == nil || trak.Mdia.Minf.Stbl == nil {
+				continue
+			}
+			if !yield(trak.Mdia.Minf.Stbl) {
+				return
+			}
+		}
+	}
+}
+
 // rewriteMetadataWithOffsets encodes ftyp and moov into a contiguous byte
 // slice while adjusting every stco/co64 chunk-offset entry by the delta
 // between the new mdat start position (= len(ftyp) + len(encoded moov)) and
@@ -424,11 +431,7 @@ func rewriteMetadataWithOffsets(ftyp *mp4.FtypBox, moov *mp4.MoovBox, originalMd
 
 	for {
 		var toPromote []promotionCandidate
-		for _, trak := range moov.Traks {
-			if trak.Mdia == nil || trak.Mdia.Minf == nil || trak.Mdia.Minf.Stbl == nil {
-				continue
-			}
-			stbl := trak.Mdia.Minf.Stbl
+		for stbl := range eachStbl(moov) {
 			if stbl.Stco == nil {
 				continue
 			}
@@ -469,11 +472,7 @@ func rewriteMetadataWithOffsets(ftyp *mp4.FtypBox, moov *mp4.MoovBox, originalMd
 	// wrapping to a huge bogus uint64.  After the promotion loop, remaining stco
 	// entries are already verified non-negative; co64 entries (both original and
 	// freshly promoted) must be checked here.
-	for _, trak := range moov.Traks {
-		if trak.Mdia == nil || trak.Mdia.Minf == nil || trak.Mdia.Minf.Stbl == nil {
-			continue
-		}
-		stbl := trak.Mdia.Minf.Stbl
+	for stbl := range eachStbl(moov) {
 		if stbl.Co64 != nil {
 			for _, off := range stbl.Co64.ChunkOffset {
 				if int64(off)+delta < 0 {
@@ -484,11 +483,7 @@ func rewriteMetadataWithOffsets(ftyp *mp4.FtypBox, moov *mp4.MoovBox, originalMd
 	}
 
 	// Apply delta to all stco and co64 boxes.
-	for _, trak := range moov.Traks {
-		if trak.Mdia == nil || trak.Mdia.Minf == nil || trak.Mdia.Minf.Stbl == nil {
-			continue
-		}
-		stbl := trak.Mdia.Minf.Stbl
+	for stbl := range eachStbl(moov) {
 		if stbl.Stco != nil {
 			for i := range stbl.Stco.ChunkOffset {
 				stbl.Stco.ChunkOffset[i] = uint32(int64(stbl.Stco.ChunkOffset[i]) + delta)
@@ -542,11 +537,7 @@ func replaceStcoWithCo64(stbl *mp4.StblBox, co64 *mp4.Co64Box) {
 // undoOffsetAdjustment reverses the delta applied to stco/co64 boxes so that
 // the moov box is not permanently mutated in memory.
 func undoOffsetAdjustment(moov *mp4.MoovBox, delta int64) {
-	for _, trak := range moov.Traks {
-		if trak.Mdia == nil || trak.Mdia.Minf == nil || trak.Mdia.Minf.Stbl == nil {
-			continue
-		}
-		stbl := trak.Mdia.Minf.Stbl
+	for stbl := range eachStbl(moov) {
 		if stbl.Stco != nil {
 			for i := range stbl.Stco.ChunkOffset {
 				stbl.Stco.ChunkOffset[i] = uint32(int64(stbl.Stco.ChunkOffset[i]) - delta)
@@ -670,9 +661,8 @@ func sanitizeMP4Compounded(input []byte, cumulativeMdatBoxSize int64) (*Sanitize
 	//   delta = (new mdat start) - (original mdat start)
 	//         = (len(ftyp) + len(rewritten moov)) - mdatOffset
 	//
-	// The comment "no real sample table in compounded-mdat files" was an
-	// unproven assumption that is unsafe in the general case; this branch IS
-	// reachable with a real stco table.
+	// A compounded-mdat file can have a real sample table, so this applies to
+	// it too.
 	//
 	// Fail-closed: reject if initFile.Ftyp is nil (the init-segment parse
 	// should always produce an ftyp when ftypBytes was valid, but guard anyway).
@@ -843,7 +833,9 @@ func validateIsomBrand(ftyp *mp4.FtypBox) error {
 }
 
 // validateIsomBrandBytes validates the isom brand from raw ftyp bytes without
-// using mp4ff.  Used in the compounded-mdat path.
+// using mp4ff.  Used in the compounded-mdat path, which checks the brand before
+// any mp4ff parse. It stays separate from validateIsomBrand because the two
+// accept different box sizes and report different errors for a short box.
 //
 // ftyp box layout: 4-byte size | "ftyp" | 4-byte major_brand | 4-byte minor_version |
 // N x 4-byte compatible_brands
@@ -931,17 +923,17 @@ func isMoovBeforeMdat(f *mp4.File) bool {
 	return true // no mdat found; treat as already ordered
 }
 
-// findMdatInChildren returns the first mdat box in the Children slice and its
-// index, or (nil, -1) if not found.
-func findMdatInChildren(children []mp4.Box) (*mp4.MdatBox, int) {
-	for i, b := range children {
+// findMdatInChildren returns the first mdat box in the Children slice, or nil
+// if there is none.
+func findMdatInChildren(children []mp4.Box) *mp4.MdatBox {
+	for _, b := range children {
 		if b.Type() == "mdat" {
 			if m, ok := b.(*mp4.MdatBox); ok {
-				return m, i
+				return m
 			}
 		}
 	}
-	return nil, -1
+	return nil
 }
 
 // countMdatBoxes counts how many top-level mdat boxes are in the Children list.

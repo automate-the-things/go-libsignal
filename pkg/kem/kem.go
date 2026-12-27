@@ -231,6 +231,25 @@ func NewPublicKey(keyType KeyType, data []byte) *PublicKey {
 	}
 }
 
+// parseKeyType checks the type prefix of a serialized key or ciphertext and
+// that data follows it.
+func parseKeyType(serialized []byte) (KeyType, error) {
+	if len(serialized) == 0 {
+		return 0, ErrNoKeyTypeIdentifier
+	}
+	if len(serialized) == 1 {
+		return 0, ErrEmptyInput
+	}
+	kt := KeyType(serialized[0])
+	if kt == KeyTypeKyber768 {
+		return 0, ErrKeyTypeKyber768Unsupported
+	}
+	if !validKeyType(kt) {
+		return 0, &BadKEMKeyTypeError{Value: serialized[0]}
+	}
+	return kt, nil
+}
+
 // DeserializePublicKey reconstructs a PublicKey from its serialized form.
 // The first byte is the type prefix.
 //
@@ -241,18 +260,9 @@ func NewPublicKey(keyType KeyType, data []byte) *PublicKey {
 //   - unknown tag → BadKEMKeyTypeError{Value}
 //   - wrong length → BadKeyLengthError
 func DeserializePublicKey(serialized []byte) (*PublicKey, error) {
-	if len(serialized) == 0 {
-		return nil, ErrNoKeyTypeIdentifier
-	}
-	if len(serialized) == 1 {
-		return nil, ErrEmptyInput
-	}
-	kt := KeyType(serialized[0])
-	if kt == KeyTypeKyber768 {
-		return nil, ErrKeyTypeKyber768Unsupported
-	}
-	if !validKeyType(kt) {
-		return nil, &BadKEMKeyTypeError{Value: serialized[0]}
+	kt, err := parseKeyType(serialized)
+	if err != nil {
+		return nil, err
 	}
 	dataLen := len(serialized) - 1
 	expected := expectedPublicKeySize(kt)
@@ -374,18 +384,9 @@ func NewCiphertext(keyType KeyType, data []byte) *Ciphertext {
 //   - unknown tag → BadKEMKeyTypeError{Value}
 //   - wrong length → BadCiphertextLengthError
 func DeserializeCiphertext(serialized []byte) (*Ciphertext, error) {
-	if len(serialized) == 0 {
-		return nil, ErrNoKeyTypeIdentifier
-	}
-	if len(serialized) == 1 {
-		return nil, ErrEmptyInput
-	}
-	kt := KeyType(serialized[0])
-	if kt == KeyTypeKyber768 {
-		return nil, ErrKeyTypeKyber768Unsupported
-	}
-	if !validKeyType(kt) {
-		return nil, &BadKEMKeyTypeError{Value: serialized[0]}
+	kt, err := parseKeyType(serialized)
+	if err != nil {
+		return nil, err
 	}
 	dataLen := len(serialized) - 1
 	expected := expectedCiphertextSize(kt)

@@ -12,7 +12,6 @@ package zkgroup
 
 import (
 	"encoding/binary"
-	"encoding/hex"
 	"fmt"
 	"math/big"
 	"time"
@@ -236,15 +235,6 @@ func scalarFromBytesModOrder(input [32]byte) *ristretto255.Scalar {
 	return sc
 }
 
-// encodeRedemptionTime encodes a u32 redemption time as a ristretto255 scalar.
-// Matches Rust's encode_redemption_time: big-endian u32 in first 4 bytes of a
-// 32-byte array, then Scalar::from_bytes_mod_order.
-func encodeRedemptionTime(redemptionTime uint32) *ristretto255.Scalar {
-	var scalarBytes [32]byte
-	binary.BigEndian.PutUint32(scalarBytes[0:4], redemptionTime)
-	return scalarFromBytesModOrder(scalarBytes)
-}
-
 // encodeReceiptSerialBytes encodes receipt serial bytes as a scalar.
 // Matches Rust's encode_receipt_serial_bytes: first 16 bytes copied into a
 // 32-byte array, then Scalar::from_bytes_mod_order.
@@ -252,11 +242,6 @@ func encodeReceiptSerialBytes(serialBytes ReceiptSerialBytes) *ristretto255.Scal
 	var scalarBytes [32]byte
 	copy(scalarBytes[:16], serialBytes[:])
 	return scalarFromBytesModOrder(scalarBytes)
-}
-
-// hexEncode returns the hex encoding of src.
-func hexEncode(src []byte) string {
-	return hex.EncodeToString(src)
 }
 
 // Serialize encodes a byte slice with a leading reserved byte.

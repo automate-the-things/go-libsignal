@@ -14,6 +14,8 @@ import (
 	"crypto/aes"
 	goCipher "crypto/cipher"
 	"slices"
+
+	crypto "github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
 )
 
 // AESGCMNonceSize is the nonce size for AES-256-GCM.
@@ -26,24 +28,57 @@ const AESGCMNonceSize = 12
 // Rust source: rust/crypto/src/aes_gcm.rs:15
 const AESGCMTagSize = 16
 
+// checkGCMSizes checks the AES-256 key and GCM nonce lengths.
+func checkGCMSizes(key, nonce []byte) error {
+	if len(key) != 32 {
+		return &ErrInvalidKeyLength{Got: len(key), Expected: 32}
+	}
+	if len(nonce) != AESGCMNonceSize {
+		return &ErrInvalidNonceLength{Got: len(nonce), Expected: AESGCMNonceSize}
+	}
+	return nil
+}
+
+// newGCM returns the AES-GCM AEAD for key.
+func newGCM(key []byte) (goCipher.AEAD, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return goCipher.NewGCM(block)
+}
+
+// gcmStream is the state shared by the streaming encryptor and decryptor:
+// owned copies of the parameters and the data buffered so far.
+type gcmStream struct {
+	key   []byte
+	nonce []byte
+	aad   []byte
+	buf   []byte
+}
+
+func newGCMStream(key, nonce, aad []byte) (gcmStream, error) {
+	if err := checkGCMSizes(key, nonce); err != nil {
+		return gcmStream{}, err
+	}
+	return gcmStream{
+		key:   slices.Clone(key),
+		nonce: slices.Clone(nonce),
+		aad:   slices.Clone(aad),
+	}, nil
+}
+
 // AESGCMEncrypt encrypts plaintext with AES-256-GCM using the given key,
 // nonce, and additional authenticated data. Returns ciphertext || tag.
 //
 // key must be 32 bytes (AES-256).
 // nonce must be AESGCMNonceSize (12) bytes.
 func AESGCMEncrypt(key, nonce, plaintext, aad []byte) ([]byte, error) {
-	if len(key) != 32 {
-		return nil, &ErrInvalidKeyLength{Got: len(key), Expected: 32}
-	}
-	if len(nonce) != AESGCMNonceSize {
-		return nil, &ErrInvalidNonceLength{Got: len(nonce), Expected: AESGCMNonceSize}
-	}
-
-	block, err := aes.NewCipher(key)
-	if err != nil {
+	if err := checkGCMSizes(key, nonce); err != nil {
 		return nil, err
 	}
-	gcm, err := goCipher.NewGCM(block)
+
+	gcm, err := newGCM(key)
 	if err != nil {
 		return nil, err
 	}
@@ -57,31 +92,24 @@ func AESGCMEncrypt(key, nonce, plaintext, aad []byte) ([]byte, error) {
 // nonce must be AESGCMNonceSize (12) bytes.
 // ciphertext must include the 16-byte authentication tag appended at the end.
 func AESGCMDecrypt(key, nonce, ciphertext, aad []byte) ([]byte, error) {
-	if len(key) != 32 {
-		return nil, &ErrInvalidKeyLength{Got: len(key), Expected: 32}
-	}
-	if len(nonce) != AESGCMNonceSize {
-		return nil, &ErrInvalidNonceLength{Got: len(nonce), Expected: AESGCMNonceSize}
+	if err := checkGCMSizes(key, nonce); err != nil {
+		return nil, err
 	}
 	if len(ciphertext) < AESGCMTagSize {
 		return nil, &ErrCipherCiphertextTooShort{}
 	}
 
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	gcm, err := goCipher.NewGCM(block)
+	gcm, err := newGCM(key)
 	if err != nil {
 		return nil, err
 	}
 	return gcm.Open(nil, nonce, ciphertext, aad)
 }
 
-// AES256GCMEncryption is a streaming AES-256-GCM encryptor. It buffers
-// plaintext in-place via Encrypt and produces the authentication tag via
-// ComputeTag. The tag covers all data passed to Encrypt, authenticated
-// against the AAD supplied to NewAES256GCMEncryption.
+// AES256GCMEncryption is a streaming AES-256-GCM encryptor. Encrypt buffers
+// plaintext and ComputeTag seals it once at the end, because crypto/cipher
+// does not expose incremental GHASH. The tag covers all data passed to
+// Encrypt and the AAD supplied to NewAES256GCMEncryption.
 //
 // Mirrors Rust signal_crypto::Aes256GcmEncryption.
 // Rust source: rust/crypto/src/aes_gcm.rs:133-152
@@ -91,17 +119,9 @@ func AESGCMDecrypt(key, nonce, ciphertext, aad []byte) ([]byte, error) {
 //	enc, err := NewAES256GCMEncryption(key, nonce, aad)
 //	enc.Encrypt(chunk1)
 //	enc.Encrypt(chunk2)
-//	tag := enc.ComputeTag()
-//
-// AES256GCMEncryption accumulates plaintext chunks and finalises
-// encryption with authentication in ComputeTag. Since crypto/cipher.GCM
-// does not expose incremental GHASH, plaintext is buffered and sealed
-// once at the end.
+//	ciphertext, tag, err := enc.ComputeTag()
 type AES256GCMEncryption struct {
-	key   []byte
-	nonce []byte
-	aad   []byte
-	buf   []byte
+	gcmStream
 }
 
 // NewAES256GCMEncryption constructs a streaming AES-256-GCM encryptor.
@@ -113,23 +133,11 @@ type AES256GCMEncryption struct {
 // Mirrors Rust Aes256GcmEncryption::new(key, nonce, aad).
 // Rust source: rust/crypto/src/aes_gcm.rs:139-151
 func NewAES256GCMEncryption(key, nonce, aad []byte) (*AES256GCMEncryption, error) {
-	if len(key) != 32 {
-		return nil, &ErrInvalidKeyLength{Got: len(key), Expected: 32}
+	st, err := newGCMStream(key, nonce, aad)
+	if err != nil {
+		return nil, err
 	}
-	if len(nonce) != AESGCMNonceSize {
-		return nil, &ErrInvalidNonceLength{Got: len(nonce), Expected: AESGCMNonceSize}
-	}
-	keyCopy := make([]byte, len(key))
-	copy(keyCopy, key)
-	nonceCopy := make([]byte, len(nonce))
-	copy(nonceCopy, nonce)
-	aadCopy := make([]byte, len(aad))
-	copy(aadCopy, aad)
-	return &AES256GCMEncryption{
-		key:   keyCopy,
-		nonce: nonceCopy,
-		aad:   aadCopy,
-	}, nil
+	return &AES256GCMEncryption{st}, nil
 }
 
 // Encrypt encrypts buf in-place, appending the resulting ciphertext to the
@@ -150,15 +158,11 @@ func (e *AES256GCMEncryption) Encrypt(buf []byte) {
 // Mirrors Rust Aes256GcmEncryption::compute_tag(self) -> [u8; TAG_SIZE].
 // Rust source: rust/crypto/src/aes_gcm.rs:152
 func (e *AES256GCMEncryption) ComputeTag() (ciphertext []byte, tag [AESGCMTagSize]byte, err error) {
-	block, err := aes.NewCipher(e.key)
+	gcm, err := newGCM(e.key)
 	if err != nil {
 		return nil, tag, err
 	}
-	gcm, err := goCipher.NewGCM(block)
-	if err != nil {
-		return nil, tag, err
-	}
-	// Seal appends tag to ciphertext: output = nonce || ct || tag.
+	// Seal appends tag to ciphertext: output = ct || tag.
 	// We extract ct and tag.
 	sealed := gcm.Seal(nil, e.nonce, e.buf, e.aad)
 	ctLen := len(sealed) - AESGCMTagSize
@@ -170,7 +174,8 @@ func (e *AES256GCMEncryption) ComputeTag() (ciphertext []byte, tag [AESGCMTagSiz
 // AES256GCMDecryption is a streaming AES-256-GCM decryptor. Feed ciphertext
 // chunks via Decrypt, then call VerifyTag to authenticate and obtain the
 // plaintext. If the tag is invalid, VerifyTag returns ErrAESGCMAuthFailed and
-// the plaintext is zeroed.
+// the
+// buffered ciphertext is zeroed; no plaintext is returned.
 //
 // Mirrors Rust signal_crypto::Aes256GcmDecryption.
 // Rust source: rust/crypto/src/aes_gcm.rs:163-191
@@ -182,10 +187,7 @@ func (e *AES256GCMEncryption) ComputeTag() (ciphertext []byte, tag [AESGCMTagSiz
 //	dec.Decrypt(chunk2)
 //	plaintext, err := dec.VerifyTag(tag)
 type AES256GCMDecryption struct {
-	key   []byte
-	nonce []byte
-	aad   []byte
-	buf   []byte
+	gcmStream
 }
 
 // NewAES256GCMDecryption constructs a streaming AES-256-GCM decryptor.
@@ -197,23 +199,11 @@ type AES256GCMDecryption struct {
 // Mirrors Rust Aes256GcmDecryption::new(key, nonce, aad).
 // Rust source: rust/crypto/src/aes_gcm.rs:165-176
 func NewAES256GCMDecryption(key, nonce, aad []byte) (*AES256GCMDecryption, error) {
-	if len(key) != 32 {
-		return nil, &ErrInvalidKeyLength{Got: len(key), Expected: 32}
+	st, err := newGCMStream(key, nonce, aad)
+	if err != nil {
+		return nil, err
 	}
-	if len(nonce) != AESGCMNonceSize {
-		return nil, &ErrInvalidNonceLength{Got: len(nonce), Expected: AESGCMNonceSize}
-	}
-	keyCopy := make([]byte, len(key))
-	copy(keyCopy, key)
-	nonceCopy := make([]byte, len(nonce))
-	copy(nonceCopy, nonce)
-	aadCopy := make([]byte, len(aad))
-	copy(aadCopy, aad)
-	return &AES256GCMDecryption{
-		key:   keyCopy,
-		nonce: nonceCopy,
-		aad:   aadCopy,
-	}, nil
+	return &AES256GCMDecryption{st}, nil
 }
 
 // Decrypt appends ciphertext to the internal buffer for later authentication.
@@ -234,21 +224,12 @@ func (d *AES256GCMDecryption) Decrypt(buf []byte) {
 // Rust source: rust/crypto/src/aes_gcm.rs:186-191
 func (d *AES256GCMDecryption) VerifyTag(tag []byte) ([]byte, error) {
 	if len(tag) != AESGCMTagSize {
-		return nil, &ErrInvalidNonceLength{Got: len(tag), Expected: AESGCMTagSize}
+		return nil, &InvalidTagLengthError{Got: len(tag), Expected: AESGCMTagSize}
 	}
 
-	block, err := aes.NewCipher(d.key)
+	gcm, err := newGCM(d.key)
 	if err != nil {
-		for i := range d.buf {
-			d.buf[i] = 0
-		}
-		return nil, err
-	}
-	gcm, err := goCipher.NewGCM(block)
-	if err != nil {
-		for i := range d.buf {
-			d.buf[i] = 0
-		}
+		crypto.Zeroize(d.buf)
 		return nil, err
 	}
 
@@ -257,9 +238,7 @@ func (d *AES256GCMDecryption) VerifyTag(tag []byte) ([]byte, error) {
 	plaintext, err := gcm.Open(nil, d.nonce, combined, d.aad)
 	if err != nil {
 		// Zero out the internal buffer on authentication failure.
-		for i := range d.buf {
-			d.buf[i] = 0
-		}
+		crypto.Zeroize(d.buf)
 		return nil, &ErrAESGCMAuthFailed{}
 	}
 	return plaintext, nil

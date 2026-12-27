@@ -104,6 +104,20 @@ type CallLinkAuthCredentialResponse struct {
 	Proof *zkcredential.IssuanceProof
 }
 
+// newCallLinkAuthIssuanceBuilder returns the issuance proof builder that the
+// issuing and the receiving side of a call link auth credential share.
+func newCallLinkAuthIssuanceBuilder(
+	userID ServiceID,
+	redemptionTime Timestamp,
+) (*zkcredential.IssuanceProofBuilder, error) {
+	builder := zkcredential.NewIssuanceProofBuilder(callLinkAuthCredentialLabel)
+	if err := builder.AddAttribute(NewUIDStructFromServiceID(userID)); err != nil {
+		return nil, err
+	}
+	builder.AddPublicAttribute(redemptionTime)
+	return builder, nil
+}
+
 // IssueCallLinkAuthCredential issues a call link auth credential for a user.
 func IssueCallLinkAuthCredential(
 	userID ServiceID,
@@ -111,12 +125,10 @@ func IssueCallLinkAuthCredential(
 	params *GenericServerSecretParams,
 	randomness RandomnessBytes,
 ) (*CallLinkAuthCredentialResponse, error) {
-	uid := NewUIDStructFromServiceID(userID)
-	builder := zkcredential.NewIssuanceProofBuilder(callLinkAuthCredentialLabel)
-	if err := builder.AddAttribute(uid); err != nil {
+	builder, err := newCallLinkAuthIssuanceBuilder(userID, redemptionTime)
+	if err != nil {
 		return nil, err
 	}
-	builder.AddPublicAttribute(redemptionTime)
 
 	proof, err := builder.Issue(params.CredentialKey, randomness)
 	if err != nil {
@@ -137,12 +149,10 @@ func ReceiveCallLinkAuthCredential(
 		return nil, ErrVerificationFailure
 	}
 
-	uid := NewUIDStructFromServiceID(userID)
-	builder := zkcredential.NewIssuanceProofBuilder(callLinkAuthCredentialLabel)
-	if err := builder.AddAttribute(uid); err != nil {
+	builder, err := newCallLinkAuthIssuanceBuilder(userID, redemptionTime)
+	if err != nil {
 		return nil, err
 	}
-	builder.AddPublicAttribute(redemptionTime)
 
 	credential, err := builder.Verify(params.CredentialKey, response.Proof)
 	if err != nil {
@@ -264,6 +274,26 @@ type CreateCallLinkCredentialRequest struct {
 	PublicKey     *zkcredential.BlindingPublicKey
 }
 
+// newCreateCallLinkIssuanceBuilder returns the blinded issuance proof builder
+// that the issuing and the receiving side of a create call link credential share.
+func newCreateCallLinkIssuanceBuilder(
+	userID ServiceID,
+	timestamp Timestamp,
+	blindedRoomID *zkcredential.BlindedPoint,
+) (*zkcredential.BlindedIssuanceProofBuilder, error) {
+	builder := zkcredential.NewIssuanceProofBuilder(createCallLinkCredentialLabel)
+	builder.AddPublicAttribute(timestamp)
+	if err := builder.AddAttribute(NewUIDStructFromServiceID(userID)); err != nil {
+		return nil, err
+	}
+
+	blindedBuilder := zkcredential.NewBlindedIssuanceProofBuilder(builder)
+	if err := blindedBuilder.AddBlindedRevealedAttribute(blindedRoomID.StripNonce()); err != nil {
+		return nil, err
+	}
+	return blindedBuilder, nil
+}
+
 // Issue creates a blinded create call link credential.
 func (r *CreateCallLinkCredentialRequest) Issue(
 	userID ServiceID,
@@ -271,16 +301,8 @@ func (r *CreateCallLinkCredentialRequest) Issue(
 	params *GenericServerSecretParams,
 	randomness RandomnessBytes,
 ) (*CreateCallLinkCredentialResponse, error) {
-	uid := NewUIDStructFromServiceID(userID)
-	builder := zkcredential.NewIssuanceProofBuilder(createCallLinkCredentialLabel)
-	builder.AddPublicAttribute(timestamp)
-	if err := builder.AddAttribute(uid); err != nil {
-		return nil, err
-	}
-
-	blindedBuilder := zkcredential.NewBlindedIssuanceProofBuilder(builder)
-	blindedPoint := r.BlindedRoomID.StripNonce()
-	if err := blindedBuilder.AddBlindedRevealedAttribute(blindedPoint); err != nil {
+	blindedBuilder, err := newCreateCallLinkIssuanceBuilder(userID, timestamp, r.BlindedRoomID)
+	if err != nil {
 		return nil, err
 	}
 
@@ -311,16 +333,8 @@ func (ctx *CreateCallLinkCredentialRequestContext) Receive(
 		return nil, ErrVerificationFailure
 	}
 
-	uid := NewUIDStructFromServiceID(userID)
-	builder := zkcredential.NewIssuanceProofBuilder(createCallLinkCredentialLabel)
-	builder.AddPublicAttribute(response.Timestamp)
-	if err := builder.AddAttribute(uid); err != nil {
-		return nil, err
-	}
-
-	blindedBuilder := zkcredential.NewBlindedIssuanceProofBuilder(builder)
-	blindedPoint := ctx.BlindedRoomID.StripNonce()
-	if err := blindedBuilder.AddBlindedRevealedAttribute(blindedPoint); err != nil {
+	blindedBuilder, err := newCreateCallLinkIssuanceBuilder(userID, response.Timestamp, ctx.BlindedRoomID)
+	if err != nil {
 		return nil, err
 	}
 
@@ -421,14 +435,18 @@ func SerializeCreateCallLinkCredentialRequest(r *CreateCallLinkCredentialRequest
 }
 
 // DeserializeCreateCallLinkCredentialRequest deserializes a
-// CreateCallLinkCredentialRequest from raw bytes.
-// The serialized form is BlindedRoomID (64 bytes: D1+D2) + BlindingPublicKey (32 bytes).
-// Rust oracle: bincode reject_trailing_bytes() — exactly 96 bytes are accepted.
+// CreateCallLinkCredentialRequest from the 97-byte form that
+// SerializeCreateCallLinkCredentialRequest writes.
+// Rust oracle: bincode reject_trailing_bytes() — no other length is accepted.
 // rust/zkgroup/src/common/serialization.rs zkgroup_bincode_options().
 func DeserializeCreateCallLinkCredentialRequest(data []byte) (*CreateCallLinkCredentialRequest, error) {
-	if len(data) != 96 {
+	if len(data) != 97 {
 		return nil, &ZkGroupDeserializationFailure{TypeName: "CreateCallLinkCredentialRequest"}
 	}
+	if data[0] != 0x00 {
+		return nil, &ErrUnexpectedReservedByte{Value: data[0]}
+	}
+	data = data[1:]
 
 	blindedRoomID, err := zkcredential.DecodeBlindedPoint(data[0:64])
 	if err != nil {
@@ -454,10 +472,10 @@ func DeserializeCreateCallLinkCredentialRequest(data []byte) (*CreateCallLinkCre
 //
 //	[0x00]          reserved byte
 //	[8 bytes LE]    timestamp (u64, little-endian per bincode with_fixint_encoding)
-//	[variable]      BlindedIssuanceProof
+//	[variable]      BlindedIssuanceProof, with a u64 length before the poksho proof
 func EncodeCreateCallLinkCredentialResponse(r *CreateCallLinkCredentialResponse) []byte {
 	tsBytes := r.Timestamp.ToLeBytes()
-	proof := zkcredential.EncodeBlindedIssuanceProof(r.BlindedCredential)
+	proof := zkcredential.EncodeBlindedIssuanceProofBincode(r.BlindedCredential)
 	out := make([]byte, 0, 1+8+len(proof))
 	out = append(out, 0x00) // reserved byte
 	out = append(out, tsBytes[:]...)
@@ -485,8 +503,8 @@ func DecodeCreateCallLinkCredentialResponse(data []byte) (*CreateCallLinkCredent
 	ts := TimestampFromLeBytes(tsBytes)
 	data = data[8:]
 
-	proof, err := zkcredential.DecodeBlindedIssuanceProof(data)
-	if err != nil {
+	proof, consumed, err := zkcredential.DecodeBlindedIssuanceProofBincode(data)
+	if err != nil || consumed != len(data) {
 		return nil, &ZkGroupDeserializationFailure{TypeName: "CreateCallLinkCredentialResponse"}
 	}
 

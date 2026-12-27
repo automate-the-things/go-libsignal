@@ -1,5 +1,4 @@
-// Package cipher provides symmetric encryption primitives used by the Signal
-// protocol. This file implements POLYVAL, the universal hash function used by
+// This file implements POLYVAL, the universal hash function used by
 // AES-GCM-SIV (RFC 8452, Section 3).
 //
 // POLYVAL is defined in terms of GHASH with byte-order conversions. From
@@ -15,6 +14,7 @@
 // For production use at scale, the carry-less multiplication should be
 // replaced with architecture-specific assembly (PCLMULQDQ on x86-64,
 // PMULL on ARM64).
+
 package cipher
 
 import (
