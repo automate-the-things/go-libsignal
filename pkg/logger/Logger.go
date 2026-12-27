@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 )
 
-// loggerValue holds the atomic storage for the active Loggable.
+// loggerHolder holds the atomic storage for the active Loggable.
 // atomic.Value requires the same concrete type on every Store call, so we
 // store a *loggerHolder rather than a bare interface.
 type loggerHolder struct {
