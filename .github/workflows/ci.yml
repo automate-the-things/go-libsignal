@@ -88,7 +88,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
 
       # This job runs the same memguard-heavy tests as `test` below, so it
       # needs the same RLIMIT_MEMLOCK, raised the same way in the test step.
@@ -141,7 +141,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache: true
 
       - name: Conformance fixture manifest
@@ -218,7 +218,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache: true
 
       # Same reasoning as the Test job: these drive full sessions and hold many
@@ -267,7 +267,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache: true
 
       - name: Build all packages
@@ -281,7 +281,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache: true
 
       - name: Verify module integrity
@@ -394,7 +394,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache: true
 
       # gofmt and vet are part of the template's Lint job and of `make ci`;
@@ -440,7 +440,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache: true
 
       # memguard-heavy like the Test job (TestGroupSessionBuilder panics at
@@ -484,7 +484,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache: true
 
       - name: Build examples
@@ -501,7 +501,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache: true
 
       # The gate is only worth running if it still fails closed: this proves it
