@@ -13,10 +13,10 @@ import (
 	"github.com/jeremyhahn/go-libsignal/pkg/serialize"
 )
 
-// This test sends many group messages through a store that keeps serialized
-// records and decodes a new record for every load, and checks that the process
-// does not hold more locked memory afterwards. It reads VmLck from
-// /proc/self/status, as the record packages do.
+// These tests create many groups and send many group messages through a store
+// that keeps serialized records and decodes a new record for every load, and
+// check that the process does not hold more locked memory afterwards. They
+// read VmLck from /proc/self/status, as the record packages do.
 
 const groupReleaseAttempts = 32
 
@@ -42,13 +42,17 @@ func groupLockedKB(t *testing.T) int {
 }
 
 // decodingSenderKeyStore keeps serialized records. Each load decodes a new
-// record that the store does not keep; the store releases it at the next load
-// for the same name, once the call that loaded it has returned.
+// record that the store does not keep. The store releases that record, and a
+// record StoreSenderKey received that it did not hand out (the first record
+// GroupSessionBuilder makes for a name), at the next load for the same name,
+// once the call that loaded or stored it has returned, or in close.
 type decodingSenderKeyStore struct {
 	serializer *serialize.Serializer
 	records    map[string][]byte
 	lent       map[string]*groupRecord.SenderKey
+	received   map[string]map[*groupRecord.SenderKey]bool
 	handedOut  []*groupRecord.SenderKey
+	stored     []*groupRecord.SenderKey
 }
 
 func newDecodingSenderKeyStore(serializer *serialize.Serializer) *decodingSenderKeyStore {
@@ -56,6 +60,7 @@ func newDecodingSenderKeyStore(serializer *serialize.Serializer) *decodingSender
 		serializer: serializer,
 		records:    make(map[string][]byte),
 		lent:       make(map[string]*groupRecord.SenderKey),
+		received:   make(map[string]map[*groupRecord.SenderKey]bool),
 	}
 }
 
@@ -64,14 +69,21 @@ func (s *decodingSenderKeyStore) StoreSenderKey(name *protocol.SenderKeyName, ke
 	if err != nil {
 		return err
 	}
-	s.records[name.GroupID()+name.Sender().String()] = serialized
+	key := name.GroupID() + name.Sender().String()
+	s.records[key] = serialized
+	s.stored = append(s.stored, keyRecord)
+	if keyRecord != s.lent[key] {
+		if s.received[key] == nil {
+			s.received[key] = make(map[*groupRecord.SenderKey]bool)
+		}
+		s.received[key][keyRecord] = true
+	}
 	return nil
 }
 
 func (s *decodingSenderKeyStore) LoadSenderKey(name *protocol.SenderKeyName) (*groupRecord.SenderKey, error) {
 	key := name.GroupID() + name.Sender().String()
-	s.lent[key].Destroy()
-	delete(s.lent, key)
+	s.releaseFor(key)
 	serialized, ok := s.records[key]
 	if !ok {
 		return nil, nil
@@ -85,10 +97,66 @@ func (s *decodingSenderKeyStore) LoadSenderKey(name *protocol.SenderKeyName) (*g
 	return loaded, nil
 }
 
+func (s *decodingSenderKeyStore) releaseFor(key string) {
+	s.lent[key].Destroy()
+	delete(s.lent, key)
+	for received := range s.received[key] {
+		received.Destroy()
+	}
+	delete(s.received, key)
+}
+
 func (s *decodingSenderKeyStore) close() {
-	for key, lent := range s.lent {
-		lent.Destroy()
-		delete(s.lent, key)
+	for key := range s.lent {
+		s.releaseFor(key)
+	}
+	for key := range s.received {
+		s.releaseFor(key)
+	}
+}
+
+// assertStoreReleasedAll checks, after close, that every record the store
+// handed out or received has been released.
+func assertStoreReleasedAll(t *testing.T, s *decodingSenderKeyStore) {
+	t.Helper()
+	for i, handedOut := range s.handedOut {
+		if !handedOut.IsEmpty() {
+			t.Errorf("record %d handed out by the store was not released", i)
+		}
+	}
+	for i, stored := range s.stored {
+		if !stored.IsEmpty() {
+			t.Errorf("record %d passed to StoreSenderKey was not released", i)
+		}
+	}
+}
+
+func TestGroupSessionBuilderRepeatedCreationKeepsLockedMemoryFlat(t *testing.T) {
+	serializer := newTestSerializer()
+
+	// The baseline comes before the first creation: a record that nobody
+	// releases is a cost of creation itself.
+	before := groupLockedKB(t)
+	for i := 0; i < groupReleaseAttempts; i++ {
+		name := protocol.NewSenderKeyName("creation-group-"+strconv.Itoa(i), protocol.NewSignalAddress("alice", 1))
+		aliceStore := newDecodingSenderKeyStore(serializer)
+		skdm, err := NewGroupSessionBuilder(aliceStore, serializer).Create(testDistributionID, name)
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		bobStore := newDecodingSenderKeyStore(serializer)
+		if err := NewGroupSessionBuilder(bobStore, serializer).Process(name, skdm); err != nil {
+			t.Fatalf("Process: %v", err)
+		}
+		skdm.Release()
+		for _, s := range []*decodingSenderKeyStore{aliceStore, bobStore} {
+			s.close()
+			assertStoreReleasedAll(t, s)
+		}
+	}
+	if growth := groupLockedKB(t) - before; growth > groupReleaseToleranceKB {
+		t.Errorf("locked memory grew by %d kB over %d group creations (tolerance %d kB)",
+			growth, groupReleaseAttempts, groupReleaseToleranceKB)
 	}
 }
 
@@ -161,6 +229,7 @@ func TestSenderKeyDestroyIsIdempotentAndNilSafe(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	skdm.Release()
+	defer keyStore.close()
 
 	loaded, err := keyStore.LoadSenderKey(name)
 	if err != nil || loaded == nil {

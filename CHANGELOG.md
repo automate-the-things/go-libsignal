@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Destroy()` on `DeferredActions.SessionRecord` in this case too. A caller
   whose store keeps the record it receives leaves it alone. Every other error
   still comes with nil actions.
+- `GroupSessionBuilder.Create` and `Process` release the sender key record
+  they made for an unknown name when `StoreSenderKey` refuses it. The
+  `examples/group-messaging` store releases a record `StoreSenderKey`
+  received and did not hand out, such as that first record, at the next load
+  for the name or in its new `close`, once even when it receives it twice.
 
 ### Security
 
