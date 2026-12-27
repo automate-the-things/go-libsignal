@@ -104,9 +104,12 @@ and computed fixtures with the upstream files they were derived from.
 
 ### Extracted, computed and synthetic fixtures
 
-No script regenerates these. For each one, read the upstream file named in the manifest and compare
-it with the old pin. Update the fixture by hand if its values changed, and update
-`upstream_must_contain` if the upstream text moved or was reworded.
+No script regenerates these. For each extracted or computed fixture, read the upstream file named in
+the manifest and compare it with the old pin. Update the fixture by hand if its values changed, and
+update `upstream_must_contain` if the upstream text moved or was reworded.
+
+A synthetic fixture has an empty `upstream`, so there is no file to compare. Check that it still
+does what its `purpose` says and that the Go code still returns the error named there.
 
 ### Manifest
 

@@ -55,7 +55,7 @@ Every error is an `*Error`. `errors.Is` matches by kind against these sentinels,
 
 | Sentinel | Condition |
 |---|---|
-| `ErrInvalidKeySize` | the key size is below `MinKeyBits` |
+| `ErrInvalidKeySize` | `CreateRSAPrivateKey` or `CreateRSAPrivateKeyPEM` got a key size of 1 to 2047 |
 | `ErrKeyGeneration` | RSA key generation failed |
 | `ErrUnsupportedFormat` | unknown key format |
 | `ErrKeyParsing` | the private key does not parse, or is not RSA |

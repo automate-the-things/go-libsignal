@@ -214,7 +214,7 @@ The Sparse Post-Quantum Ratchet uses a two-phase version negotiation:
 
 If the configured minimum version is V1, the first `Send` resolves the negotiation to V1 at once.
 
-This maintains backward compatibility with peers that do not support post-quantum ratcheting.
+Only a minimum version of V0 accepts a peer that does not support post-quantum ratcheting. `InitialState` sets the minimum to V1, and `pkg/session` uses it for new sessions, so a default session returns an error for an empty PQR message from such a peer.
 
 ## Bounded Deserialization
 

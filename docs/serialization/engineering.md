@@ -41,14 +41,14 @@
 
 The version byte is `(message_version << 4) | current_version`. The low nibble is `CurrentVersion`, or `SenderKeyCurrentVersion` for the two group types. Readers take the version from the high nibble.
 
-| Message | Wire format | Shortest accepted input |
+| Message | Wire format | Minimum length for the initial framing check |
 |---|---|---|
 | `SignalMessage` | `version_byte \|\| protobuf_body \|\| mac(8)` | More than 8 bytes after the version byte |
 | `PreKeySignalMessage` | `version_byte \|\| protobuf_body` | 1 byte |
 | `SenderKeyMessage` | `version_byte \|\| protobuf_body \|\| signature(64)` | 65 bytes |
 | `SenderKeyDistributionMessage` | `version_byte \|\| protobuf_body` | 1 byte |
 
-Shorter input returns `*MessageDeserializeError`. A `PreKeySignalMessage` has no MAC of its own, because the `SignalMessage` inside has one. Its Kyber fields are read if they are present.
+Shorter input returns `*MessageDeserializeError`. Input that passes this check must still have a valid body: for example, 1 byte is not a complete `PreKeySignalMessage` or `SenderKeyDistributionMessage`, and 65 bytes are not a complete `SenderKeyMessage`. A `PreKeySignalMessage` has no MAC of its own, because the `SignalMessage` inside has one. Its Kyber fields are read if they are present.
 
 ### Required fields
 

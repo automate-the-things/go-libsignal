@@ -23,9 +23,9 @@ func CreateRSAPrivateKeyPEM(bits int, format KeyFormat) ([]byte, error)
 func GenerateRSASigner(bits int) (keyops.RSASigner, error)
 ```
 
-`CreateRSAPrivateKey` returns DER. `CreateRSAPrivateKeyPEM` returns PEM. A key size below `MinKeyBits` gives `ErrInvalidKeySize`.
+`CreateRSAPrivateKey` returns DER. `CreateRSAPrivateKeyPEM` returns PEM. Both use `DefaultKeyBits` for a key size of zero or less, and return `ErrInvalidKeySize` for a key size of 1 to 2047.
 
-`GenerateRSASigner` returns a signer and no key bytes. `keyops.RSASigner` in `pkg/crypto/keyops` is a `crypto.Signer` with a `Destroy` method. Call `Destroy` after use.
+`GenerateRSASigner` returns a signer and no key bytes. It uses `DefaultKeyBits` for every key size below `MinKeyBits`, and does not return `ErrInvalidKeySize`. `keyops.RSASigner` in `pkg/crypto/keyops` is a `crypto.Signer` with a `Destroy` method. Call `Destroy` after use.
 
 ## Create a certificate
 
@@ -83,7 +83,7 @@ Match the kind with `errors.Is` and one of these sentinels:
 
 | Sentinel | Condition |
 |---|---|
-| `ErrInvalidKeySize` | the key size is below `MinKeyBits` |
+| `ErrInvalidKeySize` | `CreateRSAPrivateKey` or `CreateRSAPrivateKeyPEM` got a key size of 1 to 2047 |
 | `ErrUnsupportedFormat` | the `KeyFormat` is not one of the two constants |
 | `ErrKeyGeneration` | the key cannot be generated or encoded |
 | `ErrKeyParsing` | the DER is not an RSA private key |
