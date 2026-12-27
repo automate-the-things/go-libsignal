@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `session.Builder.Process` returns `*store.ErrStoreNotFound` when the Kyber
+  pre-key store returns no record and no error for the message's Kyber
+  pre-key ID.
+
 ### Security
 
 - Bumped `golang.org/x/net` from v0.62.0 to v0.64.0 in the `tools/` module
@@ -28,8 +34,8 @@ packages that return key material.
   `Secret` with no material lends a nil slice.
 - **`pkg/util/crypto/secret/secrettest`** has test helpers that compare secrets
   inside `WithBytes`, such as `Equal`, `SameAs` and `Zeroed`.
-- `SenderKeyDistributionMessage.Release`,
-  `protocol.NewSenderKeyDistributionMessageFromSecret` and
+- `SenderKeyDistributionMessage.Release` and
+  `NewSenderKeyDistributionMessageFromSecret` in `pkg/protocol`, and
   `SenderChainKey.SeedSecret` in `pkg/groups/ratchet`.
 - Errors for missing key material: `accountkeys.ErrInvalidBackupKey`,
   `chain.ErrEmptyChainKey`, `chain.ErrEmptySeed`, `chain.ErrDestroyedChainKey`,
@@ -131,11 +137,9 @@ No changes. This tag is the same commit as 0.3.0-alpha.
   module, so none of it enters the package graph, and it is not a releasable
   submodule. `make staticcheck-latest`, the CI discovery gate, now builds the
   latest staticcheck against the latest x/tools in a throwaway module.
-- **`docs/README.md`, the documentation status banners and
-  `.serena/project.yml`** (#56). `docs/README.md` indexes the documents under
-  `docs/`; each document now opens with a `Status: REFERENCE` banner and its
-  last-verified date; `.serena/project.yml` is the project's Serena
-  configuration (Go, UTF-8).
+- **`docs/README.md` and the documentation status banners** (#56).
+  `docs/README.md` indexes the documents under `docs/`; each document now
+  opens with a `Status: REFERENCE` banner and its last-verified date.
 
 ### Changed
 
@@ -225,7 +229,7 @@ No changes. This tag is the same commit as 0.3.0-alpha.
   and `ratchet.NewStructFromSenderMessageKey` return `(T, error)` instead of
   `T`, and reject an absent sender chain key with the typed
   `*ratchet.MissingKeyError` rather than panicking out of a locked-memory
-  allocation on input an attacker can supply.
+  allocation on malformed input.
 - `ecc.GuardPrivateKey` replaces the unexported helper that was duplicated
   between the 1:1 and group record layers. It lives in `pkg/ecc` because both
   need exactly this conversion and neither package can import the other.
@@ -233,8 +237,8 @@ No changes. This tag is the same commit as 0.3.0-alpha.
   `message.NewKeysFromStruct` and `message.NewStructFromKeys` return
   `(T, error)` instead of `T`. Moving guarded material can fail, and these
   constructors previously had nowhere to say so — a structure carrying no
-  chain key panicked out of a locked-memory allocation on input an attacker
-  could supply. They now return the typed `*chain.MissingKeyError` /
+  chain key panicked out of a locked-memory allocation on malformed input.
+  They now return the typed `*chain.MissingKeyError` /
   `*message.MissingKeyError` and fail closed.
 - `parseIntelRootKey` and `parseAttestKey` build the DCAP public key with
   `ecdsa.ParseUncompressedPublicKey` instead of validating the point through
@@ -247,9 +251,10 @@ No changes. This tag is the same commit as 0.3.0-alpha.
 - `checkMP4BoxDepth` looks the box type up directly in `containerBoxTypes`
   rather than materialising a string first, which the compiler lowers to an
   allocation-free map lookup (`pkg/media`).
-- The declared Go toolchain is 1.26.7, the latest 1.26.x, in `go.mod`, every CI
-  workflow and the interop test image. This is routine currency rather than a
-  fix: `govulncheck` is clean against the go1.26.6 standard library.
+- The declared Go toolchain moved from 1.26.6 to 1.26.7, the latest 1.26.x, in
+  `go.mod`, every CI workflow and the interop test image; superseded by 1.27.2,
+  see the first Changed entry above. This was routine currency rather than a
+  fix: `govulncheck` was clean against the go1.26.6 standard library.
 
 ### Fixed
 
@@ -388,14 +393,11 @@ breakage lives in MINOR. See
   `NewPendingKeyExchangeFromStruct`, `NewStateFromStructure` and
   `NewSessionFromStructure` previously abandoned the well formed components of
   a malformed persisted record; because memguard registers no finalizer, those
-  buffers stayed mlock'd for the life of the process, so a peer able to supply
-  malformed records could drain the process's `RLIMIT_MEMLOCK` allowance
-  (`pkg/state/record`).
+  buffers stayed mlock'd for the life of the process (`pkg/state/record`).
 - A decrypt that fails now releases the working clone it rolls back to, and
   the message keys it had taken out of that clone. Every failed decryption —
   a replay, a corrupted ciphertext — previously stranded a whole session
-  state's worth of locked buffers, so any peer could drain the process's
-  `RLIMIT_MEMLOCK` allowance one message at a time (`pkg/session`,
+  state's worth of locked buffers (`pkg/session`,
   `record.State.DiscardClone`). `record.Session.Copy` likewise releases the
   clones it made when a later one fails.
 - A decrypt that succeeds now releases the material the commit supersedes, via
@@ -410,8 +412,7 @@ breakage lives in MINOR. See
 - Archiving a session releases the state it evicts. `record.Session.PromoteState`
   drops the oldest archived state once the archive is full, and that state owns
   a root key, PQ ratchet state, chain keys, ratchet private keys and message
-  keys — a peer that establishes sessions could strand all of it, one archive
-  eviction per session (`pkg/state/record`).
+  keys, which stayed locked before (`pkg/state/record`).
 - A successful backup read hands the media root backup key to the caller in
   guarded memory, so `backup.ValidatedReadResult` now owns it and has a
   `Destroy`. Without one, every validated remote backup left its key locked for
@@ -539,7 +540,7 @@ with Rust libsignal pinned at `RUST_REV = 98915c442d814cd420f4e1a15630ade0d48e66
   SealedSenderV1, SealedSenderV2, SenderKey, Backup (both directions) via
   `make interop-live`
 - Rust-test ports in `pkg/incrementalmac/rust_vectors_test.go`, sender-key state
-  machine, `tests/interop/rust_integration_test.go`, full backup-frame unit suite,
+  machine, `pkg/session/rust_integration_test.go`, full backup-frame unit suite,
   Rust XEdDSA KAT, RFC 7748/8032/4231/5869/8452 vectors
 - Property-based session tests (rapid framework)
 - Forensic audit clean (0 HIGH findings across 10 categories)
@@ -578,7 +579,9 @@ with Rust libsignal pinned at `RUST_REV = 98915c442d814cd420f4e1a15630ade0d48e66
   documented exclusions in `staticcheck.conf` with an explanatory rationale and
   will be addressed alongside the v1.0 API freeze.
 
-[Unreleased]: https://github.com/jeremyhahn/go-libsignal/compare/v0.3.0-alpha...HEAD
+[Unreleased]: https://github.com/jeremyhahn/go-libsignal/compare/v0.3.2-alpha...HEAD
+[0.3.2-alpha]: https://github.com/jeremyhahn/go-libsignal/compare/v0.3.1-alpha...v0.3.2-alpha
+[0.3.1-alpha]: https://github.com/jeremyhahn/go-libsignal/compare/v0.3.0-alpha...v0.3.1-alpha
 [0.3.0-alpha]: https://github.com/jeremyhahn/go-libsignal/compare/v0.2.0-alpha...v0.3.0-alpha
 [0.2.0-alpha]: https://github.com/jeremyhahn/go-libsignal/compare/v0.1.2-alpha...v0.2.0-alpha
 [0.1.0]: https://github.com/jeremyhahn/go-libsignal/releases/tag/v0.1.0
