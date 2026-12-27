@@ -131,6 +131,7 @@ func TestOPRFBackup4WipeRequests(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("read Output: %v", err)
 	}
+	defer crypto.Zeroize(before)
 
 	for _, request := range backup.Requests {
 		crypto.Zeroize(request)
@@ -147,6 +148,7 @@ func TestOPRFBackup4WipeRequests(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("read Output after the wipe: %v", err)
 	}
+	defer crypto.Zeroize(after)
 	if !bytes.Equal(before, after) {
 		t.Error("wiping the requests changed Output")
 	}
