@@ -1,6 +1,6 @@
 # Secure value recovery
 
-> **Status: NORMATIVE** · Scope: backup and restore of a secret behind a PIN or password, with several enclave servers · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: backup and restore of a secret behind a PIN or password, with several enclave servers · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 Secure value recovery (SVR) lets a user recover a secret with a PIN. The servers limit the number of guesses, so a short PIN is safe enough. Version 4 of the protocol splits the secret across several servers with an oblivious pseudorandom function (OPRF) over Ristretto255. When the shares go to two or more independent servers, no single server learns the PIN or the secret.
