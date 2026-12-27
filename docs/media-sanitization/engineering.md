@@ -71,7 +71,7 @@ Rules:
 - Fragmented files are rejected. There must be exactly one `mdat` box. `SanitizeMP4` checks that it lies inside the input. Use `SanitizeMP4WithCompoundedMdat` only for an `mdat` box with size 0.
 - Each data reference must be a `url ` entry that is marked as self-contained or has no location. `urn ` entries, external references and unknown entries are rejected.
 - When `moov` moves, the chunk offsets in `stco` and `co64` are shifted. An `stco` box becomes `co64` when an offset does not fit in 32 bits. An offset below zero is rejected.
-- Container nesting is limited to `maxBoxDepth`, 32. The check is iterative and runs before the recursive parser of `github.com/Eyevinn/mp4ff`.
+- The depth check looks for the box types in `containerBoxTypes`. It rejects such a box that it finds at nesting level 32 (`maxBoxDepth`) or deeper; a top-level box is at level 1. The check is iterative and runs before the recursive parser of `github.com/Eyevinn/mp4ff`.
 - The `moov` box is limited to `maxMetadataSize`, 300 MiB.
 
 ## WebP
@@ -80,10 +80,10 @@ The checks follow `webpsan` 0.5.3:
 
 - The file starts with `RIFF` and `WEBP`. The declared size must match the data length exactly, and is at most `maxWebPFileLen`, `0xFFFFFFFD`.
 - The first chunk is `VP8 `, `VP8L` or `VP8X`. Unknown chunks are rejected, and a pad byte must be zero.
-- A `VP8L` chunk has signature `0x2F` and version 0. The whole lossless bitstream is validated: prefix codes, transforms, back references and the color cache. The same check covers lossless `ALPH` data. The code is in `pkg/media/lossless.go`.
+- A `VP8L` chunk has signature `0x2F` and version 0. The check of the lossless bitstream covers the transforms, the color cache sizes and the prefix codes, and also the back references and color cache indexes in the transform images and in the image that selects the prefix codes. The same check covers `ALPH` data that has the lossless flag, with the dimensions of the canvas. The code is in `pkg/media/lossless.go`.
 - A `VP8X` chunk has exactly 10 bytes, with its three reserved bytes zero, and at most 2^32-1 canvas pixels.
 - `ICCP`, image data, `EXIF` and `XMP ` come in this order, and each metadata chunk is present only if its flag is set.
-- A still image is an optional `ALPH` followed by `VP8 `, or a `VP8L` without `ALPH`. The dimensions of a `VP8L` chunk must match the canvas.
+- A still image with the alpha flag is an `ALPH` followed by `VP8 `. Without this flag it is a `VP8 ` or a `VP8L`, and an `ALPH` is rejected. The dimensions of a `VP8L` chunk must match the canvas.
 - An animated image has an `ANIM` chunk of at least 6 bytes and at least one `ANMF` chunk of at least 16 bytes.
 
 The output is a copy of the input.
@@ -132,4 +132,4 @@ An invalid lossless bitstream also returns a `*MediaValidationError`. Its `Detai
 
 ## Tests
 
-`pkg/media/webpsan_conformance_test.go`, `pkg/media/lossless_parity_test.go`, `pkg/media/conformance_test.go` and `pkg/media/chunk_offset_conformance_test.go` check the behaviour against the Rust reference implementation.
+`pkg/media/webpsan_conformance_test.go`, `pkg/media/lossless_parity_test.go`, `pkg/media/conformance_test.go` and `pkg/media/chunk_offset_conformance_test.go` are Go tests with fixed or built inputs and expected results. Many cases are ports of the `webpsan` tests and of the Java tests of libsignal. The tests do not run the Rust reference implementation.

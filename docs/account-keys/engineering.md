@@ -63,10 +63,10 @@ Both fields are `*secret.Secret`. The Argon2id output moves into guarded memory 
 ### PIN normalization
 
 1. Remove leading and trailing whitespace.
-2. If every remaining character is a Unicode decimal digit, replace each one with its ASCII digit. For example, the Arabic-Indic digits U+0660 to U+0669 become `0` to `9`. A PIN that contains any other character skips this step. The mathematical digits U+1D7D8 to U+1D7FF are an exception: the code replaces them with other characters, not with `0` to `9`. Convert them to ASCII digits before the call.
+2. If every remaining character is a Unicode decimal digit, replace each one with its ASCII digit. For example, the Arabic-Indic digits U+0660 to U+0669 become `0` to `9`. A PIN that contains any other character skips this step. The digits U+1D7D8 to U+1D7FF (mathematical) and U+116DA to U+116E3 (Myanmar) are an exception: the code replaces them with other characters, not with `0` to `9`. Convert them to ASCII digits before the call.
 3. Apply NFKD normalization.
 
-Except for these mathematical digits, this follows the steps of the Rust reference implementation.
+Except for these digits, this follows the steps of the Rust reference implementation.
 
 ### Salt
 
