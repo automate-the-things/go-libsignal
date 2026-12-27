@@ -15,6 +15,7 @@ import (
 
 // BackupConnectionDelay is the stagger delay between initiating parallel
 // connections to multiple SVRB backends, avoiding a thundering herd.
+// SvrBNetClient does not apply it; an SvrBConnector may.
 const BackupConnectionDelay = 50 * time.Millisecond
 
 // SvrBErrorKind categorizes SVRB-specific errors.
@@ -186,7 +187,7 @@ type SvrBBackuper interface {
 // SvrBRestorer restores a secret from SVRB servers using a password.
 type SvrBRestorer interface {
 	// Restore performs a two-phase OPRF restore, returning the encryption
-	// key secret.
+	// key secret, which the caller must Destroy when done with it.
 	Restore(ctx context.Context, password []byte) (*secret.Secret, error)
 }
 
@@ -260,7 +261,8 @@ func (c *SvrBNetClient) Prepare(password []byte, maxTries uint32) (*svr.OPRFBack
 
 // Finalize sends backup requests to all connected servers. It establishes
 // connections, sends each request to its corresponding server, and collects
-// responses.
+// responses. It fails if any server connection fails or if the number of
+// requests differs from the number of connections.
 func (c *SvrBNetClient) Finalize(ctx context.Context, backup *svr.OPRFBackup4) error {
 	transports, connErrs, err := c.connectAll(ctx)
 	if err != nil {
@@ -292,6 +294,8 @@ func (c *SvrBNetClient) Finalize(ctx context.Context, backup *svr.OPRFBackup4) e
 }
 
 // Restore performs a two-phase OPRF restore to recover the encryption key.
+// It fails if any server connection fails. The caller must Destroy the
+// returned secret when done with it.
 func (c *SvrBNetClient) Restore(ctx context.Context, password []byte) (*secret.Secret, error) {
 
 	transports, connErrs, err := c.connectAll(ctx)
@@ -343,7 +347,8 @@ func (c *SvrBNetClient) Restore(ctx context.Context, password []byte) (*secret.S
 	return output, nil
 }
 
-// Query returns the minimum tries remaining across all servers.
+// Query returns the minimum tries remaining across all servers. It fails if
+// any server connection fails.
 func (c *SvrBNetClient) Query(ctx context.Context) (uint32, error) {
 	transports, connErrs, err := c.connectAll(ctx)
 	if err != nil {

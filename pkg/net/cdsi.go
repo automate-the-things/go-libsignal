@@ -104,13 +104,13 @@ type CdsiLookupResponseEntry struct {
 	PNI [16]byte
 }
 
-// HasACI returns true if the entry has a non-nil ACI.
+// HasACI reports whether the entry's ACI is not all zero bytes.
 func (e *CdsiLookupResponseEntry) HasACI() bool {
 	var zero [16]byte
 	return e.ACI != zero
 }
 
-// HasPNI returns true if the entry has a non-nil PNI.
+// HasPNI reports whether the entry's PNI is not all zero bytes.
 func (e *CdsiLookupResponseEntry) HasPNI() bool {
 	var zero [16]byte
 	return e.PNI != zero
@@ -183,7 +183,8 @@ func SerializeAciAndAccessKeys(pairs []AciAndAccessKey) []byte {
 // DeserializeLookupResponseEntries decodes a packed byte slice from a CDSI
 // server response into individual response entries.
 // It returns an error if the byte slice length is not a multiple of
-// LookupResponseEntrySerializedLen. An entry with a zero E164 is skipped.
+// LookupResponseEntrySerializedLen. An entry with a zero E164 is skipped
+// without an error, so the result can hold fewer entries than the input.
 func DeserializeLookupResponseEntries(data []byte) ([]CdsiLookupResponseEntry, error) {
 	if len(data)%LookupResponseEntrySerializedLen != 0 {
 		return nil, &CdsiSerializeError{
