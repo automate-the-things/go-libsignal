@@ -1,6 +1,6 @@
 # FIPS 140-3 posture
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: REFERENCE** · Last verified: 2026-12-27
 > As-built description of go-libsignal code owned by this repository.
 
 This document records what the repository's FIPS gate checks, what it cannot
@@ -215,8 +215,9 @@ fails the audit too, so the list cannot rot into a blanket permission.
 **Each entry pins a count, not just a permission.** `pkg/ecc/Curve.go` is
 registered for *two* occurrences of X25519, not for X25519 in general. Every
 import of a denied package and every qualified reference into one is its own
-occurrence. The two in that file are the import and one call, so a second X25519
-call added anywhere in that file fails the audit until the
+occurrence. The two in that file are the import of `x/crypto/curve25519` and
+one `curve25519.ScalarBaseMult` call, so a second call into that package added
+anywhere in that file fails the audit until the
 count is raised deliberately — the same justification a new entry needs, in a
 diff a reviewer can see. The count is pinned in both directions: leaving it
 above the file's actual uses fails too, so an exemption cannot outlive the code
@@ -228,7 +229,7 @@ import would then stand in for any number of uses.
 
 Counting qualified references is exact for a direct call and blind to everything
 else. Once `pkg/kdf/HKDF.go` holds a `curve25519.X25519` call, a package that
-calls `kdf.DeriveSecrets` performs an X25519 operation while adding no selector
+calls `kdf.CalculateSharedSecret` performs an X25519 operation while adding no selector
 anywhere — so no count rises, and nothing appears in a diff. A function-valued
 alias behaves the same way: `agree := curve25519.X25519` counts once, and every
 later invocation of `agree` counts not at all. Both shapes can also escape the
@@ -384,7 +385,8 @@ exemption at all. Their fixtures use these lengths:
 
 Each file below carries the build constraint `!fips140only`, which removes it
 from the FIPS job only. `make test` still runs every one of them except
-`pkg/session/proptest_session_test.go`, which `make test-proptest` runs. Each
+`pkg/session/proptest_session_test.go`, which `make test-proptest` runs, and
+`pkg/session/decrypt_locked_memory_linux_test.go`, which builds on Linux only. Each
 file has a header comment naming the primitive and the citation, except four:
 `pkg/groups/create_release_test.go`, `pkg/groups/process_wipe_test.go`,
 `pkg/keys/root/empty_root_key_test.go` and `pkg/protocol/skdm_release_test.go`.
