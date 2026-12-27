@@ -21,7 +21,7 @@ The backup client is the one service with an implementation in the package, `Svr
 
 ## Certificate pinning
 
-Direct connections to Signal hosts do not trust the certificate store of the system. They trust only the root certificates that the package embeds. The proxy that Google hosts has its own set of embedded roots.
+With `NewEmbeddedCertificatePinner`, direct connections to Signal hosts do not trust the certificate store of the system. They trust only the root certificates that the package embeds. The proxy that Google hosts has its own set of embedded roots.
 
 The Fastly proxy (`proxy-f`) is the exception. Its configuration selects `RootCertificatesNative` in production and in staging, so a connection to it trusts the system store.
 
@@ -31,7 +31,7 @@ A pinned certificate set fails closed. When the set is missing or does not parse
 
 - TLS protects the path to the host, with pinned roots for Signal hosts and the Google proxy, and with the system roots for the Fastly proxy.
 - An enclave service also needs a verified attestation. A valid certificate alone does not prove which code runs on the server.
-- A proxy sees the encrypted stream. A confirmation header shows whether a response came from the service and not from a proxy.
+- For the chat services, a confirmation header shows whether a response came from the service and not from a proxy. The other services have no confirmation header.
 
 ## What it does not do
 

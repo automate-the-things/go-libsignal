@@ -158,7 +158,7 @@ func (d *DefaultCertificatePinner) PinCertificates(certs RootCertificates) *tls.
 func NewCertPoolFromDER(certs ...[]byte) (*x509.CertPool, error)
 ```
 
-Use `NewEmbeddedCertificatePinner` for Signal services. `DefaultCertificatePinner` has no roots, so its configuration rejects every Signal and proxy connection.
+Use `NewEmbeddedCertificatePinner` for Signal services. `DefaultCertificatePinner` has no roots, so its configuration rejects every connection to a Signal host or to the Google proxy. For `RootCertificatesNative` it returns nil, like the other implementation.
 
 ```go
 pinner, err := net.NewEmbeddedCertificatePinner()
