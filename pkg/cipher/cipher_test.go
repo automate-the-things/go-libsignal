@@ -185,7 +185,7 @@ func TestPkcs7UnpadInconsistentPadding(t *testing.T) {
 
 // TestEncryptDelegatesToAESCBCEncrypt verifies that Encrypt(iv, key, pt)
 // produces the same result as AESCBCEncrypt(key, iv, pt). This ensures the
-// two entry points are DRY (finding #5 fix): Cipher.go delegates to aescbc.go.
+// two entry points are DRY: cipher.go delegates to aescbc.go.
 func TestEncryptDelegatesToAESCBCEncrypt(t *testing.T) {
 	key := make([]byte, 32)
 	iv := make([]byte, 16)
@@ -211,7 +211,7 @@ func TestEncryptDelegatesToAESCBCEncrypt(t *testing.T) {
 }
 
 // TestDecryptDelegatesToAESCBCDecrypt verifies that Decrypt(iv, key, ct)
-// produces the same result as AESCBCDecrypt(key, iv, ct). Finding #5 fix.
+// produces the same result as AESCBCDecrypt(key, iv, ct).
 func TestDecryptDelegatesToAESCBCDecrypt(t *testing.T) {
 	key := make([]byte, 32)
 	iv := make([]byte, 16)

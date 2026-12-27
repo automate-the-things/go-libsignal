@@ -2,7 +2,7 @@
 
 // FIPS 140-3 exemption -- see docs/FIPS.md.
 //
-// 4 tests in this file exercise X25519. FIPS 140-3 does not approve that,
+// 5 tests in this file exercise X25519. FIPS 140-3 does not approve that,
 // but the X3DH key agreement specification (section 2.1) requires it, so the
 // fips140only build tag drops this file from the FIPS gate. `make test` and
 // `make coverage` still run it.
@@ -260,4 +260,63 @@ func TestSenderKeyMessageFromBytes(t *testing.T) {
 			t.Fatal("expected error for invalid bytes")
 		}
 	})
+}
+
+// TestSenderKeyMessage_DistributionID verifies DistributionID() accessor.
+func TestSenderKeyMessage_DistributionID(t *testing.T) {
+	serializer := &jsonSenderKeyMessageSerializer{}
+
+	var distID [16]byte
+	for i := range distID {
+		distID[i] = byte(i + 100)
+	}
+
+	structure := &SenderKeyMessageStructure{
+		ID:             5,
+		Iteration:      3,
+		CipherText:     []byte("cipher"),
+		Version:        SenderKeyCurrentVersion,
+		Signature:      []byte("sig"),
+		DistributionID: distID,
+	}
+
+	msg, err := NewSenderKeyMessageFromStruct(structure, serializer)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	got := msg.DistributionID()
+	if got != distID {
+		t.Errorf("DistributionID() = %v, want %v", got, distID)
+	}
+}
+
+// TestSenderKeyMessageWithVersion_DistributionID verifies NewSenderKeyMessageWithVersion
+// sets the distribution ID correctly.
+func TestSenderKeyMessageWithVersion_DistributionID(t *testing.T) {
+	serializer := &jsonSenderKeyMessageSerializer{}
+	signingKey := newTestKeyPair(t)
+
+	var distID [16]byte
+	for i := range distID {
+		distID[i] = byte(i + 50)
+	}
+
+	msg, err := NewSenderKeyMessageWithVersion(
+		SenderKeyCurrentVersion,
+		distID,
+		1,                    // keyID
+		5,                    // iteration
+		[]byte("ciphertext"), // ciphertext
+		signingKey.PrivateKey(),
+		serializer,
+	)
+	if err != nil {
+		t.Fatalf("NewSenderKeyMessageWithVersion failed: %v", err)
+	}
+
+	got := msg.DistributionID()
+	if got != distID {
+		t.Errorf("DistributionID() = %v, want %v", got, distID)
+	}
 }

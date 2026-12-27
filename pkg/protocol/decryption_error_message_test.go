@@ -488,3 +488,20 @@ func TestDecryptionErrorMessageForOriginal_UnknownType(t *testing.T) {
 		t.Fatal("expected error for unknown message type, got nil")
 	}
 }
+
+// TestDecryptionErrorMessage_NewWithNilRatchetKey verifies nil ratchet key path.
+func TestDecryptionErrorMessage_NewWithNilRatchetKey(t *testing.T) {
+	msg, err := NewDecryptionErrorMessage(99999, 5, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if msg.RatchetKey() != nil {
+		t.Error("RatchetKey() should be nil when not provided")
+	}
+	if msg.Timestamp() != 99999 {
+		t.Errorf("Timestamp() = %d, want 99999", msg.Timestamp())
+	}
+	if msg.DeviceID() != 5 {
+		t.Errorf("DeviceID() = %d, want 5", msg.DeviceID())
+	}
+}

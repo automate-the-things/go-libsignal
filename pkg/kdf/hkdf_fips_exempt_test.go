@@ -60,7 +60,7 @@ func TestCalculateSharedSecret_DifferentKeysProduceDifferentSecrets(t *testing.T
 
 // TestExtract_RFC5869_TC1 verifies Extract against RFC 5869 Test Case 1.
 // Extract(ikm, salt) == HMAC-SHA256(salt, ikm) per RFC 5869 §2.2.
-// Finding #7 fix: mirrors Rust Hkdf::<Sha256>::extract(salt, ikm).
+// It mirrors Rust Hkdf::<Sha256>::extract(salt, ikm).
 // Rust source: rust/crypto/src/hpke/provider.rs:55
 func TestExtract_RFC5869_TC1(t *testing.T) {
 	ikm := mustDecodeHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b")

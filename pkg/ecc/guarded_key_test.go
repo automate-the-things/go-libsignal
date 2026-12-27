@@ -2,7 +2,7 @@
 
 // FIPS 140-3 exemption -- see docs/FIPS.md.
 //
-// 21 tests in this file exercise X25519. FIPS 140-3 does not approve that,
+// 22 tests in this file exercise X25519. FIPS 140-3 does not approve that,
 // but the X3DH key agreement specification (section 2.1) requires it, so the
 // fips140only build tag drops this file from the FIPS gate. `make test` and
 // `make coverage` still run it.
@@ -626,4 +626,26 @@ type errReader struct {
 
 func (r *errReader) Read([]byte) (int, error) {
 	return 0, r.err
+}
+
+// TestGuardedECPrivateKey_Agreement_LowOrderPoint verifies that Agreement
+// returns ErrX25519Agreement when X25519 rejects the peer public key (low-order point).
+func TestGuardedECPrivateKey_Agreement_LowOrderPoint(t *testing.T) {
+	kp, err := GenerateGuardedKeyPair()
+	if err != nil {
+		t.Fatalf("GenerateGuardedKeyPair failed: %v", err)
+	}
+	defer kp.ZeroizePrivateKey()
+
+	// The all-zero public key is a low-order point rejected by X25519.
+	var lowOrderPeer [32]byte
+	_, agreeErr := kp.GuardedPrivateKey().Agreement(lowOrderPeer)
+	if agreeErr == nil {
+		t.Fatal("expected error for low-order peer public key")
+	}
+	// X25519 rejects low-order points before our all-zero check.
+	var x25519Err *ErrX25519Agreement
+	if !errors.As(agreeErr, &x25519Err) {
+		t.Errorf("expected ErrX25519Agreement, got %T: %v", agreeErr, agreeErr)
+	}
 }

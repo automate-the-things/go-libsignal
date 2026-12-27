@@ -2,7 +2,7 @@
 
 // FIPS 140-3 exemption -- see docs/FIPS.md.
 //
-// 14 tests in this file exercise X25519. FIPS 140-3 does not approve that,
+// 19 tests in this file exercise X25519. FIPS 140-3 does not approve that,
 // but the X3DH key agreement specification (section 2.1) requires it, so the
 // fips140only build tag drops this file from the FIPS gate. `make test` and
 // `make coverage` still run it.
@@ -701,5 +701,246 @@ func TestHashToPoint_NeverReturnsError(t *testing.T) {
 		if err != nil {
 			t.Fatalf("hashToPoint returned unexpected error for input %x: %v", in, err)
 		}
+	}
+}
+
+func TestVXEdDSAVerify_NonCanonicalHScalar(t *testing.T) {
+	kp, err := GenerateKeyPair()
+	if err != nil {
+		t.Fatalf("GenerateKeyPair failed: %v", err)
+	}
+	message := []byte("test")
+	sig, _, err := VXEdDSASign(kp.PrivateKey(), message)
+	if err != nil {
+		t.Fatalf("VXEdDSASign failed: %v", err)
+	}
+
+	// Corrupt the h component (bytes 32-63) to be non-canonical.
+	for i := 32; i < 64; i++ {
+		sig[i] = 0xFF
+	}
+
+	valid, _, err := VXEdDSAVerify(kp.PublicKey(), message, sig)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if valid {
+		t.Fatal("expected verification to fail with non-canonical h scalar")
+	}
+}
+
+func TestVXEdDSAVerify_NonCanonicalSScalar(t *testing.T) {
+	kp, err := GenerateKeyPair()
+	if err != nil {
+		t.Fatalf("GenerateKeyPair failed: %v", err)
+	}
+	message := []byte("test")
+	sig, _, err := VXEdDSASign(kp.PrivateKey(), message)
+	if err != nil {
+		t.Fatalf("VXEdDSASign failed: %v", err)
+	}
+
+	// Corrupt the s component (bytes 64-95) to be non-canonical.
+	for i := 64; i < 96; i++ {
+		sig[i] = 0xFF
+	}
+
+	valid, _, err := VXEdDSAVerify(kp.PublicKey(), message, sig)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if valid {
+		t.Fatal("expected verification to fail with non-canonical s scalar")
+	}
+}
+
+func TestVXEdDSAVerify_InvalidVPoint(t *testing.T) {
+	kp, err := GenerateKeyPair()
+	if err != nil {
+		t.Fatalf("GenerateKeyPair failed: %v", err)
+	}
+
+	// Create a signature with an invalid V point (not on curve).
+	sig := make([]byte, 96)
+	// Set V to bytes that don't decode as a valid Edwards point.
+	for i := 0; i < 32; i++ {
+		sig[i] = 0xFF
+	}
+	// Set h and s to valid-looking zero values.
+	// (They'll fail later, but we want to test V decoding first)
+
+	valid, _, err := VXEdDSAVerify(kp.PublicKey(), []byte("test"), sig)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if valid {
+		t.Fatal("expected verification to fail with invalid V point")
+	}
+}
+
+func TestVXEdDSAVerify_SmallOrderV(t *testing.T) {
+	kp, err := GenerateKeyPair()
+	if err != nil {
+		t.Fatalf("GenerateKeyPair failed: %v", err)
+	}
+
+	// Create a signature where V is the identity point (small order).
+	sig := make([]byte, 96)
+	identityBytes := edwards25519.NewIdentityPoint().Bytes()
+	copy(sig[:32], identityBytes)
+
+	valid, _, err := VXEdDSAVerify(kp.PublicKey(), []byte("test"), sig)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if valid {
+		t.Fatal("expected verification to reject small-order V (identity)")
+	}
+}
+
+func TestHashToPoint_LargeInput(t *testing.T) {
+	// Test with a very large input to exercise the hash.
+	input := make([]byte, 10000)
+	for i := range input {
+		input[i] = byte(i % 256)
+	}
+	point, err := hashToPoint(input)
+	if err != nil {
+		t.Fatalf("hashToPoint failed on large input: %v", err)
+	}
+	if point.Equal(edwards25519.NewIdentityPoint()) == 1 {
+		t.Fatal("hashToPoint returned identity for large input")
+	}
+}
+
+func TestIsSmallOrderPoint_Identity(t *testing.T) {
+	identity := edwards25519.NewIdentityPoint()
+	if !isSmallOrderPoint(identity) {
+		t.Fatal("expected identity to be small-order")
+	}
+}
+
+func TestIsSmallOrderPoint_Generator(t *testing.T) {
+	generator := edwards25519.NewGeneratorPoint()
+	if isSmallOrderPoint(generator) {
+		t.Fatal("expected generator to not be small-order")
+	}
+}
+
+func TestElligator2_ZeroInput(t *testing.T) {
+	// r = 0 should give d = 1, which means u1 = -A.
+	zero, _ := new(field.Element).SetBytes(make([]byte, 32))
+	u := elligator2(zero)
+
+	// Verify result is a valid Montgomery x-coordinate.
+	one := new(field.Element).One()
+	u2 := new(field.Element).Square(u)
+	au := new(field.Element).Multiply(constA486662, u)
+	inner := new(field.Element).Add(u2, au)
+	inner.Add(inner, one)
+	w := new(field.Element).Multiply(u, inner)
+
+	_, isSquare := new(field.Element).SqrtRatio(w, one)
+	if isSquare != 1 {
+		t.Fatal("elligator2(0) did not produce a valid curve point")
+	}
+}
+
+func TestCalculateEdwardsKeyPair_MultipleKeys(t *testing.T) {
+	// Test many key pairs to exercise both branches of the sign bit check.
+	// Some keys will have E.s == 0, others E.s == 1.
+	seenNegate := false
+	seenNoNegate := false
+
+	for i := 0; i < 50; i++ {
+		kp, err := GenerateKeyPair()
+		if err != nil {
+			t.Fatalf("GenerateKeyPair failed: %v", err)
+		}
+		privKey := kp.PrivateKey().Serialize()
+		kpResult := calculateEdwardsKeyPair(&privKey)
+
+		// The sign bit of A must always be 0.
+		if kpResult.PublicKey[31]&0x80 != 0 {
+			t.Fatal("Edwards public key has non-zero sign bit")
+		}
+
+		// Verify consistency: a * B == A.
+		check := new(edwards25519.Point).ScalarBaseMult(kpResult.Scalar)
+		if check.Equal(kpResult.A) != 1 {
+			t.Fatal("a*B != A: inconsistent key pair")
+		}
+
+		// Determine if negation happened by checking the original E sign bit.
+		privScalar, _ := new(edwards25519.Scalar).SetBytesWithClamping(privKey[:])
+		E := new(edwards25519.Point).ScalarBaseMult(privScalar)
+		eBytes := E.Bytes()
+		if eBytes[31]>>7 == 1 {
+			seenNegate = true
+		} else {
+			seenNoNegate = true
+		}
+	}
+
+	if !seenNegate {
+		t.Log("warning: did not observe negate branch in 50 iterations")
+	}
+	if !seenNoNegate {
+		t.Log("warning: did not observe non-negate branch in 50 iterations")
+	}
+}
+
+func TestVrfOutput_DeterministicForSamePoint(t *testing.T) {
+	// The VRF output should be deterministic for the same point.
+	G := edwards25519.NewGeneratorPoint()
+	out1 := vrfOutput(G)
+	out2 := vrfOutput(G)
+	if len(out1) != 32 || len(out2) != 32 {
+		t.Fatal("VRF output should be 32 bytes")
+	}
+	for i := range out1 {
+		if out1[i] != out2[i] {
+			t.Fatal("vrfOutput must be deterministic for same point")
+		}
+	}
+}
+
+func TestVXEdDSAVerify_SmallOrderPublicKey(t *testing.T) {
+	// Public key of all zeros is the identity point in Montgomery.
+	// Montgomery u=0 maps to Edwards y = (0-1)/(0+1) = -1,
+	// which is the point of order 2 (a small-order point).
+	var zeroKey [32]byte
+	pub := NewDjbECPublicKey(zeroKey)
+
+	sig := make([]byte, 96)
+	valid, _, err := VXEdDSAVerify(pub, []byte("test"), sig)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if valid {
+		t.Fatal("expected verification to reject small-order public key")
+	}
+}
+
+func TestVrfOutput_DifferentPointsDifferentOutput(t *testing.T) {
+	G := edwards25519.NewGeneratorPoint()
+	scalar, _ := new(edwards25519.Scalar).SetBytesWithClamping([]byte{
+		1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+		17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+	})
+	H := new(edwards25519.Point).ScalarMult(scalar, G)
+
+	out1 := vrfOutput(G)
+	out2 := vrfOutput(H)
+
+	same := true
+	for i := range out1 {
+		if out1[i] != out2[i] {
+			same = false
+			break
+		}
+	}
+	if same {
+		t.Fatal("vrfOutput should differ for different points")
 	}
 }

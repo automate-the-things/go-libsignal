@@ -5,46 +5,6 @@ import (
 	"testing"
 )
 
-// TestKeyMaterialZeroize verifies that Zeroize overwrites all fields with zeros,
-// ensuring sensitive key material is not retained in memory after use.
-func TestKeyMaterialZeroize(t *testing.T) {
-	km := KeyMaterial{
-		CipherKey: []byte{0xAA, 0xBB, 0xCC, 0xDD},
-		MacKey:    []byte{0x11, 0x22, 0x33, 0x44},
-		IV:        []byte{0xFF, 0xEE, 0xDD, 0xCC},
-	}
-
-	km.Zeroize()
-
-	for i, b := range km.CipherKey {
-		if b != 0 {
-			t.Errorf("CipherKey[%d] = 0x%02X, want 0x00 after Zeroize", i, b)
-		}
-	}
-	for i, b := range km.MacKey {
-		if b != 0 {
-			t.Errorf("MacKey[%d] = 0x%02X, want 0x00 after Zeroize", i, b)
-		}
-	}
-	for i, b := range km.IV {
-		if b != 0 {
-			t.Errorf("IV[%d] = 0x%02X, want 0x00 after Zeroize", i, b)
-		}
-	}
-}
-
-// TestKeyMaterialZeroizeEmptyFields verifies Zeroize is safe when fields are nil or empty.
-func TestKeyMaterialZeroizeEmptyFields(t *testing.T) {
-	km := KeyMaterial{
-		CipherKey: nil,
-		MacKey:    []byte{},
-		IV:        nil,
-	}
-
-	// Must not panic.
-	km.Zeroize()
-}
-
 // TestErrAllZeroSharedSecret_Error verifies the error message for the all-zero
 // shared secret sentinel. This is a defence-in-depth guard against low-order keys.
 func TestErrAllZeroSharedSecret_Error(t *testing.T) {

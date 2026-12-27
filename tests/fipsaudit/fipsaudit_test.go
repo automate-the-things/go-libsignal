@@ -219,9 +219,9 @@ var deniedSelectors = map[string]string{
 var register = map[string]map[string]int{
 	// The X3DH DH function and the Double Ratchet's DH ratchet (X3DH section
 	// 2.1, Double Ratchet section 5.2).
-	"pkg/ecc/Curve.go":               {"X25519": 2},
+	"pkg/ecc/curve.go":               {"X25519": 2},
 	"pkg/ecc/guarded_private_key.go": {"X25519": 3},
-	"pkg/kdf/HKDF.go":                {"X25519": 2},
+	"pkg/kdf/hkdf.go":                {"X25519": 2},
 	"pkg/sealed/sealed_sender_v2.go": {"X25519": 4},
 
 	// RFC 9180 fixes DHKEM(X25519, HKDF-SHA256) for the
@@ -259,9 +259,9 @@ var register = map[string]map[string]int{
 	// to Edwards form (Signal XEdDSA specification, sections 2 and 4). FIPS
 	// 140-3 approves Ed25519 itself (FIPS 186-5) but not this construction,
 	// and the signatures are on the wire.
-	"pkg/ecc/DjbECPublicKey.go": {"edwards25519 group and field arithmetic": 15},
-	"pkg/ecc/SignCurve25519.go": {"edwards25519 group and field arithmetic": 21},
-	"pkg/ecc/vxeddsa.go":        {"edwards25519 group and field arithmetic": 68},
+	"pkg/ecc/djb_ec_public_key.go": {"edwards25519 group and field arithmetic": 15},
+	"pkg/ecc/sign_curve25519.go":   {"edwards25519 group and field arithmetic": 21},
+	"pkg/ecc/vxeddsa.go":           {"edwards25519 group and field arithmetic": 68},
 
 	// Round-3 Kyber-1024, retained for back-compat with peers that have not
 	// migrated to ML-KEM. The FIPS 203 algorithms this repository also ships
@@ -306,7 +306,7 @@ var register = map[string]map[string]int{
 
 // reachRegister is the second half of the allowlist, and the one that survives
 // indirection. registerViolations above pins direct uses file by file: exact
-// for a qualified call, blind to everything else. Once pkg/kdf/HKDF.go holds a
+// for a qualified call, blind to everything else. Once pkg/kdf/hkdf.go holds a
 // curve25519.X25519 call, a package that calls kdf.DeriveSecrets performs an
 // X25519 operation without adding a selector anywhere, and so does a caller of
 // a function-valued alias (`agree := curve25519.X25519`) invoked later. Neither
@@ -1334,22 +1334,22 @@ func agree(a, b []byte) ([]byte, error) { return curve25519.X25519(a, b) }
 func RootKey(a, b []byte) ([]byte, error)  { return agree(a, b) }
 func ChainKey(a, b []byte) ([]byte, error) { return agree(a, b) }
 `)
-	findings, err := scanFile("pkg/kdf/HKDF.go", src)
+	findings, err := scanFile("pkg/kdf/hkdf.go", src)
 	if err != nil {
 		t.Fatalf("scanFile: %v", err)
 	}
 
-	found := map[string]map[string]int{"pkg/kdf/HKDF.go": {}}
+	found := map[string]map[string]int{"pkg/kdf/hkdf.go": {}}
 	for _, f := range findings {
 		found[f.File][f.Primitive]++
 	}
 	// The import and the one qualified call: two occurrences, not four.
-	if got := found["pkg/kdf/HKDF.go"]["X25519"]; got != 2 {
+	if got := found["pkg/kdf/hkdf.go"]["X25519"]; got != 2 {
 		t.Fatalf("occurrences = %d, want 2 (the import and the single qualified call); if this "+
 			"changed, the limit this test documents has changed with it", got)
 	}
 	if msgs := registerViolations(found, map[string]map[string]int{
-		"pkg/kdf/HKDF.go": {"X25519": 2},
+		"pkg/kdf/hkdf.go": {"X25519": 2},
 	}); len(msgs) != 0 {
 		t.Fatalf("expected the local calls to go uncounted, which is the documented limit; "+
 			"got %v", msgs)
@@ -1363,7 +1363,7 @@ func ChainKey(a, b []byte) ([]byte, error) { return agree(a, b) }
 // justify and a reviewer can see.
 func TestRegisterViolations_CountsPinEveryUse(t *testing.T) {
 	reg := map[string]map[string]int{
-		"pkg/ecc/Curve.go":     {"X25519": 2},
+		"pkg/ecc/curve.go":     {"X25519": 2},
 		"pkg/cipher/aesgcm.go": {"AES-GCM under a caller-supplied nonce": 4},
 	}
 	cases := []struct {
@@ -1373,11 +1373,11 @@ func TestRegisterViolations_CountsPinEveryUse(t *testing.T) {
 	}{
 		{
 			name:  "exactly the authorised uses",
-			found: map[string]map[string]int{"pkg/ecc/Curve.go": {"X25519": 2}},
+			found: map[string]map[string]int{"pkg/ecc/curve.go": {"X25519": 2}},
 		},
 		{
 			name:  "one more use of an already-exempt primitive",
-			found: map[string]map[string]int{"pkg/ecc/Curve.go": {"X25519": 3}},
+			found: map[string]map[string]int{"pkg/ecc/curve.go": {"X25519": 3}},
 			want:  `uses "X25519" 3 times, but the register authorises 2`,
 		},
 		{
@@ -1387,7 +1387,7 @@ func TestRegisterViolations_CountsPinEveryUse(t *testing.T) {
 		},
 		{
 			name:  "a different primitive in an exempt file",
-			found: map[string]map[string]int{"pkg/ecc/Curve.go": {"X25519": 2, "Ristretto255": 1}},
+			found: map[string]map[string]int{"pkg/ecc/curve.go": {"X25519": 2, "Ristretto255": 1}},
 			want:  `uses "Ristretto255", which is not among its registered primitives`,
 		},
 		{
@@ -1397,7 +1397,7 @@ func TestRegisterViolations_CountsPinEveryUse(t *testing.T) {
 		},
 		{
 			name:  "fewer uses than authorised is not a violation here",
-			found: map[string]map[string]int{"pkg/ecc/Curve.go": {"X25519": 1}},
+			found: map[string]map[string]int{"pkg/ecc/curve.go": {"X25519": 1}},
 		},
 		{
 			name: "markers are never registrable and never counted",
@@ -1428,7 +1428,7 @@ func TestRegisterViolations_CountsPinEveryUse(t *testing.T) {
 // file's actual uses -- or an entry whose file or primitive is gone -- fails
 // just as a missing entry does.
 func TestStaleRegisterEntries_CountsShrinkWithTheCode(t *testing.T) {
-	reg := map[string]map[string]int{"pkg/ecc/Curve.go": {"X25519": 2}}
+	reg := map[string]map[string]int{"pkg/ecc/curve.go": {"X25519": 2}}
 	present := func(string) bool { return true }
 
 	cases := []struct {
@@ -1439,18 +1439,18 @@ func TestStaleRegisterEntries_CountsShrinkWithTheCode(t *testing.T) {
 	}{
 		{
 			name:   "count matches the code",
-			found:  map[string]map[string]int{"pkg/ecc/Curve.go": {"X25519": 2}},
+			found:  map[string]map[string]int{"pkg/ecc/curve.go": {"X25519": 2}},
 			exists: present,
 		},
 		{
 			name:   "a use was removed but the count was not lowered",
-			found:  map[string]map[string]int{"pkg/ecc/Curve.go": {"X25519": 1}},
+			found:  map[string]map[string]int{"pkg/ecc/curve.go": {"X25519": 1}},
 			exists: present,
 			want:   "authorises 2 uses",
 		},
 		{
 			name:   "the primitive is gone entirely",
-			found:  map[string]map[string]int{"pkg/ecc/Curve.go": {}},
+			found:  map[string]map[string]int{"pkg/ecc/curve.go": {}},
 			exists: present,
 			want:   "no longer uses it",
 		},
@@ -1505,7 +1505,7 @@ func agreeAgain(a, b []byte) ([]byte, error) {
 `)
 	count := func(src []byte) int {
 		t.Helper()
-		findings, err := scanFile("pkg/ecc/Curve.go", src)
+		findings, err := scanFile("pkg/ecc/curve.go", src)
 		if err != nil {
 			t.Fatalf("scanFile: %v", err)
 		}
@@ -1529,8 +1529,8 @@ func agreeAgain(a, b []byte) ([]byte, error) {
 
 	// And the second use is what the gate rejects, given the register the
 	// first one justified.
-	reg := map[string]map[string]int{"pkg/ecc/Curve.go": {"X25519": 2}}
-	if got := registerViolations(map[string]map[string]int{"pkg/ecc/Curve.go": {"X25519": 3}}, reg); len(got) != 1 {
+	reg := map[string]map[string]int{"pkg/ecc/curve.go": {"X25519": 2}}
+	if got := registerViolations(map[string]map[string]int{"pkg/ecc/curve.go": {"X25519": 3}}, reg); len(got) != 1 {
 		t.Errorf("expected the extra use to be rejected, got %v", got)
 	}
 }
