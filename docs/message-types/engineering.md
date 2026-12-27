@@ -1,6 +1,6 @@
 # Message types: engineering
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The constructors and methods are in [api.md](api.md). The field rules of the protobuf serializer are in [serialization](../serialization/engineering.md).
@@ -80,7 +80,7 @@ message SignalMessage {
 ```
 
 - `pq_ratchet` carries the message of the SPQR post-quantum ratchet. It is absent when SPQR is not active.
-- `addresses` binds the message to its sender and recipient. It is absent when the addresses are not Service IDs.
+- `addresses` binds the message to its sender and recipient. It is absent when an address is missing, is not a Service ID, or has a device ID outside 1 to 127.
 - `ratchet_key` and `ciphertext` are required. Without them the constructor returns `ErrIncompleteMessage`.
 
 ### MAC
@@ -93,7 +93,7 @@ sender_identity_public_key || receiver_identity_public_key || version_byte || pr
 
 It covers both identity keys for every message version. The MAC key must be 32 bytes, else `ErrInvalidMacKeyLength` is returned.
 
-`VerifyMac` computes the MAC over the bytes that were received, not over a new encoding. It compares with `hmac.Equal`, which takes constant time. A mismatch returns `ErrBadMac`.
+For a message in the protobuf format, `VerifyMac` computes the MAC over the bytes that were received, not over a new encoding. A message from the JSON serializer is encoded again without its MAC. It compares with `hmac.Equal`, which takes constant time. A mismatch returns `ErrBadMac`.
 
 ### Address binding
 
@@ -105,7 +105,7 @@ It covers both identity keys for every message version. The MAC key must be 32 b
 
 It returns nil unless both names are Service ID strings and both device IDs are from 1 to 127.
 
-`VerifyMacWithAddresses` checks the MAC, then the addresses. It accepts a message without the field, so binding applies only when the sender includes it. If the field is present and differs from the local addresses, or the local addresses are not Service IDs, it returns `ErrAddressMismatch`. The comparison takes constant time.
+`VerifyMacWithAddresses` checks the MAC, then the addresses. It accepts a message without the field, so binding applies only when the sender includes it. If the field is present and differs from the local addresses, or `SerializeAddresses` returns nil for the local addresses, it returns `ErrAddressMismatch`. The comparison takes constant time.
 
 ## PreKeySignalMessage
 
@@ -172,7 +172,7 @@ message SenderKeyMessage {
 
 The signature is an XEdDSA signature over the version byte and the body. Its length is `SenderKeySignatureLength` (64).
 
-`Serialize()` returns the message without the signature, for signing and verification. For a received message it returns the received bytes. `SignedSerialize()` adds the signature. Use it to send the message.
+`Serialize()` returns the message without the signature, for signing and verification. For a received message in the protobuf format it returns the received bytes. `SignedSerialize()` adds the signature. Use it to send the message.
 
 ## SenderKeyDistributionMessage
 
@@ -191,6 +191,8 @@ message SenderKeyDistributionMessage {
   optional bytes  signing_key       = 5;
 }
 ```
+
+The constructors that read bytes or a structure check the key lengths:
 
 - `chain_key` must be 32 bytes.
 - `signing_key` must be 33 bytes: the type prefix `0x05` and 32 key bytes.
@@ -255,11 +257,11 @@ A `ServiceId` identifies a Signal user. It has a kind and a 16-byte UUID.
 
 ## Addresses and small types
 
-- `SignalAddress` is a name and a device ID. `String()` returns `name~deviceID`. `NewSignalAddress` does not check the device ID. `NewSignalAddressStrict` returns `ErrInvalidDeviceID` outside 1 to 127.
+- `SignalAddress` is a name and a device ID. `String()` returns `name~deviceID`, with `ADDRESS_SEPARATOR` between them. `NewSignalAddress` does not check the device ID. `NewSignalAddressStrict` returns `ErrInvalidDeviceID` outside 1 to 127.
 - `IsCanonicalServiceIdAddress` reports whether the name of an address is a Service ID string.
 - `SenderKeyName` is a group ID and the address of a sender.
 - `KyberPayload` is a Kyber pre-key ID and a ciphertext. The constructor copies the ciphertext.
-- `Timestamp` is a time in milliseconds since the Unix epoch. `SubMillis` stops at 0.
+- `Timestamp` is a time in milliseconds since the Unix epoch. `SubMillis` stops at 0, and `TimestampFromTime` returns 0 for a time before the epoch. `AddMillis` does not check for overflow.
 
 ## Errors
 
@@ -269,8 +271,8 @@ The sentinels of type `*protocol.Error` match by kind with `errors.Is`:
 |---|---|
 | `ErrLegacyVersion` | Version below the accepted range |
 | `ErrUnrecognizedVersion` | Version above the accepted range, or a wrong first byte of `PlaintextContent` |
-| `ErrIncompleteMessage` | A required field is missing, or only one Kyber field is present |
-| `ErrMissingKyberPayload` | A received version 4 `PreKeySignalMessage` has no Kyber fields |
+| `ErrIncompleteMessage` | A required field is missing, only one Kyber field is present, or the original message type is unknown |
+| `ErrMissingKyberPayload` | A received `PreKeySignalMessage` above version 3 lacks one or both Kyber fields |
 | `ErrBadMac` | The MAC does not match |
 | `ErrInvalidMacKeyLength` | The MAC key is not 32 bytes |
 | `ErrInvalidKeyLength` | A key in a `SenderKeyDistributionMessageStructure` has the wrong length |

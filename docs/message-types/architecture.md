@@ -1,6 +1,6 @@
 # Message types: architecture
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 ## Problem
@@ -9,11 +9,11 @@ The protocol exchanges several kinds of messages. Each needs a fixed byte format
 
 ## Shape
 
-`pkg/protocol` defines one Go type for each message, plus the address types. The types do not encode protobuf themselves, with one exception: `DecryptionErrorMessage` is marshaled directly. For the others, the caller passes a serializer, which [serialization](../serialization/architecture.md) provides.
+`pkg/protocol` defines one Go type for each message, plus the address types. The session and group messages do not encode protobuf themselves: the caller passes a serializer, which [serialization](../serialization/architecture.md) provides. `DecryptionErrorMessage` and `PlaintextContent` take no serializer. The package encodes them directly.
 
-Each type has two kinds of constructor:
+A type has up to two kinds of constructor:
 
-- **Received bytes** (`New...FromBytes`). It checks the version and the required fields.
+- **Received bytes** (`New...FromBytes`, or `DeserializeDecryptionErrorMessage`). For the session and group messages, it checks the version and the required fields. For `PlaintextContent`, it checks the first byte.
 - **Local data** (`New...`). It builds a message to send. Most of these do not check the version, like `new` in the Rust reference.
 
 ## Message kinds
@@ -29,12 +29,12 @@ Each type has two kinds of constructor:
 
 ## Trust boundaries
 
-Received bytes are untrusted. The parts of the package that check them are:
+Received bytes are untrusted. These are checked:
 
 - The version nibble, against the accepted range.
 - Required fields and key lengths.
 - The MAC of a `SignalMessage`, and the addresses bound to it. The session cipher calls these checks.
-- The signature of a `SenderKeyMessage`. The group cipher calls this check.
+- The signature of a `SenderKeyMessage`. The group cipher does this check. This package only returns the signed bytes and the signature.
 
 A `PlaintextContent` has no confidentiality, and nothing in the message authenticates it.
 

@@ -1,6 +1,6 @@
 # Message types: API
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 This is the Go API of `pkg/protocol`. The rules behind each function are in [engineering.md](engineering.md).
@@ -27,6 +27,43 @@ func NewPlaintextContentFromBytes(serialized []byte) (*PlaintextContent, error)
 func DeserializeDecryptionErrorMessage(data []byte) (*DecryptionErrorMessage, error)
 ```
 
+`DecryptionErrorMessage` has no `Type()`, so it is not a `CiphertextMessage`. Send it inside a `PlaintextContent`.
+
+## Build a message
+
+The ciphers and session builders call these. A program that uses them does not need to.
+
+```go
+func NewSignalMessage(messageVersion int, counter, previousCounter uint32, macKey []byte, senderRatchetKey ecc.ECPublicKeyable, ciphertext []byte, senderIdentityKey, receiverIdentityKey *identity.Key, serializer SignalMessageSerializer, pqRatchetMsg []byte, localAddress, remoteAddress *SignalAddress) (*SignalMessage, error)
+func NewPreKeySignalMessage(version int, registrationID uint32, preKeyID *optional.Uint32, signedPreKeyID uint32, baseKey ecc.ECPublicKeyable, identityKey *identity.Key, message *SignalMessage, serializer PreKeySignalMessageSerializer, msgSerializer SignalMessageSerializer) (*PreKeySignalMessage, error)
+func NewPreKeySignalMessageWithKyber(version int, registrationID uint32, preKeyID *optional.Uint32, signedPreKeyID uint32, baseKey ecc.ECPublicKeyable, identityKey *identity.Key, message *SignalMessage, serializer PreKeySignalMessageSerializer, msgSerializer SignalMessageSerializer, kyberPreKeyID *optional.Uint32, kyberCiphertext []byte) (*PreKeySignalMessage, error)
+func NewSenderKeyMessage(distributionID [16]byte, keyID uint32, iteration uint32, ciphertext []byte, signatureKey ecc.ECPrivateKeyable, serializer SenderKeyMessageSerializer) (*SenderKeyMessage, error)
+func NewSenderKeyMessageWithVersion(version uint32, distributionID [16]byte, keyID uint32, iteration uint32, ciphertext []byte, signatureKey ecc.ECPrivateKeyable, serializer SenderKeyMessageSerializer) (*SenderKeyMessage, error)
+func NewSenderKeyDistributionMessage(distributionID [16]byte, id uint32, iteration uint32, chainKey []byte, signatureKey ecc.ECPublicKeyable, serializer SenderKeyDistributionMessageSerializer, messageVersion uint32) *SenderKeyDistributionMessage
+func NewSenderKeyDistributionMessageFromSecret(distributionID [16]byte, id uint32, iteration uint32, chainKey *secret.Secret, signatureKey ecc.ECPublicKeyable, serializer SenderKeyDistributionMessageSerializer, messageVersion uint32) *SenderKeyDistributionMessage
+func NewPlaintextContent(body []byte) *PlaintextContent
+```
+
+- `NewSignalMessage` binds the addresses only when both are given and `SerializeAddresses` accepts them.
+- `NewSenderKeyDistributionMessage` copies the chain key. The caller erases its own slice. It panics when the locked memory for the copy cannot be allocated.
+- `NewSenderKeyDistributionMessageFromSecret` takes ownership of `chainKey`.
+- `NewPlaintextContent` adds the first byte and the padding byte to `body`.
+
+Each session and group message type also has a `...Structure` type with its fields, a `...Serializer` interface that converts the structure to and from bytes, and a `New...FromStruct` constructor.
+
+## Read the fields
+
+| Type | Methods |
+|---|---|
+| `SignalMessage` | `MessageVersion`, `SenderRatchetKey`, `Counter`, `Body` (the ciphertext), `PqRatchetKey`, `Addresses`, `Structure` |
+| `PreKeySignalMessage` | `MessageVersion`, `RegistrationID`, `PreKeyID`, `SignedPreKeyID`, `BaseKey`, `IdentityKey`, `KyberPreKeyID`, `KyberCiphertext`, `WhisperMessage` (the `SignalMessage` inside) |
+| `SenderKeyMessage` | `Version`, `DistributionID`, `KeyID`, `Iteration`, `Ciphertext`, `Signature` |
+| `SenderKeyDistributionMessage` | `Version`, `DistributionID`, `ID`, `Iteration`, `ChainKey`, `SignatureKey`, `Release` |
+| `PlaintextContent` | `Body` |
+| `DecryptionErrorMessage` | `RatchetKey` (nil when absent), `Timestamp`, `DeviceID`, `Serialize` |
+
+`ChainKey()` returns a copy of a secret, and `Serialize()` of a `SenderKeyDistributionMessage` returns bytes that contain it. The caller erases both. Call `Release()` when the message is no longer needed.
+
 ## Check a SignalMessage
 
 ```go
@@ -34,7 +71,7 @@ func (s *SignalMessage) VerifyMac(messageVersion int, senderIdentityKey, receive
 func (s *SignalMessage) VerifyMacWithAddresses(messageVersion int, senderIdentityKey, receiverIdentityKey *identity.Key, macKey []byte, sender, recipient *SignalAddress) error
 ```
 
-The session cipher calls these. A program that uses the session cipher does not need to.
+The session cipher calls these. A program that uses the session cipher does not need to. `messageVersion` has no effect on the result.
 
 ## Report a decryption error
 
@@ -69,10 +106,18 @@ func NewSignalAddressStrict(name string, deviceID uint32) (*SignalAddress, error
 func IsCanonicalServiceIdAddress(addr *SignalAddress) bool
 func SerializeAddresses(sender, recipient *SignalAddress) []byte
 
+func (s ServiceId) Kind() ServiceIdKind
+func (s ServiceId) UUID() [16]byte
+
+func (s *SignalAddress) Name() string
+func (s *SignalAddress) DeviceID() uint32
+
 func NewSenderKeyName(groupID string, sender *SignalAddress) *SenderKeyName
+func (n *SenderKeyName) GroupID() string
+func (n *SenderKeyName) Sender() *SignalAddress
 ```
 
-Use `ServiceId.String()` as the address name. Messages between two such addresses with device IDs 1 to 127 are bound to the addresses. Use `NewSignalAddressStrict` for a device ID from untrusted input.
+Use `ServiceId.String()` as the address name. Messages between two such addresses with device IDs 1 to 127 are bound to the addresses, if the session cipher was given the local address. Use `NewSignalAddressStrict` for a device ID from untrusted input.
 
 ## Timestamps
 
@@ -84,3 +129,15 @@ func (ts Timestamp) Time() time.Time
 func (ts Timestamp) AddMillis(ms uint64) Timestamp
 func (ts Timestamp) SubMillis(ms uint64) Timestamp
 ```
+
+## Kyber payload
+
+```go
+type KyberPreKeyID uint32
+
+func NewKyberPayload(id KyberPreKeyID, ciphertext []byte) *KyberPayload
+func (k *KyberPayload) PreKeyID() KyberPreKeyID
+func (k *KyberPayload) Ciphertext() []byte
+```
+
+`NewKyberPayload` and `Ciphertext()` copy the ciphertext. The message constructors do not take a `KyberPayload`: pass the ID and the ciphertext to `NewPreKeySignalMessageWithKyber`.
