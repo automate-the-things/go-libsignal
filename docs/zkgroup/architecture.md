@@ -25,7 +25,7 @@ In a private group system, the server must decide whether a user may act without
 ## Life of a credential
 
 1. **Request**: for blind issuance, the client makes a request context, keeps it, and sends the request.
-2. **Issue**: the server checks the request and answers with a response that has a proof.
+2. **Issue**: the server answers with a response that has a proof. For an expiring profile key credential, it first checks the proof in the request. The other requests have no proof.
 3. **Receive**: the client checks the proof and gets the credential.
 4. **Present**: the client makes a presentation from the credential.
 5. **Verify**: the server that holds the secret parameters checks the presentation.
@@ -47,7 +47,7 @@ Auth and call link auth credentials have no blinded attribute, so they skip step
 | `pkg/zkgroup/backups.go` | Backup auth credentials |
 | `pkg/zkgroup/call_links.go` | Call link credentials |
 | `pkg/zkgroup/crypto.go` | Signature keys, attribute points, commitments |
-| `pkg/zkgroup/*serialization.go` | Wire formats |
+| `pkg/zkgroup/*serialization.go` | Most wire formats. The others are in the file of their type |
 | `pkg/zkgroup/zkgroup.go`, `pkg/zkgroup/constants.go` | Common types, sizes and version bytes |
 | `pkg/zkgroup/errors.go` | Error types |
 
@@ -56,7 +56,7 @@ Auth and call link auth credentials have no blinded attribute, so they skip step
 - The server is trusted to issue honestly to the right user. It is not trusted with the attributes that are blinded or encrypted.
 - `ServerSecretParams` and `GenericServerSecretParams` belong to the server. Whoever holds them can issue and verify.
 - `GroupSecretParams` and `CallLinkSecretParams` belong to the members. Whoever holds them can read the encrypted identities.
-- All wire bytes are untrusted. The `Deserialize...` functions check lengths, points and version bytes. They do not verify proofs. The receive and verify functions do.
+- All wire bytes are untrusted. The `Deserialize...` functions check lengths, points and version bytes. `DeserializeGroupSendEndorsementsResponse` does not check the points, the receive functions do. The `Deserialize...` functions do not verify proofs. The receive and verify functions do.
 - Time comes from the caller. The library does not read the clock.
 
 ## What it does not do

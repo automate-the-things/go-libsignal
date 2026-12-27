@@ -21,7 +21,7 @@ The exported functions are in [api.md](api.md).
 
 `GenericCredentialKeyPair` and `EndorsementKeyPair` use the randomness directly, each with its own SHO.
 
-All credentials with `numAttrs <= 6` use the hard-coded `LegacySystemParams` from the Rust reference implementation, not parameters derived from an SHO.
+The credential key pairs in the table use the hard-coded `LegacySystemParams` from the Rust reference implementation. `GenericCredentialKeyPair` uses `zkcredential.GetSystemParams`, which derives its parameters from an SHO with a fixed label.
 
 `SigKeyPair` is a Schnorr key pair on Ristretto255. It signs with `poksho.Sign`, see [poksho](../poksho/engineering.md#signatures). `ServerSecretParams.Sign` derives the signature randomness with the label `Signal_ZKGroup_20200424_Random_ServerSecretParams_Sign`.
 
@@ -145,10 +145,10 @@ An SHO with the label `20231003_Signal_BackupId` maps the backup ID to a Ristret
 | Object | Layout |
 |---|---|
 | Request | 97 bytes, with the reserved byte first |
-| Response | `0x00`, redemption time (8, little-endian), level, type, blinded credential and proof in bincode form |
-| Presentation | `0x00`, level, type, redemption time, proof, backup ID (16) |
+| Response | `0x00`, redemption time (8), level (8), type (8), blinded credential and proof in bincode form |
+| Presentation | `0x00`, level (8), type (8), redemption time (8), proof in bincode form, backup ID (16) |
 
-The parsers reject an unknown level or type.
+Integers are little-endian. The parsers reject an unknown level or type.
 
 ## Call link credentials
 
@@ -206,10 +206,10 @@ Scalars from short values:
 
 | Error | Unwraps to | Cause |
 |---|---|---|
-| `ZkGroupVerificationFailure` | `ErrVerificationFailure` | A proof, a time rule or a decryption check failed |
+| `ZkGroupVerificationFailure` | `ErrVerificationFailure` | A proof, a time rule or a decryption check failed. Also a failed key derivation or proof creation, a negative padding length, and an invalid point in `DeserializeCreateCallLinkCredentialRequest` |
 | `ZkGroupDeserializationFailure` | `ErrDeserializationFailure` | Malformed bytes |
-| `ErrUnknownPresentationVersion` | `ErrDeserializationFailure` | Unknown version byte |
-| `ErrInvalidCredentialLength` | `ErrDeserializationFailure` | Wrong length of a credential |
+| `ErrUnknownPresentationVersion` | `ErrDeserializationFailure` | Unknown version byte, or a `presentationVersion` argument that is not version 3 or 4 |
+| `ErrInvalidCredentialLength` | `ErrDeserializationFailure` | Wrong length of an auth credential or a `UIDStruct` |
 | `ErrTrailingBytes` | `ErrDeserializationFailure` | Bytes left after the object |
 | `ErrDataTooShort` | nothing | Shorter than the minimum |
 | `ErrUnexpectedReservedByte` | nothing | The first byte is not `0x00` |
@@ -218,7 +218,7 @@ Scalars from short values:
 | `ErrGeneratingSignatureKeyPair` | the cause | The signature key pair could not be generated |
 | `ErrGeneratingEndorsementKeyPair` | the cause | The endorsement key pair could not be generated |
 
-Some backup and call link functions return an error of `pkg/zkcredential` without a wrapper. A caller must treat every non-nil error as a failure, not only the kinds in this table.
+Some backup, call link and group send endorsement functions return an error of `pkg/zkcredential` without a wrapper, for example `BackupAuthCredentialPresentation.Verify` and `GroupSendFullToken.Verify`. The server signature functions return an error of `pkg/poksho`. These errors do not match the two sentinels. A caller must treat every non-nil error as a failure, not only the kinds in this table.
 
 `ErrInvalidReceiptPresentation`, `ErrInvalidBackupAuthPresentation`, `ErrInvalidCallLinkAuthPresentation` and `ErrInvalidCreateCallLinkPresentation` are exported, but no function in `pkg/` returns them.
 
