@@ -1,6 +1,6 @@
 # go-libsignal roadmap
 
-> **Status: REFERENCE** · Last verified: 2026-12-23
+> **Status: REFERENCE** · Last verified: 2026-12-27
 
 The [specification](docs/SPEC.md) defines each feature.
 
@@ -12,7 +12,7 @@ Leave storage and network connections to the caller.
 
 ## Milestones
 
-- None. The repository has no milestones.
+- **Dev complete** — the one milestone. Each open feature under Later is on it.
 
 ## Complete
 
@@ -43,7 +43,7 @@ Leave storage and network connections to the caller.
 - **svr** — build SVR4 requests and recover a secret — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
 - **device-transfer** — create device transfer keys and certificates — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
 - **media-sanitization** — validate and sanitize media files — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **attestation** — verify enclaves and open channels to them — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
+- **attestation** — verify enclave evidence and set up encrypted channels — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
 - **network-client** — provide endpoints, pinners and service interfaces — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
 
 ## Now
