@@ -143,10 +143,9 @@ func TestGroupCipherRepeatedMessagesKeepLockedMemoryFlat(t *testing.T) {
 		}
 	}
 
-	// Open: with every loaded record released, Encrypt and Decrypt still
-	// leave guarded memory outside the record. Tracked for the next slice.
+	// Encrypt and Decrypt release every guarded object they make themselves.
 	if growth > groupReleaseToleranceKB {
-		t.Skipf("locked memory grew by %d kB over %d group messages (tolerance %d kB)",
+		t.Errorf("locked memory grew by %d kB over %d group messages (tolerance %d kB)",
 			growth, groupReleaseAttempts, groupReleaseToleranceKB)
 	}
 }
