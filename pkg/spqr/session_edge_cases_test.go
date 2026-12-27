@@ -10,7 +10,7 @@ import (
 	"github.com/jeremyhahn/go-libsignal/pkg/util/crypto/secret"
 )
 
-// ---- Error type coverage ----
+// ---- Error type messages ----
 
 func TestErrCounterExhaustedError(t *testing.T) {
 	err := &ErrCounterExhausted{Epoch: 7}

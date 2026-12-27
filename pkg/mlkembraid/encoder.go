@@ -127,7 +127,7 @@ func (e *Encoder) Reset() {
 	if err != nil {
 		// coverage-exempt: defensive invariant panic; message was validated at
 		// construction time so NewPolyEncoder cannot fail here. Cannot be unit-tested
-		// without corrupting internal state (see CLAUDE.md).
+		// without corrupting internal state.
 		panic("mlkembraid: encoder Reset: unexpected polynomial error: " + err.Error())
 	}
 	e.inner = inner
