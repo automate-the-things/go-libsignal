@@ -219,7 +219,8 @@ func (e *ErrMissingMdat) Error() string {
 //
 // Fail-closed: returns a typed parse error for empty/truncated input, missing
 // ftyp, missing "isom" compatible brand, fragmented MP4 (moof), discontiguous
-// mdat, external dref, and missing moov.
+// or missing mdat, an mdat extending past the input, external dref, missing
+// moov, and a moov larger than 300 MiB (*ErrMP4MetadataTooLarge).
 //
 // Java oracle: Mp4Sanitizer.java:L49–L78
 // Java oracle: Mp4Sanitizer.java:L46 (class contract)
@@ -235,7 +236,8 @@ func SanitizeMP4(input []byte) (*SanitizedMetadata, error) {
 //
 // The cumulativeMdatBoxSize parameter must equal the total byte length of the
 // mdat region in the original file (i.e. the span from the start of the first
-// mdat box header to the end of the last media-data byte).
+// mdat box header to the end of the last media-data byte). A value below 8
+// returns a *MediaValidationError.
 //
 // Java oracle: Mp4Sanitizer.java:L83–L115
 func SanitizeMP4WithCompoundedMdat(input []byte, cumulativeMdatBoxSize int) (*SanitizedMetadata, error) {
