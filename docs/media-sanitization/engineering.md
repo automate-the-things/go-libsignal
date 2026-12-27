@@ -68,11 +68,11 @@ The playable file is `Metadata` followed by `input[DataOffset : DataOffset+DataL
 Rules:
 
 - The compatible brands must contain `isom`.
-- Fragmented files are rejected. All media data must be contiguous, and its span must lie inside the input.
-- Data references must be self-contained `url ` entries. `urn ` entries, external references and unknown entries are rejected.
+- Fragmented files are rejected. There must be exactly one `mdat` box. `SanitizeMP4` checks that it lies inside the input. Use `SanitizeMP4WithCompoundedMdat` only for an `mdat` box with size 0.
+- Each data reference must be a `url ` entry that is marked as self-contained or has no location. `urn ` entries, external references and unknown entries are rejected.
 - When `moov` moves, the chunk offsets in `stco` and `co64` are shifted. An `stco` box becomes `co64` when an offset does not fit in 32 bits. An offset below zero is rejected.
 - Container nesting is limited to `maxBoxDepth`, 32. The check is iterative and runs before the recursive parser of `github.com/Eyevinn/mp4ff`.
-- Metadata is limited to `maxMetadataSize`, 300 MiB.
+- The `moov` box is limited to `maxMetadataSize`, 300 MiB.
 
 ## WebP
 
@@ -83,7 +83,7 @@ The checks follow `webpsan` 0.5.3:
 - A `VP8L` chunk has signature `0x2F` and version 0. The whole lossless bitstream is validated: prefix codes, transforms, back references and the color cache. The same check covers lossless `ALPH` data. The code is in `pkg/media/lossless.go`.
 - A `VP8X` chunk has exactly 10 bytes, with its three reserved bytes zero, and at most 2^32-1 canvas pixels.
 - `ICCP`, image data, `EXIF` and `XMP ` come in this order, and each metadata chunk is present only if its flag is set.
-- A still image is an optional `ALPH` followed by `VP8 `, or a `VP8L` without `ALPH`. Its dimensions match the canvas.
+- A still image is an optional `ALPH` followed by `VP8 `, or a `VP8L` without `ALPH`. The dimensions of a `VP8L` chunk must match the canvas.
 - An animated image has an `ANIM` chunk of at least 6 bytes and at least one `ANMF` chunk of at least 16 bytes.
 
 The output is a copy of the input.
@@ -104,7 +104,7 @@ The output is a copy of the input.
 
 At the start-of-scan marker it copies that marker and all remaining data unchanged, because scan data has no length-prefixed segments.
 
-**`SanitizePNG`** walks the chunks after the signature and drops `tEXt`, `zTXt`, `iTXt`, `eXIf`, `iCCP` and `tIME`. It keeps the critical chunks (`IHDR`, `PLTE`, `IDAT`, `IEND`) and all other chunks, and stops after `IEND`. A chunk that extends beyond the data is an error.
+**`SanitizePNG`** walks the chunks after the signature and drops `tEXt`, `zTXt`, `iTXt`, `eXIf`, `iCCP` and `tIME`. It keeps the critical chunks (`IHDR`, `PLTE`, `IDAT`, `IEND`) and all other chunks, and stops after `IEND`. A chunk that extends beyond the data is an error. A rest of less than 12 bytes, which is too short for a chunk, is dropped without an error.
 
 **`ValidateGIF`** requires a `GIF87a` or `GIF89a` header and at least 13 bytes, which covers the logical screen descriptor.
 
@@ -115,17 +115,18 @@ Both packages have their own `ErrUnsupportedMediaType`, `ErrDataTooShort` and `*
 | Error | Package | Condition |
 |---|---|---|
 | `ErrUnsupportedMediaType` | both | the type is unknown or not supported by the package |
-| `ErrDataTooShort` | both | the input is too short |
-| `*MediaValidationError` | `media` | the structure is invalid; `Detail` gives the reason |
+| `ErrDataTooShort` | both | the input is shorter than 3 bytes |
+| `*MediaValidationError` | both | the structure is invalid; `Detail` gives the reason |
 | `ErrInvalidWebP` | `media` | the input is shorter than the 12-byte WebP header |
-| `ErrInvalidJPEG`, `ErrInvalidPNG`, `ErrInvalidGIF` | `goextensions` | the structure is invalid |
+| `ErrInvalidJPEG`, `ErrInvalidPNG` | `goextensions` | the signature is missing |
+| `ErrInvalidGIF` | `goextensions` | the input is shorter than 6 bytes |
 | `*ErrMediaTooLarge` | `media` | a reader function got more than 100 MiB, or the read failed; `Size` is -1 for a failed read |
 | `*ErrFragmentedMP4` | `media` | the MP4 file is fragmented |
-| `*ErrDiscontiguousMdat` | `media` | the media data is not contiguous |
+| `*ErrDiscontiguousMdat` | `media` | the file has more than one `mdat` box |
 | `*ErrExternalDataReference` | `media` | the MP4 file refers to external data |
-| `*ErrUnsupportedBrand` | `media` | `isom` is not a compatible brand; `Brand` holds the brand found |
+| `*ErrUnsupportedBrand` | `media` | `isom` is not a compatible brand; `Brand` holds the major brand of the file |
 | `*ErrMissingMdat` | `media` | the MP4 file has no media data |
-| `*ErrMP4MetadataTooLarge` | `media` | the metadata exceeds 300 MiB; `Size` holds the size |
+| `*ErrMP4MetadataTooLarge` | `media` | the `moov` box exceeds 300 MiB; `Size` holds its size |
 
 An invalid lossless bitstream also returns a `*MediaValidationError`. Its `Detail` has the text of the internal error, for example of `ErrLosslessTruncated`; `errors.As` does not find the `ErrLossless` types. No function returns `ErrInvalidMP4`.
 

@@ -30,7 +30,7 @@ The MP4 output is ready for streaming: a player can read the index in `moov` bef
 
 - Everything runs in memory. The reader functions of `pkg/media` stop at 100 MiB.
 - MP4 container nesting is limited to 32 levels. The check runs before the recursive MP4 parser, so a deeply nested file cannot exhaust the stack. The Rust reference implementation has no explicit limit.
-- Fragmented MP4 files, and MP4 files whose media data is in several separate places, are rejected.
+- Fragmented MP4 files, and MP4 files with more than one `mdat` box, are rejected.
 
 ## What it does not do
 
