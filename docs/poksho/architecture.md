@@ -22,7 +22,7 @@ The caller describes what to prove. The package does the protocol.
 | Path | Responsibility |
 |---|---|
 | `pkg/poksho/sho.go` | SHO, with its HMAC-SHA-256 and SHA-256 variants |
-| `pkg/poksho/sho_sha256.go` | Load-time check of the SHA-256 variant |
+| `pkg/poksho/sho_sha256.go` | Compile-time check of the SHA-256 variant |
 | `pkg/poksho/proof.go` | Statements, arguments, prove and verify |
 | `pkg/poksho/sign.go` | Sign and verify |
 | `pkg/poksho/scalar.go` | Scalar parsing helpers |
@@ -36,12 +36,12 @@ These packages build on it: `pkg/zkcredential` ([zk-credentials](../zk-credentia
 2. The prover passes the secret scalars, the public points, a message and 32 bytes of randomness. It gets the proof bytes.
 3. The verifier builds the same `Statement`. It passes the proof, the public points and the message.
 
-The statement is part of the hashed transcript. Different statements give different challenges, even for the same inputs.
+The structure of the statement is part of the hashed transcript, but the names are not. Statements with a different structure give different challenges, even for the same inputs.
 
 ## Trust boundaries
 
 - The proof bytes are untrusted. `VerifyProof` checks their length and rejects a scalar that is not canonical.
-- The statement comes from the code of the caller, not from the network. A malformed statement causes a panic, not an error.
+- The statement comes from the code of the caller, not from the network. `Add` panics on a malformed equation. It does not return an error.
 - The caller supplies the randomness. It must be secret, from a cryptographically secure source, and new for each proof.
 
 ## What it does not do
