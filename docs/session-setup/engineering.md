@@ -121,7 +121,14 @@ Errors that `pkg/session` creates are of type `session.Error`. Match them with `
 | `ErrMissingPQCiphertext` | A message of version 4 or later has no Kyber ciphertext |
 | `ErrNilOneTimePreKey` | The pre-key store returned nil for the one-time pre-key |
 
-`session.ErrMissingKyberPreKey` and `ratchet.ErrMissingKyberPreKey` are different errors. The first is about a bundle. The second is about the input of the key agreement, for example when the builder of the receiver has no Kyber store.
+Errors from other packages for a missing Kyber pre-key:
+
+| Error | Package | Condition |
+|---|---|---|
+| `*store.ErrStoreNotFound` | `store` | The Kyber pre-key store returned no record and no error for the Kyber pre-key ID of a message. Session setup returns it with `Op` set to `"LoadKyberPreKey"` and `ID` set to that ID. A store that returns its own error for a missing key gets that error back unchanged |
+| `ratchet.ErrMissingKyberPreKey` | `ratchet` | The key agreement has no Kyber pre-key pair, for example because the builder of the receiver has no Kyber store |
+
+`session.ErrMissingKyberPreKey` and `ratchet.ErrMissingKyberPreKey` are different errors. The first is about a bundle. The second is about the input of the key agreement. Neither is returned when the store has no record for the ID: that case is `*store.ErrStoreNotFound`. Match it with `errors.As`.
 
 ## Tests
 
