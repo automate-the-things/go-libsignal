@@ -89,6 +89,7 @@ func CreateRSAPrivateKey(bits int, format KeyFormat) ([]byte, error) {
 
 // GenerateRSASigner generates a new RSA key pair and returns it as an
 // RSASigner. If bits is less than MinKeyBits, DefaultKeyBits is used.
+// The caller must call Destroy on the signer when it is no longer needed.
 func GenerateRSASigner(bits int) (keyops.RSASigner, error) {
 	if bits < MinKeyBits {
 		bits = DefaultKeyBits
@@ -102,7 +103,10 @@ func GenerateRSASigner(bits int) (keyops.RSASigner, error) {
 
 // CreateSelfSignedCert generates a self-signed X.509 certificate using
 // the given RSA private key (DER-encoded), common name, and validity period.
-// It returns the certificate as DER-encoded bytes.
+// It returns the certificate as DER-encoded bytes. The certificate is signed
+// with SHA-256 and is valid from one day before now until validDays days from
+// now; validDays is not checked. A key that does not parse returns an error
+// matching ErrKeyParsing, a signing failure one matching ErrCertCreation.
 //
 // The private key is parsed by trying PKCS#8 first and falling back to PKCS#1.
 // The parsed key is wrapped in an RSASigner for signing and destroyed after use.
@@ -167,7 +171,9 @@ func CreateRSAPrivateKeyPEM(bits int, format KeyFormat) ([]byte, error) {
 
 // CreateSelfSignedCertPEM generates a self-signed X.509 certificate and
 // returns it as PEM-encoded bytes. The privateKeyPEM must be a PEM-encoded
-// RSA private key in either PKCS#8 or PKCS#1 format.
+// RSA private key in either PKCS#8 or PKCS#1 format; only the first PEM block
+// is used and its type is not checked. Returns ErrPEMDecode if no PEM block is
+// found.
 func CreateSelfSignedCertPEM(privateKeyPEM []byte, name string, validDays int) ([]byte, error) {
 	block, _ := pem.Decode(privateKeyPEM)
 	if block == nil {
