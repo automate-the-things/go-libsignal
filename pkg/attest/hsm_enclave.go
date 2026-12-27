@@ -32,6 +32,7 @@ type HSMClientConnectionEstablishment struct {
 }
 
 // NewHSMClientConnectionEstablishment creates a new HSM client connection establishment.
+// It returns an *HSMError if trustedCodeHashes is empty.
 func NewHSMClientConnectionEstablishment(
 	trustedPublicKey [PubKeySize]byte,
 	trustedCodeHashes [][CodeHashSize]byte,
@@ -78,6 +79,8 @@ func (e *HSMClientConnectionEstablishment) InitialRequest() []byte {
 }
 
 // Complete completes client connection initiation, returns a valid client connection.
+// It returns an *HSMError if the handshake fails or the server's payload is
+// not exactly one of the trusted code hashes.
 func (e *HSMClientConnectionEstablishment) Complete(initialReceived []byte) (*ClientConnection, error) {
 	payload, cs0, cs1, err := e.hs.ReadMessage(nil, initialReceived)
 	if err != nil {

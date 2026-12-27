@@ -40,7 +40,10 @@ type RaftConfig struct {
 	Simulated          bool
 }
 
-// ClaimsFromCustomClaims creates Claims from a custom claims map.
+// ClaimsFromCustomClaims creates Claims from a custom claims map. It removes
+// the "pk" and "config" entries from customClaims, which becomes
+// Claims.Custom, and returns an error if "pk" is missing or "config" does not
+// decode.
 func ClaimsFromCustomClaims(customClaims map[string][]byte) (*Claims, error) {
 	pk, ok := customClaims["pk"]
 	if !ok {
@@ -67,6 +70,7 @@ func ClaimsFromCustomClaims(customClaims map[string][]byte) (*Claims, error) {
 
 // ClaimsFromAttestationData creates Claims from the public key and
 // raft group config already read from an AttestationData message.
+// It returns an error if groupConfig is nil.
 func ClaimsFromAttestationData(publicKey []byte, groupConfig *RaftConfig) (*Claims, error) {
 	if groupConfig == nil {
 		return nil, newAttestationDataError("RaftGroupConfig is missing from the AttestationData")
@@ -225,7 +229,9 @@ type UnvalidatedHandshake struct {
 	handshake *Handshake
 }
 
-// Validate validates the handshake against the expected raft config.
+// Validate validates the handshake against the expected raft config, which
+// must not be nil. It returns an error if the claims hold no raft config or
+// it differs from expected in any field.
 func (u *UnvalidatedHandshake) Validate(expected *RaftConfig) (*Handshake, error) {
 	actual := u.handshake.claims.RaftGroupConfig
 	if actual == nil {

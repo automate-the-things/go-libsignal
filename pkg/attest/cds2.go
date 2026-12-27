@@ -15,6 +15,8 @@ import (
 //   - mrenclave: expected MRENCLAVE value (32 bytes)
 //   - attestationMsg: protobuf-encoded ClientHandshakeStart message
 //   - currentTime: current system time for validity checks
+//
+// The handshake is post-quantum and skips Raft validation.
 func CDS2NewHandshake(
 	mrenclave []byte,
 	attestationMsg []byte,
@@ -44,6 +46,7 @@ func CDS2NewHandshake(
 }
 
 // CDS2ExtractMetrics extracts attestation metrics from a ClientHandshakeStart message.
+// It returns an error only if the message does not decode.
 func CDS2ExtractMetrics(attestationMsg []byte) (map[string]int64, error) {
 	evidence, endorsement, err := decodeCDS2ClientHandshakeStart(attestationMsg)
 	if err != nil {

@@ -32,7 +32,8 @@ func svr2LookupRaftConfig(mrenclave []byte) *RaftConfig {
 
 // SVR2NewHandshakeWithRaftConfigLookup creates a new SVR2 handshake using a built-in
 // raft config lookup table. This is primarily for bridging code that does not expose
-// the notion of environment to the clients.
+// the notion of environment to the clients. It returns an error for an
+// mrenclave not in the table.
 func SVR2NewHandshakeWithRaftConfigLookup(
 	mrenclave []byte,
 	attestationMsg []byte,
@@ -46,7 +47,8 @@ func SVR2NewHandshakeWithRaftConfigLookup(
 	return SVR2NewHandshake(mrenclave, attestationMsg, currentTime, expectedConfig)
 }
 
-// SVR2NewHandshake creates a new SVR2 handshake with the given raft config.
+// SVR2NewHandshake creates a new post-quantum SVR2 handshake and validates the
+// attested Raft config against expectedRaftConfig.
 func SVR2NewHandshake(
 	mrenclave []byte,
 	attestationMsg []byte,
