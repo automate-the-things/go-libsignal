@@ -129,7 +129,7 @@ An empty PIN returns `ErrEmptyPIN`. An empty master secret returns `ErrBadData`.
 | `Finalize(ctx, backup)` | `SvrBBackuper` | sends the backup and checks the responses |
 | `Restore(ctx, password)` | `SvrBRestorer` | runs both restore phases |
 | `Query(ctx)` | `SvrBQuerier` | returns the smallest number of remaining tries |
-| `Remove(ctx)` | `SvrBRemover` | deletes the backup on every server that can be reached |
+| `Remove(ctx)` | `SvrBRemover` | sends the delete request to every server that can be reached; it does not examine the status in the responses |
 
 The caller implements two interfaces:
 
@@ -148,10 +148,12 @@ Every method returns an `*SvrBError`, except `Prepare`, which returns the error 
 | `SvrBErrorAllConnectionAttemptsFailed` | the connector returned an error |
 | `SvrBErrorAttestation` | the attestation failed |
 | `SvrBErrorService` | a send or receive failed |
-| `SvrBErrorProtocol` | a response is missing or invalid |
+| `SvrBErrorProtocol` | a response is missing or invalid, or the restore failed with no tries left |
 | `SvrBErrorRateLimited` | the server limits requests; `RetryAfter` is set |
-| `SvrBErrorRestoreFailed` | the restore failed; `TriesRemaining` is set |
+| `SvrBErrorRestoreFailed` | the restore failed and tries are left; `TriesRemaining` is set |
 | `SvrBErrorDataMissing` | the server has no backup |
 | `SvrBErrorDecryption`, `SvrBErrorMetadataInvalid`, `SvrBErrorPreviousBackupDataInvalid` | defined for callers; the client does not return them |
+
+`SvrBErrorAttestation` and `SvrBErrorRateLimited` occur only when the connector sets `Err` of the `SvrBConnectionResult` directly to an `*SvrError`. Any other error, and an `*SvrError` that is wrapped, becomes `SvrBErrorConnect`.
 
 When several servers fail, the client returns the first error in server order. The kinds have an order of severity in `prioritizeError`, which the client does not use. From highest to lowest it is: previous backup data invalid, metadata invalid, decryption, attestation, protocol, rate limited, service, connect, all connection attempts failed, restore failed, data missing.

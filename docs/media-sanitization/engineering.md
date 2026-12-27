@@ -81,7 +81,7 @@ The checks follow `webpsan` 0.5.3:
 - The file starts with `RIFF` and `WEBP`. The declared size must match the data length exactly, and is at most `maxWebPFileLen`, `0xFFFFFFFD`.
 - The first chunk is `VP8 `, `VP8L` or `VP8X`. Unknown chunks are rejected, and a pad byte must be zero.
 - A `VP8L` chunk has signature `0x2F` and version 0. The whole lossless bitstream is validated: prefix codes, transforms, back references and the color cache. The same check covers lossless `ALPH` data. The code is in `pkg/media/lossless.go`.
-- A `VP8X` chunk has exactly 10 bytes, with reserved bits zero, and at most 2^32-1 canvas pixels.
+- A `VP8X` chunk has exactly 10 bytes, with its three reserved bytes zero, and at most 2^32-1 canvas pixels.
 - `ICCP`, image data, `EXIF` and `XMP ` come in this order, and each metadata chunk is present only if its flag is set.
 - A still image is an optional `ALPH` followed by `VP8 `, or a `VP8L` without `ALPH`. Its dimensions match the canvas.
 - An animated image has an `ANIM` chunk of at least 6 bytes and at least one `ANMF` chunk of at least 16 bytes.
@@ -116,7 +116,8 @@ Both packages have their own `ErrUnsupportedMediaType`, `ErrDataTooShort` and `*
 |---|---|---|
 | `ErrUnsupportedMediaType` | both | the type is unknown or not supported by the package |
 | `ErrDataTooShort` | both | the input is too short |
-| `ErrInvalidMP4`, `ErrInvalidWebP` | `media` | the structure is invalid |
+| `*MediaValidationError` | `media` | the structure is invalid; `Detail` gives the reason |
+| `ErrInvalidWebP` | `media` | the input is shorter than the 12-byte WebP header |
 | `ErrInvalidJPEG`, `ErrInvalidPNG`, `ErrInvalidGIF` | `goextensions` | the structure is invalid |
 | `*ErrMediaTooLarge` | `media` | a reader function got more than 100 MiB, or the read failed; `Size` is -1 for a failed read |
 | `*ErrFragmentedMP4` | `media` | the MP4 file is fragmented |
@@ -126,7 +127,7 @@ Both packages have their own `ErrUnsupportedMediaType`, `ErrDataTooShort` and `*
 | `*ErrMissingMdat` | `media` | the MP4 file has no media data |
 | `*ErrMP4MetadataTooLarge` | `media` | the metadata exceeds 300 MiB; `Size` holds the size |
 
-An invalid lossless bitstream returns an error whose name starts with `ErrLossless`, for example `ErrLosslessTruncated` or `ErrLosslessInvalidPrefixCode`.
+An invalid lossless bitstream also returns a `*MediaValidationError`. Its `Detail` has the text of the internal error, for example of `ErrLosslessTruncated`; `errors.As` does not find the `ErrLossless` types. No function returns `ErrInvalidMP4`.
 
 ## Tests
 

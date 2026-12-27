@@ -105,12 +105,11 @@ A file that starts with `SBACKUP` and has another version byte gives `*ErrInvali
 
 | Limit | Value | Error |
 |---|---|---|
-| Frame (`maxFrameSize`) | 4,294,967,295 bytes | `*FrameTooLargeError` |
-| Varint (`maxVarintValue`) | 4,294,967,295, or the largest `int` on a 32-bit platform | `*ErrVarintOverflow` |
+| Frame length and varint (`maxFrameSize`, `maxVarintValue`) | 4,294,967,295, or the largest `int` on a 32-bit platform | `*ErrVarintOverflow` |
 | Encrypted file (`maxBackupSize`) | 100 GiB | `*ErrBackupTooLarge` |
 | Decompressed data | 100 GiB | `*ErrDecompressedSizeExceeded` |
 
-`VarintDelimitedReader` checks the varint first. It reads a frame in steps and does not allocate the declared length at once. A frame that ends too early gives `*ErrReadingDelimitedMessage` with `io.ErrUnexpectedEOF`.
+`VarintDelimitedReader` checks the varint first, so a frame that is too large gives `*ErrVarintOverflow` and not `*FrameTooLargeError`. It reads a frame in steps and does not allocate the declared length at once. A frame that ends too early gives `*ErrReadingDelimitedMessage` with `io.ErrUnexpectedEOF`.
 
 `ReadNext` returns nil without an error at the end of the input. `WriteVarintDelimited` is the opposite operation.
 
@@ -128,11 +127,11 @@ A file that starts with `SBACKUP` and has another version byte gives `*ErrInvali
 | Check of `ValidatedReadAll` | Error |
 |---|---|
 | The first frame is a valid `BackupInfo` | `*ErrInvalidBackupInfo` |
-| The version is `BackupInfoVersion1` (1) | `*ErrUnsupportedBackupInfoVersion` |
+| The version is `BackupInfoVersion1` (1) | `*ErrInvalidBackupInfo` that wraps `*ErrUnsupportedBackupInfoVersion` |
 | A remote backup has a media root key of 32 bytes | `*ErrPurposeMismatch` |
 | Every other frame is a `Frame` message at its top level | `*ErrInvalidFrame` with `Index` |
 
-A `FoundUnknownField` has the index of the frame and the path of the field in the message. `FormatPath` gives the path as text.
+A `FoundUnknownField` has the index of the frame, and the tag of the field in `Value`. `ValidatedReadAll` leaves `Path` empty.
 
 ## Purpose
 
