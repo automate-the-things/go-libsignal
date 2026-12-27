@@ -1,6 +1,6 @@
 # Crypto primitives: architecture
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 ## Problem
@@ -18,7 +18,7 @@ Three packages hold the primitives. They know nothing about sessions, messages o
 | AES-256-GCM | `pkg/cipher` | Exported for applications |
 | AES-256-GCM-SIV | `pkg/cipher` | Sealed sender v2, [SVR](../svr/architecture.md), zero-knowledge groups |
 | HPKE, Base mode | `pkg/cipher` | Exported for applications |
-| HKDF-SHA256 | `pkg/kdf` | Ratchets, root keys, sender keys, sealed sender |
+| HKDF-SHA256 | `pkg/kdf` | Ratchets, root keys, sender keys, sealed sender, [SPQR](../spqr/architecture.md), [ML-KEM Braid](../mlkem-braid/architecture.md) |
 | Incremental MAC | `pkg/incrementalmac` | Exported for applications |
 
 ## Choice of algorithms
@@ -40,6 +40,7 @@ Three packages hold the primitives. They know nothing about sessions, messages o
 | `pkg/cipher/hpke.go` | HPKE (RFC 9180) and the Signal type byte |
 | `pkg/kdf/HKDF.go` | HKDF-SHA256, X25519 shared secret, `KeyMaterial` |
 | `pkg/incrementalmac/incrementalmac.go` | Chunked HMAC, computation and validation |
+| `errors.go` in each of the three packages | The error types |
 
 `kdf.CalculateSharedSecret` is an elliptic-curve operation that lives in `pkg/kdf`. It is described in [elliptic curves](../elliptic-curves/engineering.md#x25519-agreement).
 

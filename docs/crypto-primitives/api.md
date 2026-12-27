@@ -1,6 +1,6 @@
 # Crypto primitives: API
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 This is the Go API of `pkg/cipher`, `pkg/kdf` and `pkg/incrementalmac`. The behavior is in [engineering.md](engineering.md).
@@ -35,7 +35,7 @@ func (c *AES256CTR) Process(buf []byte) error
 
 ## AES-256-GCM
 
-The one-shot functions keep the tag at the end of the ciphertext.
+The nonce is 12 bytes (`AESGCMNonceSize`) and the tag is 16 bytes (`AESGCMTagSize`). The one-shot functions keep the tag at the end of the ciphertext.
 
 ```go
 func AESGCMEncrypt(key, nonce, plaintext, aad []byte) ([]byte, error)
@@ -56,7 +56,7 @@ func (d *AES256GCMDecryption) VerifyTag(tag []byte) ([]byte, error)
 
 ## AES-256-GCM-SIV
 
-`NewAESGCMSIV` returns the standard `crypto/cipher.AEAD` interface. The one-shot functions keep the 16-byte tag at the end of the ciphertext.
+`NewAESGCMSIV` returns the standard `crypto/cipher.AEAD` interface. The one-shot functions keep the tag at the end of the ciphertext. The sizes are `AESGCMSIVKeySize` (32), `AESGCMSIVNonceSize` (12) and `AESGCMSIVTagSize` (16).
 
 ```go
 func NewAESGCMSIV(key []byte) (cipher.AEAD, error)
@@ -78,7 +78,7 @@ func NewHPKEReceiver(recipientPriv []byte) (HPKEReceiver, error)
 //               Zeroize()
 ```
 
-The one-shot functions keep `enc` separate and add no type byte.
+The one-shot functions keep `enc` separate and add no type byte. The caller must erase the private key that `HPKEGenerateKeyPair` returns.
 
 ```go
 func HPKESeal(recipientPub []byte, info, aad, plaintext []byte) (enc, ciphertext []byte, err error)
@@ -92,7 +92,11 @@ func HPKEGenerateKeyPair() (privateKey, publicKey []byte, err error)
 func Extract(ikm, salt []byte) []byte
 func Expand(prk, info []byte, outputLength int) ([]byte, error)
 func DeriveSecrets(inputKeyMaterial, salt, info []byte, outputLength int) ([]byte, error)
+
+type HKDF func(inputKeyMaterial, salt, info []byte, outputLength int) ([]byte, error) // the type of DeriveSecrets
 ```
+
+The caller must erase the returned bytes.
 
 `KeyMaterial` holds derived bytes.
 
@@ -130,7 +134,7 @@ func (v *Validating) FinalizeValidated() (pending int, err error)
 func (v *Validating) Destroy()
 ```
 
-These functions choose a chunk size. `CalculateChunkSize` is the older form, for SHA-256 only.
+These functions choose a chunk size from `MinChunkSize` (64 KiB) to `MaxChunkSize` (2 MiB). `CalculateChunkSize` is the deprecated form, for SHA-256 only. `DigestLength` is the size of a SHA-256 MAC, 32 bytes.
 
 ```go
 func CalculateChunkSizeForHash(dataLength int64, h crypto.Hash) int

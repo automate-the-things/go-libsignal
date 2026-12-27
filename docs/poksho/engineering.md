@@ -1,6 +1,6 @@
 # Poksho: engineering
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The exported functions are in [api.md](api.md).
@@ -126,7 +126,8 @@ The scalar field has the order `L = 2^252 + 277423177773723535358519377908836484
 
 - `Zeroize` clears the chaining value and the stored absorbed data, and drops the hasher.
 - `Ratchet` clears the stored absorbed data.
-- The caller owns the secret scalars and the randomness, and clears them.
+- `Clone` copies the secret state. The clone needs its own `Zeroize`.
+- The caller owns the secret scalars, the randomness and the output of a squeeze, and clears them.
 
 ## Errors
 

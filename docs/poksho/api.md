@@ -1,6 +1,6 @@
 # Poksho: API
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 This is the Go API of `pkg/poksho`. The behavior is in [engineering.md](engineering.md).
@@ -82,6 +82,28 @@ func Verify(signature []byte, publicKey *ristretto255.Element, message []byte) e
 ```
 
 A signature is 64 bytes. `randomness` must be exactly 32 bytes.
+
+## Errors
+
+```go
+type ProofError struct {
+	Kind    error
+	Context string
+}
+
+type InvalidInputError struct {
+	Context string
+}
+
+type ScalarSizeError struct {
+	Expected int
+	Actual   int
+}
+
+type ScalarNotCanonicalError struct{}
+```
+
+`Prove`, `VerifyProof`, `Sign` and `Verify` return a `*ProofError`. Its `Kind` is one of the `Err...` variables of the package, for example `ErrVerificationFailure`. Each variable points to a type with a longer name, for example `ErrPokshoVerificationFailure`. The full list is in [engineering.md](engineering.md#errors).
 
 ## Scalar helpers
 
