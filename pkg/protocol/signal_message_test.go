@@ -620,7 +620,7 @@ func TestSignalMessageVerifyMacAlwaysIncludesIdentityKeys(t *testing.T) {
 // valid ServiceId-format addresses (UUID names, device IDs 1-127) embeds the
 // address-binding field (proto field 6) in the resulting message.
 //
-// Codex finding P2 — valid addresses → binding present.
+// Valid addresses → binding present.
 func TestNewSignalMessage_AddressBinding_ValidAddresses(t *testing.T) {
 	serializer := &jsonSignalMessageSerializer{}
 	ratchetKey := newTestKeyPair(t)
@@ -707,7 +707,7 @@ func TestNewSignalMessage_AddressBinding_DeviceIDTooLarge(t *testing.T) {
 // unbound path (both addresses nil) produces a message without the
 // addresses field and returns no error.
 //
-// Codex finding P2 — both addresses nil → binding absent, no error (legacy path).
+// Both addresses nil → binding absent, no error (legacy path).
 func TestNewSignalMessage_AddressBinding_BothNil(t *testing.T) {
 	serializer := &jsonSignalMessageSerializer{}
 	ratchetKey := newTestKeyPair(t)

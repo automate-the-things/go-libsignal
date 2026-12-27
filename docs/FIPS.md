@@ -465,7 +465,7 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 | `GroupCipher_test.go` | 26 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `GroupSessionBuilder_test.go` | 5 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `cipher_edge_cases_test.go` | 5 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `coverage_gaps_test.go` | 17 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `cipher_and_builder_errors_test.go` | 17 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `create_keygen_release_test.go` | 2 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `create_release_test.go` | 1 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `process_wipe_test.go` | 1 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
@@ -478,7 +478,7 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 |---|---:|---|---|
 | `SenderKeyRecord_test.go` | 13 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `SenderKeyState_test.go` | 13 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `coverage_boost_test.go` | 13 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `add_state_and_errors_test.go` | 13 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `sender_key_state_machine_test.go` | 4 | HMAC-SHA256 under a four-byte key | the key is INITIAL_SEED_KEY = [1, 2, 3, 4], the constant rust/protocol/src/sender_keys.rs fixes for the test this one ports |
 
 #### `pkg/kdf` — 3 exempt tests
@@ -537,7 +537,7 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 | `certificate_test.go` | 40 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
 | `known_server_certificates_test.go` | 11 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
 | `message_test.go` | 9 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
-| `sealed_coverage_test.go` | 57 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
+| `error_paths_test.go` | 57 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
 | `sealed_sender_test.go` | 29 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
 | `sealed_sender_v2_mrm_test.go` | 16 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |
 | `sealed_sender_v2_received_test.go` | 14 | X25519 | the X3DH specification (section 2.1) requires it for the Sealed Sender ephemeral keys |

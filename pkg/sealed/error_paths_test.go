@@ -28,7 +28,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// --- Error type coverage ---
+// --- Error type messages and unwrapping ---
 
 func TestV2OperationError_Error(t *testing.T) {
 	inner := fmt.Errorf("inner cause")
@@ -306,7 +306,7 @@ func TestSealedSenderDecryptWithKyber_CertValidateError(t *testing.T) {
 	}
 }
 
-// --- newServerCertificateRevokedError coverage ---
+// --- newServerCertificateRevokedError ---
 
 func TestNewServerCertificateRevokedError_Message(t *testing.T) {
 	err := newServerCertificateRevokedError(0xDEADC357)
@@ -527,7 +527,7 @@ func TestServerCertificateValidate_RevokedKeyID_ErrorMessage(t *testing.T) {
 	}
 }
 
-// --- v2ParseMessage uncovered branches ---
+// --- v2ParseMessage on malformed input ---
 
 // TestV2ParseMessage_TruncatedDeviceID exercises the "truncated device ID"
 // error path when the message body ends before a device ID can be read.

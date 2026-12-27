@@ -77,7 +77,7 @@ func TestNewSecret32_ZeroArray(t *testing.T) {
 
 // TestNewSecret32_ZeroizeOnError validates the zeroization branch in NewSecret32.
 // This path is taken when New() fails. We simulate this by checking that no
-// error occurs on a valid allocation, confirming coverage of the normal path.
+// error occurs on a valid allocation and the normal path returns the data.
 func TestNewSecret32_NormalPath_NonZeroData(t *testing.T) {
 	var data [32]byte
 	for i := range data {
