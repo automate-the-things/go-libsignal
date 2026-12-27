@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Bumped `golang.org/x/net` to v0.60.0 in the `tools/` module (indirect, via
+- Bumped `golang.org/x/net` to v0.64.0 in the `tools/` module (indirect, via
   gosec and staticcheck) to fix HIGH CVE-2026-78669.
 
 ## [0.3.0-alpha] - 2026-10-09
@@ -505,6 +505,7 @@ with Rust libsignal pinned at `RUST_REV = 98915c442d814cd420f4e1a15630ade0d48e66
   documented exclusions in `staticcheck.conf` with an explanatory rationale and
   will be addressed alongside the v1.0 API freeze.
 
-[Unreleased]: https://github.com/jeremyhahn/go-libsignal/compare/v0.2.0-alpha...HEAD
+[Unreleased]: https://github.com/jeremyhahn/go-libsignal/compare/v0.3.0-alpha...HEAD
+[0.3.0-alpha]: https://github.com/jeremyhahn/go-libsignal/compare/v0.2.0-alpha...v0.3.0-alpha
 [0.2.0-alpha]: https://github.com/jeremyhahn/go-libsignal/compare/v0.1.2-alpha...v0.2.0-alpha
 [0.1.0]: https://github.com/jeremyhahn/go-libsignal/releases/tag/v0.1.0

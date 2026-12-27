@@ -203,7 +203,7 @@ When a message arrives for a previous state, that state is promoted to current (
 
 ## Protocol Versioning
 
-Session states carry a version number (`protocol.CurrentVersion = 4`). Version 3 is `PreKyberVersion`, used for sessions that predate PQXDH. The derived secrets size is 96 bytes: 32 for root key + 32 for chain key + 32 for initial PQ ratchet key. Pre-Kyber sessions derive only 64 bytes (no PQR key).
+Session states carry a version number (`protocol.CurrentVersion = 4`). Version 3 is `PreKyberVersion`, the version of sessions that predate PQXDH; `pkg/session` does not set up new sessions with it. The derived secrets size is 96 bytes: 32 for root key + 32 for chain key + 32 for initial PQ ratchet key. The X3DH functions behind the `legacy_x3dh` build tag derive only 64 bytes (no PQR key).
 
 ## SPQR Version Negotiation
 
