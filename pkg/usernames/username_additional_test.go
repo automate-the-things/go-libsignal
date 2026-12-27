@@ -2,6 +2,8 @@ package usernames
 
 import (
 	"testing"
+
+	libcipher "github.com/jeremyhahn/go-libsignal/pkg/cipher"
 )
 
 func TestUsernameErrorMessages(t *testing.T) {
@@ -314,7 +316,10 @@ func TestPkcs7UnpadValidPadding(t *testing.T) {
 func TestPkcs7PadUnpadRoundTrip(t *testing.T) {
 	// Verify that pad followed by unpad recovers the original data.
 	original := []byte("hello, world!!")
-	padded := pkcs7Pad(original, 16)
+	padded, err := libcipher.PKCS7Pad(original, 16)
+	if err != nil {
+		t.Fatalf("PKCS7Pad: %v", err)
+	}
 	unpadded, err := pkcs7Unpad(padded)
 	if err != nil {
 		t.Fatalf("pkcs7Unpad failed: %v", err)

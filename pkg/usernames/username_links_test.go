@@ -3,6 +3,8 @@ package usernames
 import (
 	"encoding/binary"
 	"testing"
+
+	libcipher "github.com/jeremyhahn/go-libsignal/pkg/cipher"
 )
 
 func TestUsernameLinksRoundTrip(t *testing.T) {
@@ -250,7 +252,10 @@ func TestPkcs7Padding(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			padded := pkcs7Pad(tt.data, tt.blockSize)
+			padded, err := libcipher.PKCS7Pad(tt.data, tt.blockSize)
+			if err != nil {
+				t.Fatalf("PKCS7Pad: %v", err)
+			}
 			if len(padded)%tt.blockSize != 0 {
 				t.Errorf("padded length %d not a multiple of block size %d", len(padded), tt.blockSize)
 			}

@@ -43,11 +43,11 @@ func Encrypt(iv, key, plaintext []byte) ([]byte, error) {
 	return AESCBCEncrypt(key, iv, plaintext)
 }
 
-// pkcs7Pad right-pads the given byte slice with 1 to n bytes, where
+// PKCS7Pad right-pads the given byte slice with 1 to n bytes, where
 // n is the block size. The size of the result is x times n, where x
 // is at least 1. Empty input is valid per PKCS#7: it produces a full
 // block of padding bytes (e.g., 16 bytes of 0x10 for a 16-byte block).
-func pkcs7Pad(b []byte, blocksize int) ([]byte, error) {
+func PKCS7Pad(b []byte, blocksize int) ([]byte, error) {
 	if blocksize <= 0 {
 		return nil, &ErrCipherInvalidBlockSize{Got: blocksize}
 	}
@@ -58,12 +58,12 @@ func pkcs7Pad(b []byte, blocksize int) ([]byte, error) {
 	return pb, nil
 }
 
-// pkcs7Unpad validates and removes PKCS#7 padding from the given byte slice.
+// PKCS7Unpad validates and removes PKCS#7 padding from the given byte slice.
 // The validation is constant-time: all padding bytes are checked without
 // early return to prevent timing side-channels. The returned value will be
 // 1 to n bytes smaller depending on the amount of padding, where n is the
 // block size.
-func pkcs7Unpad(b []byte, blocksize int) ([]byte, error) {
+func PKCS7Unpad(b []byte, blocksize int) ([]byte, error) {
 	if blocksize <= 0 {
 		return nil, &ErrCipherInvalidBlockSize{Got: blocksize}
 	}

@@ -101,11 +101,11 @@ func TestDecryptTooShort(t *testing.T) {
 }
 
 func TestPkcs7PadInvalidBlockSize(t *testing.T) {
-	_, err := pkcs7Pad([]byte("data"), 0)
+	_, err := PKCS7Pad([]byte("data"), 0)
 	if !errors.Is(err, ErrInvalidBlockSize) {
 		t.Errorf("expected ErrInvalidBlockSize, got %v", err)
 	}
-	_, err = pkcs7Pad([]byte("data"), -1)
+	_, err = PKCS7Pad([]byte("data"), -1)
 	if !errors.Is(err, ErrInvalidBlockSize) {
 		t.Errorf("expected ErrInvalidBlockSize, got %v", err)
 	}
@@ -117,39 +117,39 @@ func TestPkcs7PadInvalidBlockSize(t *testing.T) {
 func TestPkcs7PadEmptyInput(t *testing.T) {
 	const blockSize = 16
 	for _, input := range [][]byte{nil, {}} {
-		got, err := pkcs7Pad(input, blockSize)
+		got, err := PKCS7Pad(input, blockSize)
 		if err != nil {
-			t.Errorf("pkcs7Pad: unexpected error for empty input: %v", err)
+			t.Errorf("PKCS7Pad: unexpected error for empty input: %v", err)
 			continue
 		}
 		if len(got) != blockSize {
-			t.Errorf("pkcs7Pad: want %d bytes, got %d", blockSize, len(got))
+			t.Errorf("PKCS7Pad: want %d bytes, got %d", blockSize, len(got))
 			continue
 		}
 		for i, b := range got {
 			if b != byte(blockSize) {
-				t.Errorf("pkcs7Pad: byte[%d] = 0x%02x, want 0x%02x", i, b, byte(blockSize))
+				t.Errorf("PKCS7Pad: byte[%d] = 0x%02x, want 0x%02x", i, b, byte(blockSize))
 			}
 		}
 	}
 }
 
 func TestPkcs7UnpadInvalidBlockSize(t *testing.T) {
-	_, err := pkcs7Unpad([]byte("data"), 0)
+	_, err := PKCS7Unpad([]byte("data"), 0)
 	if !errors.Is(err, ErrInvalidBlockSize) {
 		t.Errorf("expected ErrInvalidBlockSize, got %v", err)
 	}
 }
 
 func TestPkcs7UnpadNilData(t *testing.T) {
-	_, err := pkcs7Unpad(nil, 16)
+	_, err := PKCS7Unpad(nil, 16)
 	if !errors.Is(err, ErrInvalidPKCS7Data) {
 		t.Errorf("expected ErrInvalidPKCS7Data, got %v", err)
 	}
 }
 
 func TestPkcs7UnpadNotMultiple(t *testing.T) {
-	_, err := pkcs7Unpad([]byte{0x01, 0x02, 0x03}, 16)
+	_, err := PKCS7Unpad([]byte{0x01, 0x02, 0x03}, 16)
 	if !errors.Is(err, ErrInvalidPKCS7Padding) {
 		t.Errorf("expected ErrInvalidPKCS7Padding, got %v", err)
 	}
@@ -159,14 +159,14 @@ func TestPkcs7UnpadInvalidPaddingValue(t *testing.T) {
 	// Padding byte = 0 (invalid)
 	data := make([]byte, 16)
 	data[15] = 0
-	_, err := pkcs7Unpad(data, 16)
+	_, err := PKCS7Unpad(data, 16)
 	if !errors.Is(err, ErrInvalidPKCS7Padding) {
 		t.Errorf("expected ErrInvalidPKCS7Padding, got %v", err)
 	}
 
 	// Padding byte too large
 	data[15] = 17
-	_, err = pkcs7Unpad(data, 16)
+	_, err = PKCS7Unpad(data, 16)
 	if !errors.Is(err, ErrInvalidPKCS7Padding) {
 		t.Errorf("expected ErrInvalidPKCS7Padding, got %v", err)
 	}
@@ -177,7 +177,7 @@ func TestPkcs7UnpadInconsistentPadding(t *testing.T) {
 	data[15] = 3
 	data[14] = 3
 	data[13] = 5 // wrong
-	_, err := pkcs7Unpad(data, 16)
+	_, err := PKCS7Unpad(data, 16)
 	if !errors.Is(err, ErrInvalidPKCS7Padding) {
 		t.Errorf("expected ErrInvalidPKCS7Padding, got %v", err)
 	}
@@ -288,11 +288,11 @@ func TestPkcs7RoundTrip(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			padded, err := pkcs7Pad(tt.data, 16)
+			padded, err := PKCS7Pad(tt.data, 16)
 			if err != nil {
 				t.Fatalf("Pad: %v", err)
 			}
-			unpadded, err := pkcs7Unpad(padded, 16)
+			unpadded, err := PKCS7Unpad(padded, 16)
 			if err != nil {
 				t.Fatalf("Unpad: %v", err)
 			}

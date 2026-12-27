@@ -28,7 +28,7 @@ func AESCBCEncrypt(key, iv, plaintext []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	padded, err := pkcs7Pad(plaintext, block.BlockSize())
+	padded, err := PKCS7Pad(plaintext, block.BlockSize())
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func AESCBCDecrypt(key, iv, ciphertext []byte) ([]byte, error) {
 	mode := cipher.NewCBCDecrypter(block, iv)
 	mode.CryptBlocks(plaintext, ciphertext)
 
-	return pkcs7Unpad(plaintext, block.BlockSize())
+	return PKCS7Unpad(plaintext, block.BlockSize())
 }
 
 // validateAESCBCParams checks that the key is exactly 32 bytes (AES-256) and

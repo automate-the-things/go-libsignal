@@ -474,8 +474,9 @@ func (e *ErrInvalidFrame) Unwrap() error {
 	return e.Err
 }
 
-// ErrPurposeMismatch indicates the backup Purpose declared in BackupInfo
-// does not match the Purpose that was expected by the caller.
+// ErrPurposeMismatch indicates the backup does not meet the constraints of the
+// Purpose expected by the caller. Want is that Purpose and Got is the Purpose
+// the reader was created with; BackupInfo itself declares none.
 //
 // Rust libsignal ref: rust/message-backup/src/backup.rs BackupReader::read_all
 type ErrPurposeMismatch struct {

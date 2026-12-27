@@ -185,8 +185,8 @@ func (r *ValidatedReadResult) Destroy() {
 // parses each subsequent frame as a Frame protobuf, and enforces the Purpose.
 // It returns ErrInvalidBackupInfo if the first frame cannot be decoded or
 // fails basic validation, ErrInvalidFrame for subsequent frame parse errors,
-// and ErrPurposeMismatch if the BackupInfo version does not correspond to the
-// expected purpose constraints.
+// and ErrPurposeMismatch if a remote backup is expected and the BackupInfo
+// media root backup key does not have the required length.
 //
 // Unknown field numbers in any frame are recorded in ValidatedReadResult.FoundUnknownFields
 // rather than causing an error, matching proto3 forward-compatibility rules.
@@ -355,7 +355,7 @@ func parseBackupInfo(b []byte) (_ *BackupInfoRaw, unknowns []FoundUnknownField, 
 				return nil, nil, &ErrUnexpectedWireType{Field: "BackupInfo.currentAppVersion", WireType: wireType}
 			}
 			var err error
-			data, err = skipBackupProtoField(data, wireType)
+			data, err = skipProtoField(data, wireType)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -364,7 +364,7 @@ func parseBackupInfo(b []byte) (_ *BackupInfoRaw, unknowns []FoundUnknownField, 
 				return nil, nil, &ErrUnexpectedWireType{Field: "BackupInfo.firstAppVersion", WireType: wireType}
 			}
 			var err error
-			data, err = skipBackupProtoField(data, wireType)
+			data, err = skipProtoField(data, wireType)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -373,7 +373,7 @@ func parseBackupInfo(b []byte) (_ *BackupInfoRaw, unknowns []FoundUnknownField, 
 				return nil, nil, &ErrUnexpectedWireType{Field: "BackupInfo.debugInfo", WireType: wireType}
 			}
 			var err error
-			data, err = skipBackupProtoField(data, wireType)
+			data, err = skipProtoField(data, wireType)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -383,7 +383,7 @@ func parseBackupInfo(b []byte) (_ *BackupInfoRaw, unknowns []FoundUnknownField, 
 				Value: UnknownValue{Kind: UnknownValueField, Tag: uint32(tag)},
 			})
 			var err error
-			data, err = skipBackupProtoField(data, wireType)
+			data, err = skipProtoField(data, wireType)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -446,7 +446,7 @@ func parseFrame(b []byte) ([]FoundUnknownField, error) {
 		}
 
 		var err error
-		data, err = skipBackupProtoField(data, wireType)
+		data, err = skipProtoField(data, wireType)
 		if err != nil {
 			return nil, err
 		}
@@ -457,42 +457,6 @@ func parseFrame(b []byte) ([]FoundUnknownField, error) {
 		}
 	}
 	return unknowns, nil
-}
-
-// skipBackupProtoField skips one protobuf field value of the given wire type.
-// Returns the remaining bytes after the field, or an *ErrInvalidProtoWireFormat
-// if the wire type is unsupported or the encoded value is truncated.
-func skipBackupProtoField(b []byte, wireType uint64) ([]byte, error) {
-	switch wireType {
-	case 0: // varint
-		_, n := binary.Uvarint(b)
-		if n <= 0 {
-			return b, &ErrInvalidProtoWireFormat{WireType: wireType, Reason: "truncated varint"}
-		}
-		return b[n:], nil
-	case 1: // 64-bit
-		if len(b) < 8 {
-			return b, &ErrInvalidProtoWireFormat{WireType: wireType, Reason: "truncated 64-bit field"}
-		}
-		return b[8:], nil
-	case 2: // length-delimited
-		length, n := binary.Uvarint(b)
-		if n <= 0 {
-			return b, &ErrInvalidProtoWireFormat{WireType: wireType, Reason: "truncated length varint"}
-		}
-		b = b[n:]
-		if uint64(len(b)) < length {
-			return b, &ErrInvalidProtoWireFormat{WireType: wireType, Reason: "length-delimited field truncated"}
-		}
-		return b[length:], nil
-	case 5: // 32-bit
-		if len(b) < 4 {
-			return b, &ErrInvalidProtoWireFormat{WireType: wireType, Reason: "truncated 32-bit field"}
-		}
-		return b[4:], nil
-	default:
-		return b, &ErrInvalidProtoWireFormat{WireType: wireType, Reason: "unsupported wire type"}
-	}
 }
 
 // frameSliceReader is an io.Reader that yields pre-decrypted frames as a
@@ -530,20 +494,9 @@ func (r *frameSliceReader) Read(p []byte) (int, error) {
 }
 
 func encodeVarintDelimited(data []byte) []byte {
-	length := len(data)
-	var buf [10]byte
-	n := 0
-	for length >= 0x80 {
-		buf[n] = byte(length) | 0x80
-		length >>= 7
-		n++
-	}
-	buf[n] = byte(length)
-	n++
-	result := make([]byte, n+len(data))
-	copy(result, buf[:n])
-	copy(result[n:], data)
-	return result
+	result := make([]byte, 0, binary.MaxVarintLen64+len(data))
+	result = binary.AppendUvarint(result, uint64(len(data)))
+	return append(result, data...)
 }
 
 // PaddedLength rounds contentLength up to obscure the exact size of a backup.

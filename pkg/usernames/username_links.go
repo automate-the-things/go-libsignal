@@ -10,6 +10,7 @@ import (
 	"encoding/binary"
 	"io"
 
+	libcipher "github.com/jeremyhahn/go-libsignal/pkg/cipher"
 	crypto "github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
 	"golang.org/x/crypto/hkdf"
 )
@@ -135,7 +136,10 @@ func aes256CBCEncrypt(plaintext, key, iv []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	padded := pkcs7Pad(plaintext, aes.BlockSize)
+	padded, err := libcipher.PKCS7Pad(plaintext, aes.BlockSize)
+	if err != nil {
+		return nil, err
+	}
 	ciphertext := make([]byte, len(padded))
 	mode := cipher.NewCBCEncrypter(block, iv)
 	mode.CryptBlocks(ciphertext, padded)
@@ -158,18 +162,8 @@ func aes256CBCDecrypt(ciphertext, key, iv []byte) ([]byte, error) {
 
 // --- PKCS7 padding ---
 
-func pkcs7Pad(data []byte, blockSize int) []byte {
-	padding := blockSize - (len(data) % blockSize)
-	padBytes := make([]byte, padding)
-	for i := range padBytes {
-		padBytes[i] = byte(padding)
-	}
-	return append(data, padBytes...)
-}
-
-// pkcs7Unpad validates and removes PKCS#7 padding in constant time.
-// All padding bytes are checked without early return to prevent timing
-// side-channels that could leak information about the plaintext length.
+// pkcs7Unpad validates and removes PKCS#7 padding in constant time, reporting
+// failures as *PKCS7Error.
 func pkcs7Unpad(data []byte) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, &PKCS7Error{Detail: "empty data"}
@@ -177,30 +171,11 @@ func pkcs7Unpad(data []byte) ([]byte, error) {
 	if len(data)%aes.BlockSize != 0 {
 		return nil, &PKCS7Error{Detail: "data not block-aligned"}
 	}
-
-	padByte := data[len(data)-1]
-	padLen := int(padByte)
-
-	// Constant-time check: padLen must be in [1, aes.BlockSize].
-	good := subtle.ConstantTimeLessOrEq(1, padLen) &
-		subtle.ConstantTimeLessOrEq(padLen, aes.BlockSize)
-
-	// Check all padding bytes match padByte in constant time.
-	// Always iterate over the last aes.BlockSize bytes to avoid
-	// leaking padLen through loop count.
-	for i := 0; i < aes.BlockSize; i++ {
-		// isPad is 1 if position (len(data)-1-i) is in the padding region.
-		isPad := subtle.ConstantTimeLessOrEq(i+1, padLen)
-		// match is 1 if data[len(data)-1-i] == padByte.
-		match := subtle.ConstantTimeByteEq(data[len(data)-1-i], padByte)
-		// If isPad is 1 and match is 0, this is bad padding.
-		good &= (isPad & match) | (1 - isPad)
-	}
-
-	if good != 1 {
+	unpadded, err := libcipher.PKCS7Unpad(data, aes.BlockSize)
+	if err != nil {
 		return nil, &PKCS7Error{Detail: "invalid padding"}
 	}
-	return data[:len(data)-padLen], nil
+	return unpadded, nil
 }
 
 // --- Simple protobuf-like encoding for UsernameData ---

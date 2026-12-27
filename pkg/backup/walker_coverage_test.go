@@ -359,16 +359,16 @@ func TestScrambleMemberPendingProfileKey(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// scrambleMemberPendingAdminApproval and scrambleMemberBanned
+// scrambleServiceID and scrambleServiceID
 // ---------------------------------------------------------------------------
 
 func TestScrambleMemberPendingAdminApproval(t *testing.T) {
 	s := NewScrambler()
 	userID := bytes.Repeat([]byte{0x22}, 16)
 	raw := buildBytesField(1, userID)
-	out, err := scrambleMemberPendingAdminApproval(s, raw)
+	out, err := scrambleServiceID(s, raw)
 	if err != nil {
-		t.Fatalf("scrambleMemberPendingAdminApproval: %v", err)
+		t.Fatalf("scrambleServiceID: %v", err)
 	}
 	var gotID []byte
 	_ = walkMessagePeek(out, func(fieldNum uint64, _ uint64, value []byte) {
@@ -385,9 +385,9 @@ func TestScrambleMemberBanned(t *testing.T) {
 	s := NewScrambler()
 	userID := bytes.Repeat([]byte{0x33}, 16)
 	raw := buildBytesField(1, userID)
-	out, err := scrambleMemberBanned(s, raw)
+	out, err := scrambleServiceID(s, raw)
 	if err != nil {
-		t.Fatalf("scrambleMemberBanned: %v", err)
+		t.Fatalf("scrambleServiceID: %v", err)
 	}
 	var gotID []byte
 	_ = walkMessagePeek(out, func(fieldNum uint64, _ uint64, value []byte) {
@@ -930,9 +930,9 @@ func TestScrambleContactPhone(t *testing.T) {
 	s := NewScrambler()
 	phone := "+15555551234"
 	raw := buildStringField(1, phone)
-	out, err := scrambleContactPhone(s, raw)
+	out, err := scrambleContactValueAndLabel(s, raw)
 	if err != nil {
-		t.Fatalf("scrambleContactPhone: %v", err)
+		t.Fatalf("scrambleContactValueAndLabel: %v", err)
 	}
 	var gotPhone []byte
 	_ = walkMessagePeek(out, func(fieldNum uint64, _ uint64, value []byte) {
@@ -949,9 +949,9 @@ func TestScrambleContactEmail(t *testing.T) {
 	s := NewScrambler()
 	email := "test@example.com"
 	raw := buildStringField(1, email)
-	out, err := scrambleContactEmail(s, raw)
+	out, err := scrambleContactValueAndLabel(s, raw)
 	if err != nil {
-		t.Fatalf("scrambleContactEmail: %v", err)
+		t.Fatalf("scrambleContactValueAndLabel: %v", err)
 	}
 	var gotEmail []byte
 	_ = walkMessagePeek(out, func(fieldNum uint64, _ uint64, value []byte) {
@@ -1983,9 +1983,9 @@ func TestScrambleRequiredACI(t *testing.T) {
 	s := NewScrambler()
 	aci := bytes.Repeat([]byte{0xAA}, 16)
 	raw := buildBytesField(1, aci)
-	out, err := scrambleRequiredACI(s, raw)
+	out, err := scrambleServiceID(s, raw)
 	if err != nil {
-		t.Fatalf("scrambleRequiredACI: %v", err)
+		t.Fatalf("scrambleServiceID: %v", err)
 	}
 	var gotACI []byte
 	_ = walkMessagePeek(out, func(fieldNum uint64, _ uint64, value []byte) {
@@ -2002,9 +2002,9 @@ func TestScrambleRequiredServiceID(t *testing.T) {
 	s := NewScrambler()
 	svc := bytes.Repeat([]byte{0xBB}, 16)
 	raw := buildBytesField(1, svc)
-	out, err := scrambleRequiredServiceID(s, raw)
+	out, err := scrambleServiceID(s, raw)
 	if err != nil {
-		t.Fatalf("scrambleRequiredServiceID: %v", err)
+		t.Fatalf("scrambleServiceID: %v", err)
 	}
 	var gotSvc []byte
 	_ = walkMessagePeek(out, func(fieldNum uint64, _ uint64, value []byte) {
@@ -2024,9 +2024,9 @@ func TestScrambleTwoOptionalACIs(t *testing.T) {
 	var raw bytes.Buffer
 	raw.Write(buildBytesField(1, aci1))
 	raw.Write(buildBytesField(2, aci2))
-	out, err := scrambleTwoOptionalACIs(s, raw.Bytes())
+	out, err := scrambleServiceIDPair(s, raw.Bytes())
 	if err != nil {
-		t.Fatalf("scrambleTwoOptionalACIs: %v", err)
+		t.Fatalf("scrambleServiceIDPair: %v", err)
 	}
 	var got1, got2 []byte
 	_ = walkMessagePeek(out, func(fieldNum uint64, _ uint64, value []byte) {
@@ -2052,9 +2052,9 @@ func TestScrambleGroupNameUpdate(t *testing.T) {
 	var raw bytes.Buffer
 	raw.Write(buildBytesField(1, aci))
 	raw.Write(buildStringField(2, name))
-	out, err := scrambleGroupNameUpdate(s, raw.Bytes())
+	out, err := scrambleGroupTextUpdate(s, raw.Bytes())
 	if err != nil {
-		t.Fatalf("scrambleGroupNameUpdate: %v", err)
+		t.Fatalf("scrambleGroupTextUpdate: %v", err)
 	}
 	var gotACI []byte
 	var gotName []byte
@@ -2081,9 +2081,9 @@ func TestScrambleGroupDescriptionUpdate(t *testing.T) {
 	var raw bytes.Buffer
 	raw.Write(buildBytesField(1, aci))
 	raw.Write(buildStringField(2, desc))
-	out, err := scrambleGroupDescriptionUpdate(s, raw.Bytes())
+	out, err := scrambleGroupTextUpdate(s, raw.Bytes())
 	if err != nil {
-		t.Fatalf("scrambleGroupDescriptionUpdate: %v", err)
+		t.Fatalf("scrambleGroupTextUpdate: %v", err)
 	}
 	var gotACI []byte
 	var gotDesc []byte
@@ -2110,9 +2110,9 @@ func TestScrambleGroupJoinRequestApprovalUpdate(t *testing.T) {
 	var raw bytes.Buffer
 	raw.Write(buildBytesField(1, requestorACI))
 	raw.Write(buildBytesField(2, updaterACI))
-	out, err := scrambleGroupJoinRequestApprovalUpdate(s, raw.Bytes())
+	out, err := scrambleServiceIDPair(s, raw.Bytes())
 	if err != nil {
-		t.Fatalf("scrambleGroupJoinRequestApprovalUpdate: %v", err)
+		t.Fatalf("scrambleServiceIDPair: %v", err)
 	}
 	var got1, got2 []byte
 	_ = walkMessagePeek(out, func(fieldNum uint64, _ uint64, value []byte) {
@@ -2624,21 +2624,21 @@ func TestScrambleHelpersDefaultBranch(t *testing.T) {
 		name string
 		fn   func(*Scrambler, []byte) ([]byte, error)
 	}{
-		{"scrambleRequiredACI", scrambleRequiredACI},
-		{"scrambleRequiredServiceID", scrambleRequiredServiceID},
-		{"scrambleTwoOptionalACIs", scrambleTwoOptionalACIs},
-		{"scrambleGroupNameUpdate", scrambleGroupNameUpdate},
-		{"scrambleGroupDescriptionUpdate", scrambleGroupDescriptionUpdate},
-		{"scrambleGroupAdminStatusUpdate", scrambleGroupAdminStatusUpdate},
-		{"scrambleGroupMemberRemovedUpdate", scrambleGroupMemberRemovedUpdate},
-		{"scrambleGroupInvitationAcceptedUpdate", scrambleGroupInvitationAcceptedUpdate},
+		{"scrambleServiceID", scrambleServiceID},
+		{"scrambleServiceID", scrambleServiceID},
+		{"scrambleServiceIDPair", scrambleServiceIDPair},
+		{"scrambleGroupTextUpdate", scrambleGroupTextUpdate},
+		{"scrambleGroupTextUpdate", scrambleGroupTextUpdate},
+		{"scrambleServiceIDPair", scrambleServiceIDPair},
+		{"scrambleServiceIDPair", scrambleServiceIDPair},
+		{"scrambleServiceIDPair", scrambleServiceIDPair},
 		{"scrambleGroupMemberAddedUpdate", scrambleGroupMemberAddedUpdate},
 		{"scrambleGroupInvitationRevokedUpdate", scrambleGroupInvitationRevokedUpdate},
 		{"scrambleGroupInvitationRevokedInvitee", scrambleGroupInvitationRevokedInvitee},
-		{"scrambleGroupJoinRequestApprovalUpdate", scrambleGroupJoinRequestApprovalUpdate},
+		{"scrambleServiceIDPair", scrambleServiceIDPair},
 		{"scrambleGroupExpirationTimerUpdate", scrambleGroupExpirationTimerUpdate},
 		{"scrambleProfileChangeChatUpdate", scrambleProfileChangeChatUpdate},
-		{"scrambleOptionalACI", scrambleOptionalACI},
+		{"scrambleServiceID", scrambleServiceID},
 		{"scrambleCallLink", scrambleCallLink},
 		{"scrambleContact", scrambleContact},
 		{"scrambleContactName", scrambleContactName},
@@ -2649,15 +2649,15 @@ func TestScrambleHelpersDefaultBranch(t *testing.T) {
 		{"scrambleGroupAttributeBlob", scrambleGroupAttributeBlob},
 		{"scrambleGroupMember", scrambleGroupMember},
 		{"scrambleMemberPendingProfileKey", scrambleMemberPendingProfileKey},
-		{"scrambleMemberPendingAdminApproval", scrambleMemberPendingAdminApproval},
-		{"scrambleMemberBanned", scrambleMemberBanned},
+		{"scrambleServiceID", scrambleServiceID},
+		{"scrambleServiceID", scrambleServiceID},
 		{"scrambleDistributionList_noMyStory", func(s *Scrambler, b []byte) ([]byte, error) {
 			return scrambleDistributionList(s, b, false)
 		}},
 		{"scrambleContactAttachment", scrambleContactAttachment},
 		{"scrambleContactAttachmentName", scrambleContactAttachmentName},
-		{"scrambleContactPhone", scrambleContactPhone},
-		{"scrambleContactEmail", scrambleContactEmail},
+		{"scrambleContactValueAndLabel", scrambleContactValueAndLabel},
+		{"scrambleContactValueAndLabel", scrambleContactValueAndLabel},
 		{"scrambleContactPostalAddress", scrambleContactPostalAddress},
 		{"scrambleSticker", scrambleSticker},
 		{"scrambleStickerMessage", scrambleStickerMessage},
@@ -2801,7 +2801,7 @@ func TestScrambleThreadMergeWithE164Hit(t *testing.T) {
 	writeVarint(&raw, uint64(12025551234))
 	raw.Write(buildStringField(99, "data"))
 
-	out, err := scrambleThreadMergeChatUpdate(s, raw.Bytes())
+	out, err := scrambleE164ChatUpdate(s, raw.Bytes())
 	if err != nil {
 		t.Fatalf("threadMerge with e164 and unknown: %v", err)
 	}
@@ -3282,9 +3282,9 @@ func TestScrambleSessionSwitchoverChatUpdateAllPaths(t *testing.T) {
 	writeVarint(&raw, uint64(10015551234))
 	raw.Write(buildStringField(99, "extra"))
 
-	out, err := scrambleSessionSwitchoverChatUpdate(s, raw.Bytes())
+	out, err := scrambleE164ChatUpdate(s, raw.Bytes())
 	if err != nil {
-		t.Fatalf("scrambleSessionSwitchoverChatUpdate all: %v", err)
+		t.Fatalf("scrambleE164ChatUpdate all: %v", err)
 	}
 	_ = out
 }

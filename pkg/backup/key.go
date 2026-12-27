@@ -175,7 +175,7 @@ func (bk *BackupKey) DeriveBackupID(aci protocol.ServiceId) (*BackupID, error) {
 }
 
 // DeriveMessageBackupKey derives a MessageBackupKey from a BackupKey and BackupID.
-// If forwardSecrecyToken is non-nil, it is used as the HKDF salt with the newer
+// If forwardSecrecyToken is non-empty, it is used as the HKDF salt with the newer
 // DST; otherwise the legacy DST is used with no salt. The resulting key contains
 // the HMAC key (first 32 bytes) and AES key (next 32 bytes).
 func DeriveMessageBackupKey(bk *BackupKey, id *BackupID, forwardSecrecyToken []byte) (*MessageBackupKey, error) {

@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"io"
 
+	libcipher "github.com/jeremyhahn/go-libsignal/pkg/cipher"
 	crypto "github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
 )
 
@@ -69,6 +70,13 @@ func NewFrameEncryptor(key *MessageBackupKey) *FrameEncryptor {
 // Each frame in the frames slice should be the raw serialized protobuf bytes
 // of a backup Frame message.
 func (fe *FrameEncryptor) EncryptFrames(w io.Writer, frames [][]byte) error {
+	return fe.encryptPayload(w, frames)
+}
+
+// encryptPayload writes IV || ciphertext || HMAC for frames to w. The HMAC
+// covers the IV and ciphertext only. It is shared by the legacy and modern
+// formats.
+func (fe *FrameEncryptor) encryptPayload(w io.Writer, frames [][]byte) error {
 	// Compress frames with varint delimiters.
 	var plaintext bytes.Buffer
 	gzw := gzip.NewWriter(&plaintext)
@@ -92,7 +100,10 @@ func (fe *FrameEncryptor) EncryptFrames(w io.Writer, frames [][]byte) error {
 	// decompressor because gzr.Multistream(false) stops at the gzip EOF.
 	gzipBytes := PadGzippedBucketed(plaintext.Bytes())
 	// PKCS#7 pad the bucketed output to AES block size.
-	padded := pkcs7Pad(gzipBytes, AESBlockSize)
+	padded, err := libcipher.PKCS7Pad(gzipBytes, AESBlockSize)
+	if err != nil {
+		return err
+	}
 
 	// Encrypt with AES-256-CBC.
 	block, err := newAESBlock(fe.key.AESKey)
@@ -157,16 +168,11 @@ func NewFrameDecryptor(key *MessageBackupKey) *FrameDecryptor {
 // Reads are bounded to maxBackupSize bytes; larger streams are rejected with
 // ErrBackupTooLarge to prevent memory exhaustion from malicious input.
 func (fd *FrameDecryptor) DecryptFrames(r io.Reader) (_ [][]byte, err error) {
-	// Read all data, bounded to prevent unbounded allocation.
-	// We read one byte beyond the limit so we can distinguish "exactly at
-	// the limit" from "exceeds the limit".
-	limited := io.LimitReader(r, maxBackupSize+1)
-	data, err := io.ReadAll(limited)
+	data, err := readBounded(r, func(err error) error {
+		return &ErrReadingEncryptedData{Err: err}
+	})
 	if err != nil {
-		return nil, &ErrReadingEncryptedData{Err: err}
-	}
-	if int64(len(data)) > maxBackupSize {
-		return nil, &ErrBackupTooLarge{MaxBytes: maxBackupSize}
+		return nil, err
 	}
 
 	// Detect format by peeking the magic number.
@@ -182,6 +188,31 @@ func (fd *FrameDecryptor) DecryptFrames(r io.Reader) (_ [][]byte, err error) {
 	}
 	// else: legacy format, payload == data.
 
+	content, err := authenticatedContent(fd.key, payload)
+	if err != nil {
+		return nil, err
+	}
+	return fd.decryptPayload(content)
+}
+
+// readBounded reads all of r, up to maxBackupSize bytes, to prevent unbounded
+// allocation. wrapErr gives a read failure the caller's error type.
+func readBounded(r io.Reader, wrapErr func(error) error) ([]byte, error) {
+	// Read one byte beyond the limit to distinguish "exactly at the limit"
+	// from "exceeds the limit".
+	data, err := io.ReadAll(io.LimitReader(r, maxBackupSize+1))
+	if err != nil {
+		return nil, wrapErr(err)
+	}
+	if int64(len(data)) > maxBackupSize {
+		return nil, &ErrBackupTooLarge{MaxBytes: maxBackupSize}
+	}
+	return data, nil
+}
+
+// authenticatedContent splits payload into content (IV || ciphertext) and
+// HMAC, verifies the HMAC in constant time, and returns the content.
+func authenticatedContent(key *MessageBackupKey, payload []byte) ([]byte, error) {
 	if len(payload) < AESIVSize+HMACLen {
 		return nil, &ErrDataTooShort{Length: len(payload), MinLen: AESIVSize + HMACLen}
 	}
@@ -192,7 +223,7 @@ func (fd *FrameDecryptor) DecryptFrames(r io.Reader) (_ [][]byte, err error) {
 	expectedHMAC := payload[contentLen:]
 
 	// Verify HMAC over IV + ciphertext.
-	mac, err := newHMAC(fd.key.HMACKey)
+	mac, err := newHMAC(key.HMACKey)
 	if err != nil {
 		return nil, err
 	}
@@ -205,8 +236,7 @@ func (fd *FrameDecryptor) DecryptFrames(r io.Reader) (_ [][]byte, err error) {
 		copy(found[:], computedHMAC)
 		return nil, &HMACMismatchError{expected: expected, found: found}
 	}
-
-	return fd.decryptPayload(content)
+	return content, nil
 }
 
 // decryptPayload decrypts the IV||ciphertext content (without HMAC) and
@@ -234,9 +264,9 @@ func (fd *FrameDecryptor) decryptPayloadWithBudget(content []byte, budget int64)
 		return nil, &ErrCreatingAESCipher{Err: err}
 	}
 	plaintext := make([]byte, len(ciphertext))
-	// Best-effort wipe of the bulk cleartext buffer when decryptPayload returns.
-	// Keys are already held in guarded memory; this covers the decompressed
-	// working copy on the heap.
+	// Best-effort wipe of the bulk cleartext buffer when
+	// decryptPayloadWithBudget returns. Keys are already held in guarded
+	// memory; this covers the decrypted, still gzip-compressed copy on the heap.
 	defer crypto.Zeroize(plaintext)
 	mode := cipher.NewCBCDecrypter(block, iv)
 	mode.CryptBlocks(plaintext, ciphertext)
@@ -510,57 +540,7 @@ func (fe *FrameEncryptor) EncryptFramesModern(w io.Writer, frames [][]byte, meta
 		return &ErrWritingOutput{Field: "metadata", Err: err}
 	}
 
-	// Compress frames with varint delimiters.
-	var plaintext bytes.Buffer
-	gzw := gzip.NewWriter(&plaintext)
-	for _, frame := range frames {
-		if err := WriteVarintDelimited(gzw, frame); err != nil {
-			return &ErrWritingFrame{Err: err}
-		}
-	}
-	if err := gzw.Close(); err != nil {
-		return &ErrClosingGzipWriter{Err: err}
-	}
-
-	// Generate random IV.
-	var iv [AESIVSize]byte
-	if _, err := rand.Read(iv[:]); err != nil {
-		return &ErrGeneratingIV{Err: err}
-	}
-
-	// Pad gzip output to bucketed size before PKCS#7 (Rust: export.rs
-	// pad_gzipped_bucketed). The trailing zeros are tolerated on decrypt
-	// because gzr.Multistream(false) stops at the gzip EOF.
-	gzipBytes := PadGzippedBucketed(plaintext.Bytes())
-	// PKCS#7 pad and encrypt with AES-256-CBC.
-	padded := pkcs7Pad(gzipBytes, AESBlockSize)
-	block, err := newAESBlock(fe.key.AESKey)
-	if err != nil {
-		return &ErrCreatingAESCipher{Err: err}
-	}
-	ciphertext := make([]byte, len(padded))
-	cipher.NewCBCEncrypter(block, iv[:]).CryptBlocks(ciphertext, padded)
-
-	// Compute HMAC over IV + ciphertext only (not magic or metadata).
-	mac, err := newHMAC(fe.key.HMACKey)
-	if err != nil {
-		return err
-	}
-	mac.Write(iv[:])
-	mac.Write(ciphertext)
-	hmacDigest := mac.Sum(nil)
-
-	// Write IV + ciphertext + HMAC.
-	if _, err := w.Write(iv[:]); err != nil {
-		return &ErrWritingOutput{Field: "IV", Err: err}
-	}
-	if _, err := w.Write(ciphertext); err != nil {
-		return &ErrWritingOutput{Field: "ciphertext", Err: err}
-	}
-	if _, err := w.Write(hmacDigest); err != nil {
-		return &ErrWritingOutput{Field: "HMAC", Err: err}
-	}
-	return nil
+	return fe.encryptPayload(w, frames)
 }
 
 // encodeMetadataPb encodes a BackupMetadata into MetadataPb protobuf
@@ -601,48 +581,18 @@ func writeProtoLenField(buf *bytes.Buffer, fieldNum uint64, val []byte) {
 // Reads are bounded to maxBackupSize to prevent an unauthenticated reader from
 // triggering unbounded memory allocation (OOM DoS).
 func VerifyHMAC(key *MessageBackupKey, r io.Reader) error {
-	limited := io.LimitReader(r, maxBackupSize+1)
-	data, err := io.ReadAll(limited)
-	if err != nil {
+	data, err := readBounded(r, func(err error) error {
 		return &ErrReadingHMACData{Err: err}
-	}
-	if int64(len(data)) > maxBackupSize {
-		return &ErrBackupTooLarge{MaxBytes: maxBackupSize}
-	}
-
-	if len(data) < AESIVSize+HMACLen {
-		return &ErrDataTooShort{Length: len(data), MinLen: AESIVSize + HMACLen}
-	}
-
-	contentLen := len(data) - HMACLen
-	content := data[:contentLen]
-	expectedHMAC := data[contentLen:]
-
-	mac, err := newHMAC(key.HMACKey)
+	})
 	if err != nil {
 		return err
 	}
-	mac.Write(content)
-	computedHMAC := mac.Sum(nil)
-
-	if subtle.ConstantTimeCompare(expectedHMAC, computedHMAC) != 1 {
-		var expected, found [HMACLen]byte
-		copy(expected[:], expectedHMAC)
-		copy(found[:], computedHMAC)
-		return &HMACMismatchError{expected: expected, found: found}
-	}
-	return nil
-}
-
-// pkcs7Pad pads data to a multiple of blockSize using PKCS#7 padding.
-func pkcs7Pad(data []byte, blockSize int) []byte {
-	padding := blockSize - len(data)%blockSize
-	padtext := bytes.Repeat([]byte{byte(padding)}, padding)
-	return append(data, padtext...)
+	_, err = authenticatedContent(key, data)
+	return err
 }
 
 // pkcs7Unpad removes PKCS#7 padding from data using constant-time validation
-// to prevent timing side-channels.
+// to prevent timing side-channels, with this package's error types.
 func pkcs7Unpad(data []byte, blockSize int) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, &ErrEmptyUnpadData{}
@@ -650,25 +600,9 @@ func pkcs7Unpad(data []byte, blockSize int) ([]byte, error) {
 	if len(data)%blockSize != 0 {
 		return nil, &ErrUnpadNotAligned{Length: len(data), BlockSize: blockSize}
 	}
-
-	padByte := data[len(data)-1]
-	padLen := int(padByte)
-
-	// Constant-time check: padLen must be in [1, blockSize].
-	good := subtle.ConstantTimeLessOrEq(1, padLen) &
-		subtle.ConstantTimeLessOrEq(padLen, blockSize)
-
-	// Note: We iterate over blockSize bytes (not padLen) because PKCS#7
-	// padding is always 1 to blockSize bytes, so blockSize is the correct
-	// upper bound. This is correct for AES (blockSize=16).
-	for i := 0; i < blockSize; i++ {
-		isPad := subtle.ConstantTimeLessOrEq(i+1, padLen)
-		match := subtle.ConstantTimeByteEq(data[len(data)-1-i], padByte)
-		good &= (isPad & match) | (1 - isPad)
-	}
-
-	if good != 1 {
+	unpadded, err := libcipher.PKCS7Unpad(data, blockSize)
+	if err != nil {
 		return nil, &ErrInvalidPadding{}
 	}
-	return data[:len(data)-padLen], nil
+	return unpadded, nil
 }
