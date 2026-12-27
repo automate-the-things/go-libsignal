@@ -45,7 +45,7 @@ The two variants give different output for the same input. They are not intercha
 
 ### Cloning
 
-Go's `crypto/hmac` cannot clone a hasher. The SHO therefore keeps the absorbed data until the next ratchet. `Clone` in ABSORBING mode replays that data into a new hasher, which gives the same state.
+The SHO does not clone the hasher itself. It keeps the absorbed data until the next ratchet. `Clone` in ABSORBING mode replays that data into a new hasher, which gives the same state.
 
 ## Statements
 
@@ -137,10 +137,10 @@ The scalar field has the order `L = 2^252 + 277423177773723535358519377908836484
 | `ErrBadArgs` | Bad argument, for example randomness that is not 32 bytes |
 | `ErrBadArgsWrongNumberOfScalarArgs` | The number of scalars does not match the statement |
 | `ErrBadArgsWrongNumberOfPointArgs` | The number of points does not match the statement |
-| `ErrBadArgsMissingScalarArg` | A named scalar is missing |
-| `ErrBadArgsMissingPointArg` | A named point is missing |
+| `ErrBadArgsMissingScalarArg` | The number of scalars is correct, but a named scalar is missing |
+| `ErrBadArgsMissingPointArg` | The number of points is correct, but a named point is missing |
 | `ErrVerificationFailure` | The proof is malformed or does not verify |
-| `ErrProofCreationVerificationFailure` | A new proof did not verify, for example because the secrets do not fit the points |
+| `ErrProofCreationVerificationFailure` | A new proof did not verify, for example because the secrets do not fit the points, or the statement has no equations |
 
 The scalar helpers return their own types, which do not unwrap to a kind:
 
