@@ -34,8 +34,8 @@ type NumericFingerprintGenerator struct {
 // NewNumericFingerprintGenerator creates a generator with the given iteration
 // count. Use DefaultIterations (5200) for standard Signal Protocol behavior.
 func NewNumericFingerprintGenerator(iterations uint32) (*NumericFingerprintGenerator, error) {
-	if iterations <= minIterations || iterations > maxIterations {
-		return nil, &InvalidIterationCountError{Count: iterations}
+	if err := checkIterations(iterations); err != nil {
+		return nil, err
 	}
 	return &NumericFingerprintGenerator{iterations: iterations}, nil
 }
@@ -52,7 +52,7 @@ func NewNumericFingerprintGenerator(iterations uint32) (*NumericFingerprintGener
 //	iteration 0: SHA-512(version_bytes || key || stable_id || key)
 //	iteration i: SHA-512(previous_hash || key)
 //
-// The full 64-byte hash is used for the displayable fingerprint encoding.
+// The first 30 bytes of the hash are used for the displayable fingerprint.
 // The first 32 bytes are used for the scannable fingerprint.
 func (g *NumericFingerprintGenerator) CreateFor(
 	version uint32,
@@ -81,7 +81,8 @@ func (g *NumericFingerprintGenerator) CreateFor(
 
 // CreateForMultiple generates a Fingerprint for multiple identity keys per
 // party. This is used when a party has multiple identity keys (e.g., across
-// devices). The keys are concatenated before hashing.
+// devices). The keys are sorted by serialized form and concatenated before
+// hashing, so their input order does not matter.
 func (g *NumericFingerprintGenerator) CreateForMultiple(
 	version uint32,
 	localStableID []byte,
@@ -107,15 +108,27 @@ func (g *NumericFingerprintGenerator) CreateForMultiple(
 	return NewFingerprint(display, scannable), nil
 }
 
+// checkIterations rejects iteration counts outside (minIterations, maxIterations].
+func checkIterations(iterations uint32) error {
+	if iterations <= minIterations || iterations > maxIterations {
+		return &InvalidIterationCountError{Count: iterations}
+	}
+	return nil
+}
+
 // computeFingerprint performs the iterative SHA-512 hash computation for a
 // single identity key.
 func computeFingerprint(iterations uint32, stableID []byte, key *identity.Key) ([]byte, error) {
-	if iterations <= minIterations || iterations > maxIterations {
-		return nil, &InvalidIterationCountError{Count: iterations}
+	if err := checkIterations(iterations); err != nil {
+		return nil, err
 	}
 
-	keyBytes := key.Serialize()
+	return iterateHash(iterations, stableID, key.Serialize()), nil
+}
 
+// iterateHash runs the iterative SHA-512 computation over the serialized key
+// bytes. iterations must already be checked.
+func iterateHash(iterations uint32, stableID, keyBytes []byte) []byte {
 	// Iteration 0: SHA-512(version_bytes || key_bytes || stable_id || key_bytes)
 	h := sha512.New()
 	h.Write(fingerprintVersion[:])
@@ -132,14 +145,15 @@ func computeFingerprint(iterations uint32, stableID []byte, key *identity.Key) (
 		buf = h.Sum(buf[:0])
 	}
 
-	return buf, nil
+	return buf
 }
 
 // computeFingerprintMultiple performs the iterative SHA-512 hash computation
-// for multiple identity keys. The key bytes are concatenated in order.
+// for multiple identity keys. The keys are sorted by serialized form,
+// then their bytes are concatenated.
 func computeFingerprintMultiple(iterations uint32, stableID []byte, keys []*identity.Key) ([]byte, error) {
-	if iterations <= minIterations || iterations > maxIterations {
-		return nil, &InvalidIterationCountError{Count: iterations}
+	if err := checkIterations(iterations); err != nil {
+		return nil, err
 	}
 	if len(keys) == 0 {
 		return nil, &ParsingError{Detail: "no identity keys provided"}
@@ -159,21 +173,5 @@ func computeFingerprintMultiple(iterations uint32, stableID []byte, keys []*iden
 		allKeyBytes = append(allKeyBytes, k.Serialize()...)
 	}
 
-	// Iteration 0: SHA-512(version_bytes || all_key_bytes || stable_id || all_key_bytes)
-	h := sha512.New()
-	h.Write(fingerprintVersion[:])
-	h.Write(allKeyBytes)
-	h.Write(stableID)
-	h.Write(allKeyBytes)
-	buf := h.Sum(nil)
-
-	// Iterations 1..N-1: SHA-512(previous_hash || all_key_bytes)
-	for i := uint32(1); i < iterations; i++ {
-		h.Reset()
-		h.Write(buf)
-		h.Write(allKeyBytes)
-		buf = h.Sum(buf[:0])
-	}
-
-	return buf, nil
+	return iterateHash(iterations, stableID, allKeyBytes), nil
 }
