@@ -167,7 +167,7 @@ func TestCreateRSAPrivateKey_InvalidFormat(t *testing.T) {
 	}
 }
 
-// TestCreateSelfSignedCert_RDNOrder is the regression test for finding #32.
+// TestCreateSelfSignedCert_RDNOrder checks the Subject RDN order.
 // The Rust device-transfer build_self_signed_name appends RDNs in order CN, O, OU.
 // This test verifies the Go implementation produces the same OID sequence in the
 // Subject (and Issuer) of the DER-encoded certificate.
