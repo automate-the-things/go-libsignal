@@ -16,7 +16,7 @@ The overview is in [architecture.md](architecture.md). The Go API is in [api.md]
 | `fresh` | The record is new and no session was set up yet |
 | `serializer` | The `SessionSerializer` for persistence |
 
-`NewSession()` creates a fresh record. When session setup is done, `MarkEstablished()` clears the flag. If a session is set up again on the same record, the current state is archived first.
+`NewSession()` creates a fresh record. During session setup, `MarkEstablished()` clears the flag. If a session is set up again on the same record, the current state is archived first.
 
 ### Archived states
 
@@ -119,7 +119,7 @@ After the sender sets up a session, the state keeps the pre-key data until the r
 - `chainKey`: the current chain key, in locked memory. It advances with each message.
 - `messageKeys`: the stored keys of skipped messages.
 
-`ChainStructure` is the form for serialization. It holds the ratchet key bytes, a `chain.KeyStructure` and `message.KeysStructure` entries. `NewChainFromStructure()` builds a `Chain` from it and moves the private key into a `GuardedECPrivateKey`.
+`ChainStructure` is the form for serialization. It holds the ratchet key bytes, a `chain.KeyStructure` and `message.KeysStructure` entries. `NewChainFromStructure()` builds a `Chain` from it and copies the private key into a `GuardedECPrivateKey`.
 
 ## Pre-key records
 
@@ -146,7 +146,7 @@ The `*Structure` types hold private keys as `secret.Secret`. The code that creat
 - For an address without a session, `LoadSession` must return a new record from `record.NewSession` when the store is used with `session.Builder` or `session.Cipher`.
 - `StoreSession` persists the record. The library calls it after session setup, encryption and decryption.
 - `GetSubDeviceSessions` returns the device IDs with a session, except device 1.
-- The store must be safe for concurrent use if the same address is used concurrently.
+- The store must be safe for concurrent use if several goroutines use it. The application must also run one operation at a time for each address.
 
 ### Identity keys
 
@@ -166,15 +166,15 @@ Trust is normally "trust on first use" (TOFU): the first key of an address is ac
 
 | Error | Package | Condition |
 |---|---|---|
-| `ErrKyberPreKeyTypeMismatch` | `record` | The public and the secret key of a Kyber pre-key have different KEM types |
-| `KyberPreKeyDeserializeError` | `record` | A Kyber pre-key record cannot be read |
+| `ErrKyberPreKeyTypeMismatch` | `record` | Defined but not returned. A secret key of the wrong length gives `KyberPreKeyDeserializeError` |
+| `KyberPreKeyDeserializeError` | `record` | A Kyber pre-key record cannot be read, or its secret key cannot be copied |
 | `RootKeyTypeError` | `record` | `SetRootKey` got an unsupported type |
-| `ReceiverChainNotFoundError` | `record` | There is no receiver chain for the ratchet key |
+| `ReceiverChainNotFoundError` | `record` | `SetMessageKeys` or `SetReceiverChainKey` found no receiver chain for the ratchet key |
 | `SessionCopyError` | `record` | `Session.Copy()` failed |
-| `SignedPreKeyPublicKeyLengthError` | `record` | The public key of a signed pre-key has the wrong length |
+| `SignedPreKeyPublicKeyLengthError` | `record` | Defined but not returned. An invalid public key gives an error of `pkg/ecc` |
 | `ErrStoreIO` | `store` | A store operation failed. `Op` names it and `Err` is the cause |
 | `ErrStoreNotFound` | `store` | A record does not exist. `Op` and `ID` name it |
-| `ErrLastResortReplay` | `store` | A last-resort Kyber pre-key was used twice with the same base key |
+| `ErrLastResortReplay` | `store` | A last-resort Kyber pre-key was used twice with the same signed pre-key ID and base key |
 
 The errors in `pkg/state/store` are types for store implementations to return.
 
