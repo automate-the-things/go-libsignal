@@ -44,7 +44,7 @@ The client does not have to trust an answer. A search result includes a VRF proo
 
 ## Monitoring
 
-A server could show one key to one client and a different key to others. After a search, the client keeps the positions that it saw. When the log grows, `VerifyMonitor` checks the entries above these positions in the search tree. The counters at these entries must fit the counters that the client already knows. Thus a false entry cannot disappear from the log without notice.
+A server could show one key to one client and a different key to others. After a search, the client keeps the positions that it saw. When the log grows, the client requests these positions, and `VerifyMonitor` checks the entries above them in the search tree. The counters at these entries must fit the counters that the client already knows. Thus a false entry cannot disappear from the log without notice.
 
 `VerifySearch` starts monitoring for a new key in contact monitoring mode, or when the caller asks for it for a key that it owns.
 
@@ -67,7 +67,7 @@ A *distinguished* tree head is a well-known state of the log. All clients look f
 | Third-party management | the keys of the service manager |
 | Third-party auditing | the keys of the auditors |
 
-The environments for Signal in `pkg/net` use third-party auditing with three auditor keys.
+The environments for Signal in `pkg/net` contain three auditor keys for third-party auditing. The caller selects the mode.
 
 ## Trust boundaries
 
