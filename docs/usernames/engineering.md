@@ -64,7 +64,7 @@ With nil entropy, `CreateForUsername` makes 32 random bytes. Neither function va
 | encryption, 32 bytes | `Signal Username Link Encryption Key` |
 | authentication, 32 bytes | `Signal Username Link Authentication Key` |
 
-The plaintext is a protobuf message with the username and zero-byte padding that together fill 48 bytes. With PKCS#7 padding the ciphertext has 64 bytes, and the whole buffer has 112 bytes. The HMAC comparison and the PKCS#7 check run in constant time.
+The plaintext is a protobuf message with the username and zero-byte padding that together fill 48 bytes. A username of 48 to 61 bytes gets no zero-byte padding. With PKCS#7 padding the ciphertext has 64 bytes, and the whole buffer has 112 bytes. The HMAC comparison and the PKCS#7 check run in constant time.
 
 ## Validation rules
 
@@ -87,9 +87,9 @@ The plaintext is a protobuf message with the username and zero-byte padding that
 
 | Error | Condition |
 |---|---|
-| `ErrInputDataTooLong` | the username is too long for a link |
+| `ErrInputDataTooLong` | the username has more than 61 bytes |
 | `ErrInvalidEntropyDataLength` | the entropy does not have 32 bytes |
-| `ErrUsernameLinkDataTooShort` | the encrypted buffer is too short |
+| `ErrUsernameLinkDataTooShort` | the encrypted buffer has 48 bytes or fewer |
 | `ErrHmacMismatch` | the HMAC is wrong |
 | `ErrBadCiphertext` | decryption or padding failed |
 | `ErrInvalidDecryptedDataStructure` | the plaintext does not decode |

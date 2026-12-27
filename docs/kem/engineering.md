@@ -9,7 +9,7 @@ The exported functions are in [api.md](api.md). This page holds the types, sizes
 
 | Constant | Value | Implementation |
 |---|---|---|
-| `KeyTypeKyber768` | `0x07` | None. Creating or deserializing a key of this type returns `ErrKeyTypeKyber768Unsupported` |
+| `KeyTypeKyber768` | `0x07` | None. `NewSecretKey`, `NewGuardedSecretKeyFromSecret`, `DeserializePublicKey` and `DeserializeCiphertext` return `ErrKeyTypeKyber768Unsupported` for this type |
 | `KeyTypeKyber1024` | `0x08` | `Kyber1024KEM`, on the `kem/kyber/kyber1024` package of `cloudflare/circl` |
 | `KeyTypeMLKEM768` | `0x09` | `MLKEM768KEM`, FIPS 203, on the standard library's `crypto/mlkem` |
 | `KeyTypeMLKEM1024` | `0x0A` | `MLKEM1024KEM`, FIPS 203, on the standard library's `crypto/mlkem` |
@@ -58,7 +58,7 @@ This type wraps a `secret.Secret`.
 - **`Clone`** makes an independent copy in new locked memory. **`CloneSecret`** returns the raw key as a new `Secret`.
 - **`Destroy`** wipes and frees the memory. It can be called more than once.
 
-`Decapsulate` implements `keyops.Decapsulator`. It takes a serialized ciphertext with its type byte, runs the guarded Kyber-1024 code and returns a `secret.Secret32`. `DecapsulateGuarded` does the same and returns a `GuardedSharedSecret`. Both support only `KeyTypeKyber1024`. For another key type they return `UnsupportedKeyTypeError`.
+`Decapsulate` implements `keyops.Decapsulator`. It takes a serialized ciphertext with its type byte, runs the guarded Kyber-1024 code and returns a `secret.Secret32`. `DecapsulateGuarded` does the same and returns a `GuardedSharedSecret`. Both support only `KeyTypeKyber1024`. For another key type they return `UnsupportedKeyTypeError`, if the ciphertext can be deserialized. If it cannot, they return `DeserializeError`.
 
 ### GuardedSharedSecret
 
@@ -94,7 +94,7 @@ This type holds a `*PublicKey` and a `*GuardedSecretKey`. `Destroy` wipes only t
 | `KeyGenError` | Key generation failed |
 | `MarshalError`, `UnmarshalError` | A key could not be serialized or deserialized |
 | `EncapsulationError`, `DecapsulationError` | The operation failed |
-| `GuardedKeyAllocationError` | A constructor could not get locked memory |
+| `GuardedKeyAllocationError` | A constructor, a clone or a guarded operation could not get locked memory. The constructors that take a slice also return it for nil, and `NewGuardedSharedSecretFromSlice` for a length other than 32 bytes |
 | `GuardedKeyDestroyedError` | The guarded key was already destroyed |
 | `DeserializeError` | A ciphertext could not be deserialized |
 
