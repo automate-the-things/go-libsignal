@@ -197,7 +197,9 @@ func main() {
 		log.Fatalf("generate Alice identity: %v", err)
 	}
 	aliceRegID := keyhelper.GenerateRegistrationID()
-	aliceAddress := protocol.NewSignalAddress("alice", 1)
+	// Address binding needs Service IDs and device IDs from 1 to 127. With
+	// other names the messages carry no addresses.
+	aliceAddress := protocol.NewSignalAddress("00000000-0000-4000-8000-00000000000a", 1)
 
 	// Generate Bob's key material.
 	bobIdentityKP, err := keyhelper.GenerateIdentityKeyPair()
@@ -205,7 +207,7 @@ func main() {
 		log.Fatalf("generate Bob identity: %v", err)
 	}
 	bobRegID := keyhelper.GenerateRegistrationID()
-	bobAddress := protocol.NewSignalAddress("bob", 1)
+	bobAddress := protocol.NewSignalAddress("00000000-0000-4000-8000-00000000000b", 1)
 
 	bobPreKeys, err := keyhelper.GeneratePreKeys(0, 1, ser.PreKeyRecord)
 	if err != nil {
@@ -273,9 +275,9 @@ func main() {
 	}
 
 	// Alice encrypts "Hello, Bob!". Passing Alice's own address as localAddress
-	// activates address binding (SignalMessage field 6), which is what Rust
-	// libsignal always does when the local address is known; the two-argument
-	// NewCipher leaves the message unbound and open to address substitution.
+	// activates address binding: the SignalMessage carries the sender and
+	// recipient addresses (field 6). The deprecated two-argument NewCipher
+	// sets no local address, so its messages carry no addresses.
 	aliceCipher := session.NewCipherWithLocalAddress(aliceBuilder, aliceAddress, bobAddress)
 	ciphertext, err := aliceCipher.Encrypt([]byte("Hello, Bob!"))
 	if err != nil {
@@ -292,6 +294,12 @@ func main() {
 	)
 	if err != nil {
 		log.Fatalf("deserialize PreKeySignalMessage: %v", err)
+	}
+
+	// The cipher accepts a message without addresses after the MAC check
+	// alone, so a receiver that requires the binding checks for it first.
+	if len(preKeyMsg.WhisperMessage().Addresses()) == 0 {
+		log.Fatalf("message carries no addresses")
 	}
 
 	// Bob's builder sets up the session from the PreKeySignalMessage.

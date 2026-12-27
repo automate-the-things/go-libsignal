@@ -167,6 +167,12 @@ func main() {
 	received, err := protocol.NewPreKeySignalMessageFromBytes(wire, sr.PreKeySignalMessage, sr.SignalMessage)
 	must(err)
 
+	// The cipher accepts a message without addresses after the MAC check alone,
+	// so a receiver that requires address binding checks for them first.
+	if len(received.WhisperMessage().Addresses()) == 0 {
+		log.Fatal("message carries no addresses")
+	}
+
 	// DecryptPreKeyMessage stores the session and consumes the pre-keys only
 	// after the message decrypts.
 	bobCipher := session.NewCipherWithLocalAddress(bobBuilder, bobAddress, aliceAddress)

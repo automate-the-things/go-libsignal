@@ -37,6 +37,10 @@ func (d *Cipher) Encrypt(plaintext []byte) (protocol.CiphertextMessage, error)
 `Encrypt` needs an established session. If this side set up the session from a bundle, it returns a `PreKeySignalMessage` until the first reply is decrypted. Otherwise it returns a `SignalMessage`.
 
 ```go
+// Service IDs and device IDs from 1 to 127 turn on address binding.
+aliceAddress := protocol.NewSignalAddress("00000000-0000-4000-8000-00000000000a", 1)
+bobAddress := protocol.NewSignalAddress("00000000-0000-4000-8000-00000000000b", 1)
+
 cipher := session.NewCipherWithLocalAddress(builder, aliceAddress, bobAddress)
 ciphertext, err := cipher.Encrypt([]byte("hello"))
 ```

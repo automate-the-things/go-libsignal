@@ -225,14 +225,16 @@ func main() {
 		log.Fatalf("generate Alice key pair: %v", err)
 	}
 	aliceIdentityKP := identity.NewKeyPair(identity.NewKey(aliceKP.PublicKey()), aliceKP.PrivateKey())
-	aliceUUID := "alice-00000000-0000-0000-0000-000000000001"
+	// Address binding needs Service IDs and device IDs from 1 to 127. With
+	// other names the inner message carries no addresses.
+	aliceUUID := "00000000-0000-4000-8000-00000000000a"
 
 	bobKP, err := ecc.GenerateKeyPair()
 	if err != nil {
 		log.Fatalf("generate Bob key pair: %v", err)
 	}
 	bobIdentityKP := identity.NewKeyPair(identity.NewKey(bobKP.PublicKey()), bobKP.PrivateKey())
-	bobUUID := "bob-00000000-0000-0000-0000-000000000002"
+	bobUUID := "00000000-0000-4000-8000-00000000000b"
 	bobAddress := protocol.NewSignalAddress(bobUUID, 1)
 	bobRegID := keyhelper.GenerateRegistrationID()
 
@@ -323,6 +325,21 @@ func main() {
 	)
 	if err != nil {
 		log.Fatalf("SealedSenderEncrypt: %v", err)
+	}
+
+	// The inner message must carry the sender and recipient addresses. The
+	// session cipher accepts a message without them after the MAC check
+	// alone, so a receiver that requires the binding checks for it first.
+	usmc, err := sealed.SealedSenderDecryptToUSMC(ciphertext, bobIdentityStore)
+	if err != nil {
+		log.Fatalf("SealedSenderDecryptToUSMC: %v", err)
+	}
+	inner, err := protocol.NewPreKeySignalMessageFromBytes(usmc.Contents(), ser.PreKeySignalMessage, ser.SignalMessage)
+	if err != nil {
+		log.Fatalf("parse inner message: %v", err)
+	}
+	if len(inner.WhisperMessage().Addresses()) == 0 {
+		log.Fatalf("inner message carries no addresses")
 	}
 
 	// --- Step 7: Bob decrypts. ---
