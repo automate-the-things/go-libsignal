@@ -1,6 +1,6 @@
 # ZK credentials: API
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 This is the Go API of `pkg/zkcredential`. The behavior is in [engineering.md](engineering.md).
@@ -61,7 +61,13 @@ func (ct *Ciphertext) AsPoints() [2]*ristretto255.Element
 func (ct *Ciphertext) Equal(other *Ciphertext) bool
 ```
 
-The built-in attributes are `PublicAttributeBytes`, `PublicAttributeU32`, `PublicAttributeU64`, `PointPairAttribute`, `PointAttribute` and `RoomId`. `RoomCredentialLabel` is the label that goes with `RoomId`.
+The built-in attributes are:
+
+- `PublicAttribute`: `PublicAttributeBytes`, `PublicAttributeU32` and `PublicAttributeU64`.
+- `Attribute`: `PointPairAttribute` and `*Ciphertext`.
+- `RevealedAttribute`: `*PointAttribute` and `RoomId`.
+
+`RoomCredentialLabel` is the label that goes with `RoomId`.
 
 ## Issuance
 
@@ -75,6 +81,8 @@ func (b *IssuanceProofBuilder) Verify(publicKey *CredentialPublicKey, proof *Iss
 ```
 
 With a message, the proof is also bound to that message. The server and the client must use the same one.
+
+Use each builder for one `Issue` or one `Verify` call. The call changes the state of the builder, so a second call does not match the first. The same is true of the blinded builder and of the presentation verifier. Do not use a builder after `AddAttribute` returned an error.
 
 The server issues:
 
@@ -120,6 +128,7 @@ The client prepares the request:
 
 ```go
 sho := zkcredential.NewShoHmacSha256Ext("...")
+defer sho.Zeroize()
 sho.AbsorbAndRatchet(randomness[:])
 blindingKeyPair, err := zkcredential.GenerateBlindingKeyPair(sho)
 if err != nil {
@@ -127,6 +136,7 @@ if err != nil {
 }
 blindedAttr, err := blindingKeyPair.Encrypt(attr, sho)
 if err != nil {
+	blindingKeyPair.Zeroize()
 	return err
 }
 request := blindedAttr.StripNonce()
@@ -148,7 +158,10 @@ The client builds the same builder, verifies and unblinds in one call:
 
 ```go
 credential, err := clientBuilder.Verify(publicKey, blindingKeyPair, proof)
+blindingKeyPair.Zeroize() // also when err is not nil
 ```
+
+The client owns the blinding key pair. The server owns the credential key pair. The owner calls `Zeroize` when it no longer needs the key pair.
 
 ## Presentation
 
@@ -168,6 +181,8 @@ func (v *PresentationProofVerifier) AddAttributeWithoutVerifiedKey(attr Attribut
 func (v *PresentationProofVerifier) AddRevealedAttribute(attr RevealedAttribute)
 func (v *PresentationProofVerifier) Verify(keyPair *CredentialKeyPair, proof *PresentationProof) error
 ```
+
+A `PresentationProof` holds the proof bytes in `PokshoProof` and its commitment points in `Commitments`, a `PresentationProofCommitments`.
 
 The client presents:
 
@@ -278,7 +293,7 @@ func ReadEndorsementResponse(data []byte) (*EndorsementResponse, []byte, error)
 func ReadBincodeU64Len(data []byte, off int, elemSize int, fieldName string) (int, error)
 ```
 
-`ReadEndorsementResponse` also returns the bytes after the response. Use it when the response is part of a larger object.
+`ReadEndorsementResponse` also returns the bytes after the response. Use it when the response is part of a larger object. `DecodeBlindedIssuanceProofBincode` and `DecodePresentationProofBincode` return the number of bytes that they read, and do not reject the bytes after them.
 
 ## ShoExt
 
@@ -297,3 +312,5 @@ func (s *ShoExt) MustGetScalar() *ristretto255.Scalar
 func (s *ShoExt) MustGetPointSingleElligator() *ristretto255.Element
 func PointFromSingleElligator(input []byte) (*ristretto255.Element, error)
 ```
+
+`ShoExt` embeds `*poksho.SHO`, so it also has `Absorb`, `Ratchet`, `Squeeze` and `Zeroize`. See the [poksho API](../poksho/api.md).
