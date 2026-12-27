@@ -14,7 +14,7 @@ The triple ratchet combines two ratchets:
 - The **EC Double Ratchet**, which the caller supplies behind the `ECCipher` interface.
 - The **[sparse post-quantum ratchet](../spqr/architecture.md) (SPQR)** key chains. The [ML-KEM Braid](../mlkem-braid/architecture.md) moves them to a new epoch when it produces an output key.
 
-`KDFHybrid` derives the keys of each message from both ratchets. The result encrypts the message with AES-256-CBC and authenticates it with HMAC-SHA256.
+`KDFHybrid` derives the keys of each message that `Encrypt` makes from both ratchets. The result encrypts the message with AES-256-CBC and authenticates it with HMAC-SHA256.
 
 The package is standalone. `session.Cipher` does not use it. It combines the Double Ratchet with `pkg/spqr` directly.
 
@@ -46,9 +46,9 @@ Every message also carries one Braid message in its header. The Braid needs no m
 ## Trust boundaries
 
 - **The composite message is untrusted.** The MAC is checked before the payload is decrypted.
-- **State changes only for a valid message.** Any error in `Decrypt` restores the snapshot.
+- **State changes stay only when `Decrypt` succeeds.** An error after the first change restores the snapshot. If the restore fails, `Decrypt` returns `ErrStateCorrupted`, and the caller must discard the session.
 - **The skipped-key store has a limit.** A peer cannot make it grow without end.
-- **Secrets stay in locked memory.** The root key, chain keys, message keys and hybrid keys are `secret.Secret` values. See [protected memory](../protected-memory/architecture.md).
+- **Secrets are kept in locked memory between calls.** The root key, chain keys, message keys and hybrid keys are `secret.Secret` values. See [protected memory](../protected-memory/architecture.md).
 
 ## What it does not do
 
