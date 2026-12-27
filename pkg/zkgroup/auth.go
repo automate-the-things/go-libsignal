@@ -114,7 +114,7 @@ func (p *AnyAuthCredentialPresentation) GetRedemptionTime() Timestamp {
 //	[257..265]   redemption_time (8-byte LE u64, seconds since epoch)
 //
 // Matches Rust AUTH_CREDENTIAL_WITH_PNI_LEN = 265 from
-// zkgroup/src/common/constants.rs.
+// zkgroup/src/common/constants.rs. The returned error is always nil.
 func (c *AuthCredentialWithPniZkc) Serialize() ([]byte, error) {
 	credBytes := zkcredential.EncodeCredential(c.Credential)
 	aciBytes := c.ACI.Serialize()
@@ -137,6 +137,7 @@ func (c *AuthCredentialWithPniZkc) Serialize() ([]byte, error) {
 // exactly 265 bytes of bincode wire-format data.
 //
 // Returns ErrInvalidCredentialLength if the input is not exactly 265 bytes.
+// Returns ErrUnknownPresentationVersion if the version byte is not 0x03.
 // Returns ZkGroupDeserializationFailure for malformed point or scalar encodings.
 //
 // Wire layout:
@@ -236,6 +237,9 @@ func (s *ServerSecretParams) IssueAuthCredentialWithPniZkc(
 // ReceiveAuthCredentialWithPniZkc verifies and receives an auth credential
 // with PNI. This is a client-side operation.
 //
+// redemptionTime must be a whole number of days since the epoch, or it returns
+// *[ZkGroupVerificationFailure], as it does when the proof does not verify.
+//
 // Matches Rust AuthCredentialWithPniZkcResponse::receive.
 func (pub *ServerPublicParams) ReceiveAuthCredentialWithPniZkc(
 	aci ServiceID,
@@ -306,6 +310,11 @@ func (pub *ServerPublicParams) CreateAuthCredentialWithPniZkcPresentation(
 // VerifyAuthCredentialWithPniZkcPresentation verifies an auth credential
 // with PNI presentation. This is a server-side operation.
 //
+// redemptionTime must be the redemption time the credential was issued for;
+// the proof does not verify with any other value. It is not compared with
+// the current time: use [CheckAuthCredentialRedemptionTime] for that. A
+// failure returns *[ZkGroupVerificationFailure].
+//
 // Matches Rust AuthCredentialWithPniZkcPresentation::verify.
 func (s *ServerSecretParams) VerifyAuthCredentialWithPniZkcPresentation(
 	groupPublicParams *GroupPublicParams,
@@ -335,7 +344,7 @@ func (s *ServerSecretParams) VerifyAuthCredentialWithPniZkcPresentation(
 // of Rust's AnyAuthCredentialPresentation::new.
 //
 // Only V4 presentations (first byte == PresentationVersion4 == 0x03) are
-// accepted. V1–V3 and any unrecognized version byte return
+// accepted. V1–V3 and any unrecognized version byte return an error wrapping
 // ErrDeserializationFailure, matching the Rust implementation which removed
 // support for V1–V3 auth credential presentations.
 //
@@ -350,7 +359,8 @@ func (s *ServerSecretParams) VerifyAuthCredentialWithPniZkcPresentation(
 // Returns ErrUnknownPresentationVersion for any version byte other than 0x03,
 // ErrDataTooShort for empty input or input that ends after the proof but before
 // the last field, and ZkGroupDeserializationFailure for a truncated or malformed
-// proof and for malformed point encodings.
+// proof and for malformed point encodings, and ErrTrailingBytes when bytes
+// follow the last field.
 func DeserializeAnyAuthCredentialPresentation(data []byte) (*AnyAuthCredentialPresentation, error) {
 	if len(data) == 0 {
 		return nil, &ErrDataTooShort{}

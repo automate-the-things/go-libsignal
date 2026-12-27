@@ -50,7 +50,9 @@ type GroupSendEndorsementsResponse struct {
 	Expiration   Timestamp
 }
 
-// DefaultExpiration returns the standard expiration for group send endorsements.
+// DefaultExpiration returns the standard expiration for group send endorsements:
+// the start of the day two days after currentTime's day, or three days after
+// when that would leave less than 25 hours.
 func DefaultExpiration(currentTime Timestamp) Timestamp {
 	currentSeconds := currentTime.EpochSeconds()
 	startOfDay := currentSeconds - (currentSeconds % SecondsPerDay)
@@ -114,6 +116,7 @@ func firstCiphertextPoints(ciphertexts []*UUIDCiphertext) (points []*ristretto25
 // IssueGroupSendEndorsements creates endorsements for a list of member
 // ciphertexts. Points are sorted deterministically before issuance, matching
 // the Rust implementation. The returned endorsements are in sorted order.
+// randomness must be fresh for each call.
 func IssueGroupSendEndorsements(
 	memberCiphertexts []*UUIDCiphertext,
 	keyPair *GroupSendDerivedKeyPair,
@@ -156,7 +159,11 @@ type ReceivedEndorsement struct {
 // ReceiveWithCiphertexts validates and returns the endorsements issued by the
 // server. Points are sorted in the same deterministic order used during
 // issuance, and results are un-permuted back to the original order of
-// memberCiphertexts.
+// memberCiphertexts, which must be the ciphertexts the server issued for.
+//
+// It returns ErrVerificationFailure when the expiration is not day-aligned, is
+// less than 2 hours or more than 7 days after now, or the endorsements do not
+// verify.
 func (r *GroupSendEndorsementsResponse) ReceiveWithCiphertexts(
 	memberCiphertexts []*UUIDCiphertext,
 	now Timestamp,
@@ -178,6 +185,8 @@ func (r *GroupSendEndorsementsResponse) ReceiveWithCiphertexts(
 //
 // Points are sorted in the same deterministic order used during issuance, and
 // results are un-permuted back to the original order of serviceIDs.
+//
+// It fails as ReceiveWithCiphertexts does.
 //
 // This matches Rust GroupSendEndorsementsResponse::receive_with_service_ids.
 func (r *GroupSendEndorsementsResponse) ReceiveWithServiceIDs(
@@ -275,7 +284,8 @@ func (e *GroupSendEndorsement) Remove(other *GroupSendEndorsement) *GroupSendEnd
 	}
 }
 
-// ToToken generates a bearer token from the endorsement.
+// ToToken generates a bearer token from the endorsement. keyPair must be the
+// group's UID encryption key pair.
 func (e *GroupSendEndorsement) ToToken(keyPair *zkcredential.KeyPair) *GroupSendToken {
 	clientKey := zkcredential.NewClientDecryptionKeyForFirstPoint(keyPair)
 	rawToken := e.Endorsement.ToToken(clientKey)
@@ -291,7 +301,8 @@ func (e *GroupSendEndorsement) Compress() *CompressedGroupSendEndorsement {
 	}
 }
 
-// Decompress attempts to decompress the endorsement.
+// Decompress attempts to decompress the endorsement. It returns
+// *ZkGroupDeserializationFailure for an invalid point.
 func (e *CompressedGroupSendEndorsement) Decompress() (*GroupSendEndorsement, error) {
 	decompressed, err := e.Endorsement.Decompress()
 	if err != nil {
@@ -327,7 +338,9 @@ func (t *GroupSendFullToken) GetExpiration() Timestamp {
 }
 
 // Verify checks whether the token is valid for sending to the given userIDs at
-// the given time.
+// the given time. keyPair must be the key pair for the token's expiration
+// (see ForExpiration). It returns ErrVerificationFailure when now is after the
+// expiration and zkcredential.ErrVerification when the token does not match.
 func (t *GroupSendFullToken) Verify(
 	userIDs []ServiceID,
 	now Timestamp,

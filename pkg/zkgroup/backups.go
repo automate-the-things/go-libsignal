@@ -98,6 +98,10 @@ type BackupAuthCredentialRequestContext struct {
 // "20231003_Signal_BackupAuthCredentialRequest". The ACI must have kind ACI
 // (not PNI); Rust enforces this structurally via the type system.
 //
+// KeyPair holds a secret blinding key; erase it with KeyPair.Zeroize when
+// the context is no longer needed. Errors are *ErrInvalidServiceIDKind and
+// *ZkGroupVerificationFailure.
+//
 // Mirrors Rust BackupAuthCredentialRequestContext::new at
 // rust/zkgroup/src/api/backups/auth_credential.rs:118.
 func NewBackupAuthCredentialRequestContext(backupKey [32]byte, aci ServiceID) (*BackupAuthCredentialRequestContext, error) {
@@ -190,7 +194,8 @@ func newBackupIssuanceBuilder(
 	return blindedBuilder, nil
 }
 
-// Issue creates a blinded backup auth credential.
+// Issue creates a blinded backup auth credential. randomness must be fresh
+// for each call. Errors are *ZkGroupVerificationFailure.
 func (r *BackupAuthCredentialRequest) Issue(
 	redemptionTime Timestamp,
 	backupLevel BackupLevel,
@@ -225,7 +230,9 @@ type BackupAuthCredentialResponse struct {
 	BlindedCredential *zkcredential.BlindedIssuanceProof
 }
 
-// Receive validates the response and returns a BackupAuthCredential.
+// Receive validates the response and returns a BackupAuthCredential. It
+// returns ErrVerificationFailure unless the response's redemption time equals
+// expectedRedemptionTime and is day-aligned and the proof verifies.
 func (ctx *BackupAuthCredentialRequestContext) Receive(
 	response *BackupAuthCredentialResponse,
 	params *GenericServerPublicParams,
@@ -316,7 +323,10 @@ type BackupAuthCredentialPresentation struct {
 	BackupIdentifier BackupID
 }
 
-// Verify verifies this presentation.
+// Verify verifies this presentation. It returns the error from
+// CheckAuthCredentialRedemptionTime when the redemption time is outside the
+// window around currentTime, and zkcredential.ErrVerification when the proof
+// does not verify.
 func (p *BackupAuthCredentialPresentation) Verify(
 	currentTime Timestamp,
 	serverParams *GenericServerSecretParams,

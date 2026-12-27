@@ -14,6 +14,7 @@ type CallLinkSecretParams struct {
 const CallLinkRootKeyMaxBytesForSHO = 16
 
 // DeriveCallLinkSecretParams derives call link secret parameters from a root key.
+// Only the first CallLinkRootKeyMaxBytesForSHO bytes of rootKey are used.
 func DeriveCallLinkSecretParams(rootKey []byte) (*CallLinkSecretParams, error) {
 	byteCount := CallLinkRootKeyMaxBytesForSHO
 	if len(rootKey) < byteCount {
@@ -42,7 +43,8 @@ func (s *CallLinkSecretParams) GetPublicParams() *CallLinkPublicParams {
 	}
 }
 
-// EncryptUID encrypts a user's ACI under the call link UID encryption key.
+// EncryptUID encrypts a user's service ID under the call link UID encryption
+// key. DecryptUID recovers only ACIs.
 func (s *CallLinkSecretParams) EncryptUID(userID ServiceID) *UUIDCiphertext {
 	uid := NewUIDStructFromServiceID(userID)
 	ct := s.UIDEncKeyPair.Encrypt(uid)
@@ -50,6 +52,8 @@ func (s *CallLinkSecretParams) EncryptUID(userID ServiceID) *UUIDCiphertext {
 }
 
 // DecryptUID decrypts a UUIDCiphertext to recover the original ServiceID.
+// It recovers only ACIs and returns ErrVerificationFailure for anything else
+// or when decryption fails.
 // Mirrors Rust CallLinkSecretParams::decrypt_uid at
 // rust/zkgroup/src/api/call_links/params.rs.
 func (s *CallLinkSecretParams) DecryptUID(ct *UUIDCiphertext) (ServiceID, error) {
@@ -119,6 +123,7 @@ func newCallLinkAuthIssuanceBuilder(
 }
 
 // IssueCallLinkAuthCredential issues a call link auth credential for a user.
+// randomness must be fresh for each call.
 func IssueCallLinkAuthCredential(
 	userID ServiceID,
 	redemptionTime Timestamp,
@@ -139,6 +144,8 @@ func IssueCallLinkAuthCredential(
 }
 
 // ReceiveCallLinkAuthCredential validates and returns a CallLinkAuthCredential.
+// It returns ErrVerificationFailure when redemptionTime is not day-aligned or
+// the proof does not verify.
 func ReceiveCallLinkAuthCredential(
 	response *CallLinkAuthCredentialResponse,
 	userID ServiceID,
@@ -168,7 +175,9 @@ type CallLinkAuthCredential struct {
 	Credential *zkcredential.Credential
 }
 
-// Present creates a presentation of this credential.
+// Present creates a presentation of this credential. userID and
+// redemptionTime must be the ones the credential was issued for, or the
+// presentation will not verify.
 func (c *CallLinkAuthCredential) Present(
 	userID ServiceID,
 	redemptionTime Timestamp,
@@ -201,7 +210,10 @@ type CallLinkAuthCredentialPresentation struct {
 	RedemptionTime Timestamp
 }
 
-// Verify verifies this presentation.
+// Verify verifies this presentation. It returns the error from
+// CheckAuthCredentialRedemptionTime when the redemption time is outside the
+// window around currentTime, and zkcredential.ErrVerification when the proof
+// does not verify.
 func (p *CallLinkAuthCredentialPresentation) Verify(
 	currentTime Timestamp,
 	serverParams *GenericServerSecretParams,
@@ -234,6 +246,8 @@ type CreateCallLinkCredentialRequestContext struct {
 }
 
 // NewCreateCallLinkCredentialRequestContext creates a new request context.
+// randomness must be fresh for each call. KeyPair holds a secret blinding key;
+// erase it with KeyPair.Zeroize when the context is no longer needed.
 func NewCreateCallLinkCredentialRequestContext(
 	roomID []byte,
 	randomness RandomnessBytes,
@@ -294,7 +308,8 @@ func newCreateCallLinkIssuanceBuilder(
 	return blindedBuilder, nil
 }
 
-// Issue creates a blinded create call link credential.
+// Issue creates a blinded create call link credential. randomness must be
+// fresh for each call.
 func (r *CreateCallLinkCredentialRequest) Issue(
 	userID ServiceID,
 	timestamp Timestamp,
@@ -323,7 +338,9 @@ type CreateCallLinkCredentialResponse struct {
 	BlindedCredential *zkcredential.BlindedIssuanceProof
 }
 
-// Receive validates the response and returns a CreateCallLinkCredential.
+// Receive validates the response and returns a CreateCallLinkCredential. It
+// returns ErrVerificationFailure when the response's timestamp is not
+// day-aligned or the proof does not verify.
 func (ctx *CreateCallLinkCredentialRequestContext) Receive(
 	response *CreateCallLinkCredentialResponse,
 	userID ServiceID,
@@ -394,7 +411,10 @@ type CreateCallLinkCredentialPresentation struct {
 	Proof     *zkcredential.PresentationProof
 }
 
-// Verify verifies this presentation.
+// Verify verifies this presentation. currentTime must be at or after the
+// credential's timestamp and less than 30 hours after it, or it returns
+// ErrVerificationFailure. It returns zkcredential.ErrVerification when the
+// proof does not verify.
 func (p *CreateCallLinkCredentialPresentation) Verify(
 	roomID []byte,
 	currentTime Timestamp,
@@ -439,6 +459,9 @@ func SerializeCreateCallLinkCredentialRequest(r *CreateCallLinkCredentialRequest
 // SerializeCreateCallLinkCredentialRequest writes.
 // Rust oracle: bincode reject_trailing_bytes() — no other length is accepted.
 // rust/zkgroup/src/common/serialization.rs zkgroup_bincode_options().
+// It returns *ZkGroupDeserializationFailure for a wrong length,
+// *ErrUnexpectedReservedByte for a non-zero first byte, and
+// *ZkGroupVerificationFailure for an invalid point.
 func DeserializeCreateCallLinkCredentialRequest(data []byte) (*CreateCallLinkCredentialRequest, error) {
 	if len(data) != 97 {
 		return nil, &ZkGroupDeserializationFailure{TypeName: "CreateCallLinkCredentialRequest"}
@@ -485,7 +508,9 @@ func EncodeCreateCallLinkCredentialResponse(r *CreateCallLinkCredentialResponse)
 
 // DecodeCreateCallLinkCredentialResponse deserializes a
 // CreateCallLinkCredentialResponse from Rust bincode wire format.
-// Returns ErrUnexpectedReservedByte if the first byte is not 0x00.
+// Returns ErrUnexpectedReservedByte if the first byte is not 0x00,
+// ErrDataTooShort if the input ends before the proof, and
+// ZkGroupDeserializationFailure for a malformed proof or trailing bytes.
 func DecodeCreateCallLinkCredentialResponse(data []byte) (*CreateCallLinkCredentialResponse, error) {
 	if len(data) < 1 {
 		return nil, &ErrDataTooShort{}

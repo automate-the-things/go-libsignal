@@ -55,8 +55,10 @@ func SerializeReceiptCredentialPresentation(p *ReceiptCredentialPresentation) []
 }
 
 // DeserializeReceiptCredentialPresentation decodes a ReceiptCredentialPresentation
-// from Rust bincode wire format. Returns ErrUnexpectedReservedByte if the first
-// byte is not 0x00, or ErrDeserializationFailure for structural errors.
+// from Rust bincode wire format.
+// It returns *ErrUnexpectedReservedByte for a non-zero first byte,
+// *ErrTrailingBytes when bytes follow the last field, and
+// *ZkGroupDeserializationFailure for any other failure.
 func DeserializeReceiptCredentialPresentation(data []byte) (*ReceiptCredentialPresentation, error) {
 	const minLen = 1 + 5*32 + 8 + 8 + 8 + 16 // reserved + 5 points + poksho_len + ts + level + serial
 	if len(data) < minLen {
@@ -192,6 +194,9 @@ func SerializeBackupAuthCredentialPresentation(p *BackupAuthCredentialPresentati
 
 // DeserializeBackupAuthCredentialPresentation decodes a
 // BackupAuthCredentialPresentation from Rust bincode wire format.
+// It returns *ErrUnexpectedReservedByte for a non-zero first byte,
+// *ErrTrailingBytes when bytes follow the last field, and
+// *ZkGroupDeserializationFailure for any other failure.
 func DeserializeBackupAuthCredentialPresentation(data []byte) (*BackupAuthCredentialPresentation, error) {
 	const minFixed = 1 + 8 + 8 + 8 // version + level + credtype + redemption_time
 	if len(data) < minFixed {
@@ -277,6 +282,9 @@ func SerializeCallLinkAuthCredentialPresentation(p *CallLinkAuthCredentialPresen
 
 // DeserializeCallLinkAuthCredentialPresentation decodes a
 // CallLinkAuthCredentialPresentation from Rust bincode wire format.
+// It returns *ErrUnexpectedReservedByte for a non-zero first byte,
+// *ErrTrailingBytes when bytes follow the last field, and
+// *ZkGroupDeserializationFailure for any other failure.
 func DeserializeCallLinkAuthCredentialPresentation(data []byte) (*CallLinkAuthCredentialPresentation, error) {
 	if len(data) < 1 {
 		return nil, &ZkGroupDeserializationFailure{TypeName: "CallLinkAuthCredentialPresentation"}
@@ -348,6 +356,9 @@ func SerializeCreateCallLinkCredentialPresentation(p *CreateCallLinkCredentialPr
 
 // DeserializeCreateCallLinkCredentialPresentation decodes a
 // CreateCallLinkCredentialPresentation from Rust bincode wire format.
+// It returns *ErrUnexpectedReservedByte for a non-zero first byte,
+// *ErrTrailingBytes when bytes follow the last field, and
+// *ZkGroupDeserializationFailure for any other failure.
 func DeserializeCreateCallLinkCredentialPresentation(data []byte) (*CreateCallLinkCredentialPresentation, error) {
 	const minLen = 1 + 64 + 8 // reserved + ciphertext + timestamp
 	if len(data) < minLen {

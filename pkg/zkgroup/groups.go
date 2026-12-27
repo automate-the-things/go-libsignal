@@ -31,6 +31,7 @@ type GroupSecretParams struct {
 }
 
 // GenerateGroupSecretParams creates new group secret parameters from randomness.
+// Call Zeroize on the result when it is no longer needed.
 func GenerateGroupSecretParams(randomness RandomnessBytes) (*GroupSecretParams, error) {
 	sho := zkcredential.NewShoHmacSha256Ext(
 		"Signal_ZKGroup_20200424_Random_GroupSecretParams_Generate",
@@ -43,6 +44,9 @@ func GenerateGroupSecretParams(randomness RandomnessBytes) (*GroupSecretParams, 
 }
 
 // DeriveGroupSecretParams derives group secret parameters from a master key.
+// The result holds a copy of masterKey; call Zeroize on it when it is no
+// longer needed. A key derivation failure returns
+// *[ZkGroupVerificationFailure].
 func DeriveGroupSecretParams(masterKey GroupMasterKey) (*GroupSecretParams, error) {
 	sho := zkcredential.NewShoHmacSha256Ext(
 		"Signal_ZKGroup_20200424_GroupMasterKey_GroupSecretParams_DeriveFromMasterKey",
@@ -95,8 +99,9 @@ func (g *GroupSecretParams) GetPublicParams() *GroupPublicParams {
 	}
 }
 
-// Zeroize overwrites all secret key material in GroupSecretParams with zeros.
-// Call this (via defer) when the params are no longer needed.
+// Zeroize overwrites the master key and blob key in GroupSecretParams with
+// zeros. The scalars of UIDEncKeyPair and ProfileKeyEncKeyPair are not
+// erased. Call this (via defer) when the params are no longer needed.
 func (g *GroupSecretParams) Zeroize() {
 	crypto.Zeroize(g.MasterKey.Bytes[:])
 	crypto.Zeroize(g.BlobKey[:])
@@ -110,7 +115,8 @@ const encryptedBlobPaddingLenSize = 4
 // The nonce is derived from randomness via SHO, and the output format is:
 // ciphertext || tag || nonce (12 bytes) || reserved byte (0x00).
 //
-// This matches Rust GroupSecretParams::encrypt_blob.
+// This matches Rust GroupSecretParams::encrypt_blob. An encryption failure
+// returns *[ZkGroupVerificationFailure].
 func (g *GroupSecretParams) EncryptBlob(randomness [32]byte, plaintext []byte) ([]byte, error) {
 	sho := zkcredential.NewShoHmacSha256Ext(
 		"Signal_ZKGroup_20200424_Random_GroupSecretParams_EncryptBlob",
@@ -134,6 +140,8 @@ func (g *GroupSecretParams) EncryptBlob(randomness [32]byte, plaintext []byte) (
 // EncryptBlobWithPadding encrypts plaintext with zero-padding using the group's
 // blob key. The plaintext is prefixed with a 4-byte big-endian padding length,
 // then zero-padded to (4 + len(plaintext) + paddingLen) bytes before encryption.
+// paddingLen must fit in a uint32; a negative value returns
+// *[ZkGroupVerificationFailure].
 //
 // This matches Rust GroupSecretParams::encrypt_blob_with_padding.
 func (g *GroupSecretParams) EncryptBlobWithPadding(randomness [32]byte, plaintext []byte, paddingLen int) ([]byte, error) {
@@ -153,7 +161,8 @@ func (g *GroupSecretParams) EncryptBlobWithPadding(randomness [32]byte, plaintex
 // DecryptBlob decrypts ciphertext encrypted with EncryptBlob.
 // The input format is: ciphertext || tag || nonce (12 bytes) || reserved byte.
 //
-// This matches Rust GroupSecretParams::decrypt_blob.
+// This matches Rust GroupSecretParams::decrypt_blob. Input that is too short
+// or fails to decrypt returns *[ZkGroupVerificationFailure].
 func (g *GroupSecretParams) DecryptBlob(ciphertext []byte) ([]byte, error) {
 	// Minimum: AES-GCM nonce (12) + reserved byte (1)
 	minLen := AESGCMNonceLen + 1
@@ -184,7 +193,7 @@ func (g *GroupSecretParams) DecryptBlob(ciphertext []byte) ([]byte, error) {
 // DecryptBlobWithPadding decrypts ciphertext and strips the padding that was
 // added by EncryptBlobWithPadding. The first 4 bytes of the decrypted plaintext
 // are a big-endian u32 indicating the padding length, which is stripped along
-// with the trailing zero-padding bytes.
+// with the trailing padding bytes, which are not checked to be zero.
 //
 // This matches Rust GroupSecretParams::decrypt_blob_with_padding.
 func (g *GroupSecretParams) DecryptBlobWithPadding(ciphertext []byte) ([]byte, error) {
@@ -224,7 +233,9 @@ func (g *GroupSecretParams) EncryptServiceID(sid ServiceID) *UUIDCiphertext {
 //  3. Compute M1 for both ACI and PNI candidates
 //  4. Compare decrypted M1 against both to determine the ServiceID type
 //
-// This matches Rust UidEncryptionDomain::decrypt.
+// This matches Rust UidEncryptionDomain::decrypt. It returns
+// [ErrVerificationFailure] when the ciphertext does not decrypt to an ACI or
+// PNI.
 func (g *GroupSecretParams) DecryptServiceID(ct *UUIDCiphertext) (ServiceID, error) {
 	m2, err := g.UIDEncKeyPair.DecryptToSecondPoint(ct.Ciphertext)
 	if err != nil {
@@ -298,6 +309,10 @@ func (g *GroupSecretParams) EncryptProfileKeyBytes(
 //  3. For each valid candidate, try all 8 combinations of the 3 cleared bits
 //  4. Compute M3 for each and compare against the decrypted M1 (target_M3)
 //  5. Return the matching profile key
+//
+// userID must be the one the key was encrypted for (only its raw UUID is
+// used). It returns [ErrVerificationFailure] unless exactly one candidate
+// matches.
 func (g *GroupSecretParams) DecryptProfileKey(
 	ct *ProfileKeyCiphertext,
 	userID ServiceID,

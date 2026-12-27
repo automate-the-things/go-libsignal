@@ -68,7 +68,8 @@ func NewTimestamp(epochSeconds uint64) Timestamp {
 	return Timestamp{seconds: epochSeconds}
 }
 
-// TimestampFromTime creates a Timestamp from a time.Time.
+// TimestampFromTime creates a Timestamp from a time.Time. t must not be
+// before the Unix epoch: earlier times wrap to large values.
 func TimestampFromTime(t time.Time) Timestamp {
 	return Timestamp{seconds: uint64(t.Unix())}
 }
@@ -83,12 +84,14 @@ func (t Timestamp) ToTime() time.Time {
 	return time.Unix(int64(t.seconds), 0)
 }
 
-// AddSeconds returns a new Timestamp with additional seconds added.
+// AddSeconds returns a new Timestamp with additional seconds added. It wraps
+// on overflow; see [Timestamp.CheckedAddSeconds].
 func (t Timestamp) AddSeconds(s uint64) Timestamp {
 	return Timestamp{seconds: t.seconds + s}
 }
 
-// SubSeconds returns a new Timestamp with seconds subtracted.
+// SubSeconds returns a new Timestamp with seconds subtracted. It wraps on
+// underflow; see [Timestamp.CheckedSubSeconds].
 func (t Timestamp) SubSeconds(s uint64) Timestamp {
 	return Timestamp{seconds: t.seconds - s}
 }
@@ -252,7 +255,9 @@ func Serialize(data []byte) []byte {
 	return out
 }
 
-// Deserialize strips the leading reserved byte and returns the rest.
+// Deserialize strips the leading reserved byte and returns the rest, which
+// shares memory with data. It returns *[ErrDataTooShort] for empty data and
+// *[ErrUnexpectedReservedByte] when the first byte is not 0.
 func Deserialize(data []byte) ([]byte, error) {
 	if len(data) < 1 {
 		return nil, &ErrDataTooShort{}

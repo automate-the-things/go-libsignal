@@ -367,7 +367,8 @@ type AnyProfileKeyCredentialPresentation struct {
 	V4 *ExpiringProfileKeyCredentialPresentation
 }
 
-// GetUUIDCiphertext returns the encrypted UUID from any presentation version.
+// GetUUIDCiphertext returns the encrypted UUID from any presentation version,
+// or nil when the field for p.Version is nil.
 func (p *AnyProfileKeyCredentialPresentation) GetUUIDCiphertext() *UUIDCiphertext {
 	switch p.Version {
 	case PresentationVersion1:
@@ -390,7 +391,8 @@ func (p *AnyProfileKeyCredentialPresentation) GetUUIDCiphertext() *UUIDCiphertex
 	return nil
 }
 
-// GetProfileKeyCiphertext returns the encrypted profile key from any presentation version.
+// GetProfileKeyCiphertext returns the encrypted profile key from any
+// presentation version, or nil when the field for p.Version is nil.
 func (p *AnyProfileKeyCredentialPresentation) GetProfileKeyCiphertext() *ProfileKeyCiphertext {
 	switch p.Version {
 	case PresentationVersion1:
@@ -439,6 +441,8 @@ func (p *AnyProfileKeyCredentialPresentation) GetExpirationTime() (Timestamp, bo
 // confirm that V3/V4 ExpiringProfileKeyCredential presentations preserve their
 // ciphertexts when down-cast to a V1 structural frame, which is the semantic
 // tested by Rust's test_profile_key_credential_presentation_expiring_as_v1.
+//
+// p must hold the presentation for p.Version, or the call panics.
 //
 // Wire layout (713 bytes):
 //
@@ -500,8 +504,9 @@ func (p *AnyProfileKeyCredentialPresentation) ToStructurallyValidV1PresentationB
 // VerifyExpiringProfileKeyCredentialPresentation.
 //
 // Returns ErrUnknownPresentationVersion for unrecognized version bytes,
-// ErrDataTooShort for empty or truncated input, and ZkGroupDeserializationFailure
-// for malformed point encodings.
+// ErrDataTooShort for empty or truncated input, ZkGroupDeserializationFailure
+// for malformed point encodings, and ErrTrailingBytes when bytes follow the
+// last field.
 func DeserializeAnyProfileKeyCredentialPresentation(data []byte) (*AnyProfileKeyCredentialPresentation, error) {
 	if len(data) == 0 {
 		return nil, &ErrDataTooShort{}

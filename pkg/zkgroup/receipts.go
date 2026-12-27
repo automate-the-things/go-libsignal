@@ -75,7 +75,8 @@ type ReceiptCredentialRequest struct {
 }
 
 // ReceiptCredentialRequestContext holds the state needed to process a receipt
-// credential response.
+// credential response. It contains secret scalars and must stay with the
+// client.
 type ReceiptCredentialRequestContext struct {
 	ReceiptSerialBuf          ReceiptSerialBytes
 	KeyPair                   *receiptCredentialRequestKeyPair
@@ -142,7 +143,7 @@ func (p *ReceiptCredentialPresentation) GetReceiptStruct() *ReceiptStruct {
 
 // CreateReceiptCredentialRequestContext creates a receipt credential request
 // context from randomness and a receipt serial number. This is a client-side
-// operation.
+// operation. randomness must be fresh for each call.
 //
 // Matches Rust ServerPublicParams::create_receipt_credential_request_context.
 func (pub *ServerPublicParams) CreateReceiptCredentialRequestContext(
@@ -180,7 +181,8 @@ func (pub *ServerPublicParams) CreateReceiptCredentialRequestContext(
 }
 
 // IssueReceiptCredential creates a blinded receipt credential response.
-// This is a server-side operation.
+// This is a server-side operation. randomness must be fresh for each call.
+// Errors are *ZkGroupVerificationFailure.
 //
 // Matches Rust ServerSecretParams::issue_receipt_credential.
 func (s *ServerSecretParams) IssueReceiptCredential(
@@ -261,7 +263,8 @@ func (s *ServerSecretParams) IssueReceiptCredential(
 //
 // Returns ErrVerificationFailure if the receipt expiration time is not
 // day-aligned, matching Rust's is_day_aligned() guard in
-// rust/zkgroup/src/api/server_params.rs.
+// rust/zkgroup/src/api/server_params.rs, and *ZkGroupVerificationFailure if
+// the proof does not verify.
 //
 // Matches Rust ServerPublicParams::receive_receipt_credential.
 func (pub *ServerPublicParams) ReceiveReceiptCredential(
@@ -311,7 +314,8 @@ func (pub *ServerPublicParams) ReceiveReceiptCredential(
 }
 
 // CreateReceiptCredentialPresentation creates a zero-knowledge presentation
-// of a receipt credential. This is a client-side operation.
+// of a receipt credential. This is a client-side operation. randomness must
+// be fresh for each call. Errors are *ZkGroupVerificationFailure.
 //
 // Matches Rust ServerPublicParams::create_receipt_credential_presentation.
 func (pub *ServerPublicParams) CreateReceiptCredentialPresentation(
@@ -378,7 +382,10 @@ func (pub *ServerPublicParams) CreateReceiptCredentialPresentation(
 }
 
 // VerifyReceiptCredentialPresentation verifies a receipt credential
-// presentation. This is a server-side operation.
+// presentation. This is a server-side operation. It returns
+// *ZkGroupVerificationFailure when the proof does not verify. It does not
+// check the expiration time or whether the serial was already redeemed; the
+// caller must.
 //
 // Matches Rust ServerSecretParams::verify_receipt_credential_presentation.
 func (s *ServerSecretParams) VerifyReceiptCredentialPresentation(

@@ -122,7 +122,9 @@ func (s *ServerSecretParams) Sign(randomness RandomnessBytes, message []byte) ([
 }
 
 // CheckAuthCredentialRedemptionTime checks that currentTime is within the
-// validity window defined by redemptionTime.
+// validity window defined by redemptionTime: from one day before it to two
+// days after it, both ends included. It returns [ErrVerificationFailure]
+// otherwise, and also when the window does not fit in a Timestamp.
 func CheckAuthCredentialRedemptionTime(
 	redemptionTime Timestamp,
 	currentTime Timestamp,

@@ -65,7 +65,8 @@ type ProfileKeyCredentialRequest struct {
 }
 
 // ProfileKeyCredentialRequestContext holds the state needed to process a
-// profile key credential response.
+// profile key credential response. It contains the profile key and secret
+// scalars and must stay with the client.
 type ProfileKeyCredentialRequestContext struct {
 	ACIBytes                  UIDBytes
 	ProfileKeyBytes           ProfileKeyBytes
@@ -148,7 +149,9 @@ func (p *ExpiringProfileKeyCredentialPresentation) GetExpirationTime() Timestamp
 }
 
 // CreateProfileKeyCredentialRequestContext creates a profile key credential
-// request context. This is a client-side operation.
+// request context. This is a client-side operation. randomness must be fresh
+// for each call. Only the raw UUID of aci is used. Errors are
+// *ZkGroupVerificationFailure.
 //
 // Matches Rust ServerPublicParams::create_profile_key_credential_request_context.
 func (pub *ServerPublicParams) CreateProfileKeyCredentialRequestContext(
@@ -212,7 +215,10 @@ func (pub *ServerPublicParams) CreateProfileKeyCredentialRequestContext(
 }
 
 // IssueExpiringProfileKeyCredential creates a blinded expiring profile key
-// credential response. This is a server-side operation.
+// credential response. This is a server-side operation. randomness must be
+// fresh for each call, and commitment must be the one stored for aci. It
+// returns *ZkGroupVerificationFailure when the request proof does not verify
+// against commitment.
 //
 // Matches Rust ServerSecretParams::issue_expiring_profile_key_credential.
 func (s *ServerSecretParams) IssueExpiringProfileKeyCredential(
@@ -317,7 +323,10 @@ func (s *ServerSecretParams) IssueExpiringProfileKeyCredential(
 }
 
 // ReceiveExpiringProfileKeyCredential verifies the server's response and
-// unblinds the credential. This is a client-side operation.
+// unblinds the credential. This is a client-side operation. It returns
+// *ZkGroupVerificationFailure when the proof does not verify, the expiration
+// time is not day-aligned, or it is not between 1 and 7 whole days after
+// currentTime.
 //
 // Matches Rust ServerPublicParams::receive_expiring_profile_key_credential.
 func (pub *ServerPublicParams) ReceiveExpiringProfileKeyCredential(
@@ -379,7 +388,8 @@ func (pub *ServerPublicParams) ReceiveExpiringProfileKeyCredential(
 // proof) and PresentationVersion4 (adds a C_y5 = z * G_y5 clause that proves
 // the empty C_y5 commitment was formed with the same z, mirroring Rust's
 // const-generic `V >= PRESENTATION_VERSION_4` switch). Any other value
-// returns ErrUnknownPresentationVersion.
+// returns ErrUnknownPresentationVersion. randomness must be fresh for each
+// call. A proof failure returns *ZkGroupVerificationFailure.
 //
 // Matches Rust ServerPublicParams::create_expiring_profile_key_credential_presentation.
 func (pub *ServerPublicParams) CreateExpiringProfileKeyCredentialPresentation(
@@ -496,6 +506,10 @@ func (pub *ServerPublicParams) CreateExpiringProfileKeyCredentialPresentation(
 
 // VerifyExpiringProfileKeyCredentialPresentation verifies an expiring profile
 // key credential presentation. This is a server-side operation.
+// presentationVersion must be the presentation's version, PresentationVersion3
+// or PresentationVersion4; any other value returns
+// ErrUnknownPresentationVersion. It returns *ZkGroupVerificationFailure when
+// the proof does not verify or the expiration time is not after currentTime.
 //
 // Matches Rust ServerSecretParams::verify_expiring_profile_key_credential_presentation.
 func (s *ServerSecretParams) VerifyExpiringProfileKeyCredentialPresentation(

@@ -50,6 +50,7 @@ type SignatureKeyPair struct {
 }
 
 // GenerateSignatureKeyPair creates a new signature key pair from the SHO state.
+// Call Zeroize on the result when it is no longer needed.
 func GenerateSignatureKeyPair(sho *zkcredential.ShoExt) (*SignatureKeyPair, error) {
 	sk, err := sho.GetScalar()
 	if err != nil {
@@ -264,7 +265,10 @@ func (u *UIDStruct) Serialize() []byte {
 }
 
 // DeserializeUIDStruct decodes a UIDStruct from exactly 80 bytes.
-// The layout is: bytes:16 ‖ M1:32 ‖ M2:32.
+// The layout is: bytes:16 ‖ M1:32 ‖ M2:32. It returns
+// *[ErrInvalidCredentialLength] for any other length and
+// *[ZkGroupDeserializationFailure] when a point is not canonical. The points
+// are not checked against the UUID bytes.
 func DeserializeUIDStruct(data []byte) (*UIDStruct, error) {
 	if len(data) != UIDStructLen {
 		return nil, &ErrInvalidCredentialLength{Got: len(data), Want: UIDStructLen}
@@ -332,7 +336,8 @@ func LizardEncode(data [16]byte) *ristretto255.Element {
 // candidate field element matches the Lizard encoding structure.
 //
 // Returns the decoded 16 bytes and true on success, or a zero array and
-// false if the point was not created via LizardEncode.
+// false if the point was not created via LizardEncode or more than one
+// candidate matches.
 //
 // This matches Rust curve25519-dalek-signal's lizard_decode method.
 func LizardDecode(point *ristretto255.Element) ([16]byte, bool) {
@@ -485,7 +490,7 @@ type ProfileKeyCommitmentInternal struct {
 	J3 *ristretto255.Element
 }
 
-// ProfileKeyCommitmentWithSecretNonce includes the secret nonce.
+// ProfileKeyCommitmentWithSecretNonce includes the secret nonce J3s.
 type ProfileKeyCommitmentWithSecretNonce struct {
 	J1  *ristretto255.Element
 	J2  *ristretto255.Element

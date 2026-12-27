@@ -43,7 +43,9 @@ func SerializeGroupSendEndorsementsResponse(r *GroupSendEndorsementsResponse) []
 // by [SerializeGroupSendEndorsementsResponse].
 //
 // Returns [ErrUnexpectedReservedByte] if the first byte is not 0x00,
-// or [ZkGroupDeserializationFailure] for structural errors.
+// or [ZkGroupDeserializationFailure] for structural errors. The points are
+// not validated here; ReceiveWithCiphertexts and ReceiveWithServiceIDs reject
+// invalid ones.
 func DeserializeGroupSendEndorsementsResponse(data []byte) (*GroupSendEndorsementsResponse, error) {
 	const typeName = "GroupSendEndorsementsResponse"
 

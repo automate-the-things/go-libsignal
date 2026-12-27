@@ -31,7 +31,9 @@ func SerializeBackupAuthCredentialRequest(r *BackupAuthCredentialRequest) []byte
 }
 
 // DeserializeBackupAuthCredentialRequest decodes a
-// [BackupAuthCredentialRequest] from the Rust bincode wire format.
+// [BackupAuthCredentialRequest] from the Rust bincode wire format. data must
+// be exactly 97 bytes. It returns *ErrUnexpectedReservedByte for a non-zero
+// first byte and *ZkGroupDeserializationFailure for any other failure.
 func DeserializeBackupAuthCredentialRequest(data []byte) (*BackupAuthCredentialRequest, error) {
 	if len(data) != backupAuthCredentialRequestSize {
 		return nil, &ZkGroupDeserializationFailure{TypeName: "BackupAuthCredentialRequest"}
@@ -93,7 +95,10 @@ func SerializeBackupAuthCredentialResponse(r *BackupAuthCredentialResponse) []by
 
 // DeserializeBackupAuthCredentialResponse decodes a
 // [BackupAuthCredentialResponse] from the Rust bincode wire format produced
-// by [SerializeBackupAuthCredentialResponse].
+// by [SerializeBackupAuthCredentialResponse]. It returns
+// *ErrUnexpectedReservedByte for a non-zero first byte, *ErrTrailingBytes when
+// bytes follow the proof, and *ZkGroupDeserializationFailure for any other
+// failure, including an unknown backup level or credential type.
 func DeserializeBackupAuthCredentialResponse(data []byte) (*BackupAuthCredentialResponse, error) {
 	const minFixed = 1 + 8 + 8 + 8 // reserved + redemption_time + level + credtype
 	if len(data) < minFixed {

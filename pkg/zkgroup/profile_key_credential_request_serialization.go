@@ -68,6 +68,9 @@ func SerializeProfileKeyCredentialRequest(r *ProfileKeyCredentialRequest) []byte
 // and validated by the server during IssueExpiringProfileKeyCredential — so a
 // malformed request fails closed at proof verification rather than yielding a
 // bad credential.
+// It returns *ErrUnexpectedReservedByte for a non-zero first byte and
+// *ZkGroupDeserializationFailure for any other failure, including trailing
+// bytes.
 func DeserializeProfileKeyCredentialRequest(data []byte) (*ProfileKeyCredentialRequest, error) {
 	if len(data) < profileKeyCredentialRequestFixedSize {
 		return nil, &ZkGroupDeserializationFailure{TypeName: "ProfileKeyCredentialRequest"}
@@ -134,6 +137,9 @@ func SerializeProfileKeyCommitment(c *ProfileKeyCommitment) []byte {
 // DeserializeProfileKeyCommitment decodes the 97-byte client-uploaded profile
 // key commitment (Rust bincode wire format) into a ProfileKeyCommitment. The
 // server uses it to verify a profile-key-credential request during issuance.
+// It returns *ErrUnexpectedReservedByte for a non-zero first byte and
+// *ZkGroupDeserializationFailure for any other failure, including trailing
+// bytes.
 func DeserializeProfileKeyCommitment(data []byte) (*ProfileKeyCommitment, error) {
 	if len(data) != profileKeyCommitmentSize {
 		return nil, &ZkGroupDeserializationFailure{TypeName: "ProfileKeyCommitment"}
@@ -197,6 +203,9 @@ func SerializeExpiringProfileKeyCredentialResponse(r *ExpiringProfileKeyCredenti
 
 // DeserializeExpiringProfileKeyCredentialResponse decodes the wire format
 // produced by SerializeExpiringProfileKeyCredentialResponse.
+// It returns *ErrUnexpectedReservedByte for a non-zero first byte and
+// *ZkGroupDeserializationFailure for any other failure, including trailing
+// bytes.
 func DeserializeExpiringProfileKeyCredentialResponse(data []byte) (*ExpiringProfileKeyCredentialResponse, error) {
 	if len(data) < expiringProfileKeyCredentialResponseFixedSize {
 		return nil, &ZkGroupDeserializationFailure{TypeName: "ExpiringProfileKeyCredentialResponse"}

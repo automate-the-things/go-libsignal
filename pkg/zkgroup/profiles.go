@@ -33,6 +33,7 @@ func (pk *ProfileKey) GetBytes() ProfileKeyBytes {
 }
 
 // GetCommitment computes the profile key commitment for this key and user.
+// Only the raw UUID of userID is used, not its kind.
 func (pk *ProfileKey) GetCommitment(userID ServiceID) *ProfileKeyCommitment {
 	uidBytes := userID.RawUUID
 	pkStruct := NewProfileKeyStruct(pk.Bytes, uidBytes)
@@ -43,6 +44,7 @@ func (pk *ProfileKey) GetCommitment(userID ServiceID) *ProfileKeyCommitment {
 }
 
 // GetProfileKeyVersion computes the profile key version for this key and user.
+// Only the raw UUID of userID is used, not its kind.
 func (pk *ProfileKey) GetProfileKeyVersion(userID ServiceID) *ProfileKeyVersion {
 	uidBytes := userID.RawUUID
 	combined := make([]byte, ProfileKeyLen+UUIDLen)
