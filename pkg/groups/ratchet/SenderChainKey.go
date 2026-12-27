@@ -36,7 +36,7 @@ func NewSenderChainKey(iteration uint32, chainKey []byte) *SenderChainKey {
 	s, err := secret.New(cp)
 	if err != nil {
 		// coverage-exempt: defensive OOM guard for the locked-memory allocation;
-		// cannot be unit-tested without modifying the host (see CLAUDE.md).
+		// cannot be unit-tested without modifying the host.
 		panic("ratchet: failed to allocate guarded memory for chain key: " + err.Error())
 	}
 	return &SenderChainKey{
@@ -135,7 +135,7 @@ func (k *SenderChainKey) Next() (*SenderChainKey, error) {
 	s, err := secret.New(derived)
 	if err != nil {
 		// coverage-exempt: defensive OOM guard for the locked-memory allocation;
-		// cannot be unit-tested without modifying the host (see CLAUDE.md).
+		// cannot be unit-tested without modifying the host.
 		panic("ratchet: failed to allocate guarded memory for next chain key: " + err.Error())
 	}
 	return &SenderChainKey{

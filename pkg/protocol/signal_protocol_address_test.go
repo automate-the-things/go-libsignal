@@ -177,8 +177,8 @@ func TestVerifyMacWithAddresses_NilLocalAddresses(t *testing.T) {
 		}
 	}()
 	// Smallest viable invocation — direct call into SerializeAddresses with
-	// nil values, which is what the verify path does. The panic case Codex
-	// flagged is the SerializeAddresses dereference, which we now guard.
+	// nil values, which is what the verify path does. SerializeAddresses must
+	// return nil for nil addresses instead of dereferencing them.
 	if buf := SerializeAddresses(nil, nil); buf != nil {
 		t.Fatalf("expected nil from SerializeAddresses(nil, nil), got %d bytes", len(buf))
 	}
