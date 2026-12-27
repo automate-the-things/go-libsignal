@@ -1,6 +1,6 @@
 # Secure value recovery: engineering
 
-> **Status: NORMATIVE** · Scope: exported surface, KDF labels, memory handling and errors of `pkg/svr`, and the client in `pkg/net/svrb.go` · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: exported surface, KDF labels, memory handling and errors of `pkg/svr`, and the client in `pkg/net/svrb.go` · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 Design and boundaries are in [architecture.md](architecture.md).
@@ -30,7 +30,7 @@ The caller calls `Zeroize()` when done. No servers, or zero tries, returns `ErrB
 
 `Restore1` and `Restore2Result` each have `Zeroize()`. The number of responses, and of handshake hashes in `Restore2`, must match the number of servers, or the call returns `ErrNumServers`.
 
-`Restore2` counts remaining tries from responses that used a try, which are those with status OK or ERROR. If a status is not OK, it returns `ErrRestoreFailed` with the remaining tries, or `ErrBadResponseStatus` when no response reports tries. It selects the lowest version that every server has, and returns `ErrNoUsableVersion` when there is none.
+`Restore2` counts remaining tries from responses that used a try, which are those with status OK or ERROR. If a status is not OK, it returns `ErrRestoreFailed` with the remaining tries, or `ErrBadResponseStatus` when no response reports tries. `Restore` returns `ErrRestoreFailed` with `TriesRemaining` of the `Restore2Result` when a status is not OK, and `ErrBadResponse` when an encryption share does not have 32 bytes. `Restore2` selects the lowest version that every server has, and returns `ErrNoUsableVersion` when there is none.
 
 `RestoreFull` runs the two phases with a callback for the second round trip.
 
@@ -90,6 +90,8 @@ An empty PIN returns `ErrEmptyPIN`. An empty master secret returns `ErrBadData`.
 | `scalarsSummingTo` | random scalars with a given sum |
 | `bytesXORingTo` | random byte strings with a given XOR |
 
+These helpers panic when guarded memory or the random source fails.
+
 ## Memory handling
 
 - The uniform input, the authentication secret, the encryption secret and the KDF input are kept in guarded memory and destroyed after use.
@@ -104,7 +106,7 @@ An empty PIN returns `ErrEmptyPIN`. An empty master secret returns `ErrBadData`.
 | Sentinel | Condition |
 |---|---|
 | `ErrBadData` | an argument is not valid, a response of a backup or a query is not the expected message, or a response of a rotation does not parse |
-| `ErrBadResponse` | a response of a restore does not parse or has unexpected content, or a response of a rotation is not the expected message |
+| `ErrBadResponse` | a response of a restore does not parse or has unexpected content, or a response of a rotation is not the expected message or has no status |
 | `ErrBadResponseStatus` | a response status is not OK |
 | `ErrRestoreFailed` | the restore failed; the error holds the remaining tries |
 | `ErrNumServers` | the number of responses or handshake hashes does not match the number of servers |
