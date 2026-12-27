@@ -117,7 +117,7 @@ The library compares MACs, authentication tags, fingerprints and keys with `subt
 | `ecc`, `GuardedECPrivateKey.Agreement` | All-zero shared secret rejection |
 | `ecc/DjbECPublicKey.go` | Public keys |
 | `cipher/aesgcmsiv.go` | Authentication tags |
-| `cipher/Cipher.go` | CBC padding validation |
+| `cipher/Cipher.go` | CBC padding validation (with `subtle.ConstantTimeLessOrEq` and `subtle.ConstantTimeByteEq`) |
 | `incrementalmac` | Chunk MACs |
 | `tripleratchet`, `mlkembraid` | Message and header MACs |
 | `fingerprint/scannable.go` | Fingerprint comparison |
