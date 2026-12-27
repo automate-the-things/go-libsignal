@@ -1,5 +1,8 @@
 # Contributing to go-libsignal
 
+> **Status: NORMATIVE** · Scope: rules and setup for changes to go-libsignal
+> Conflicts with this document are defects. Fix them here first.
+
 Thank you for your interest in contributing. This document describes the
 process, standards, and constraints that keep go-libsignal correct,
 secure, and wire-compatible with the Rust libsignal upstream.

@@ -1,6 +1,7 @@
 # Interop tests
 
 > **Status: REFERENCE**
+> Layout, fixtures and commands of the tests under `tests/interop/`.
 
 This directory holds the tests that compare the Go port with the Rust
 libsignal reference implementation. There are two kinds:
@@ -250,10 +251,9 @@ path.
 | `TestInteropSPQRGoToRustKeyParity` | Go sends, Rust receives, keys match |
 
 Both sides use the same wire format: version (`0x01`), varint epoch, varint
-counter, message type, optional chunk. `spqr.Recv` also accepts the 12-byte
-form, an 8-byte epoch and a 4-byte counter, both big-endian. Epochs on the wire
-start at 1 and Go chain epochs start at 0, so `chain_epoch = wire_epoch - 1`.
-`pkg/spqr` does this conversion.
+counter, message type, optional chunk. Epochs on the wire start at 1 and Go
+chain epochs start at 0, so `chain_epoch = wire_epoch - 1`. `pkg/spqr` does
+this conversion.
 
 Limits:
 

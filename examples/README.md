@@ -1,5 +1,8 @@
 # go-libsignal Examples
 
+> **Status: REFERENCE** · Last verified: 2026-12-23
+> The programs under `examples/`: how to run each one and what it prints.
+
 Runnable end-to-end examples demonstrating the Signal Protocol in Go.
 Each example is a single self-contained `main.go` that uses freshly generated keys on every run.
 
