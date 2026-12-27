@@ -4,7 +4,7 @@
 
 **In scope**
 
-- All Go source code in this repository (`pkg/`, `tests/`, `cmd/`)
+- All Go source code in this repository (`pkg/`, `tests/`)
 - Test fixtures and interop vectors under `tests/interop/`
 - Build and release infrastructure (`Makefile`, CI workflows, `go.mod`)
 
