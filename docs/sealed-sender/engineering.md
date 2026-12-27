@@ -50,7 +50,7 @@ A `SenderCertificate` holds:
 | `3` | Production |
 | `0x7357C357` | Test. Never used in production |
 
-Each entry holds the trust root public key (33 bytes, with the type prefix `0x05`) and the serialized `ServerCertificate`. The table is decoded once, on first use, and cached for the life of the process. `lookupKnownServerCertificate(id)` returns the certificate only. The caller's trust root still decides whether it is valid.
+Each entry holds the trust root public key (33 bytes, with the type prefix `0x05`) and the serialized `ServerCertificate`. The keys and certificates are parsed once, on first use, and cached for the life of the process. `lookupKnownServerCertificate(id)` returns the certificate only. The caller's trust root still decides whether it is valid.
 
 ## USMC
 
@@ -65,7 +65,7 @@ An `UnidentifiedSenderMessageContent` holds:
   | 7 | `SENDERKEY_MESSAGE` | `ErrUnsupportedMessageType` |
   | 8 | `PLAINTEXT_CONTENT` | `ErrUnsupportedMessageType` |
 
-  `SealedSenderDecryptToUSMC` returns all four. Any other value returns `ErrUnknownUSMCType` on deserialize. These values differ from the [message type constants](../message-types/engineering.md#message-types) for the first two types.
+  `SealedSenderDecryptToUSMC` returns all four. `DeserializeUnidentifiedSenderMessageContent` returns `ErrUnknownUSMCType` for any other value. The value of `PREKEY_MESSAGE` differs from the [message type constant](../message-types/engineering.md#message-types) `PREKEY_TYPE`, which is 3. The other values are the same.
 - `sender`: the sender certificate. It is required.
 - `contents`: the bytes of the inner message.
 - `contentHint`: how to show a decryption error.
@@ -194,7 +194,7 @@ ephemeral_public (32 bytes)
 ciphertext (the remaining bytes)
 ```
 
-The version is always `0x22`, even if the sent message had `0x23`. This matches `SEALED_SENDER_V2_UUID_FULL_VERSION` in the Rust reference. `V2BuildReceivedMessage` writes this format and ignores its version argument. `v2ParseReceivedMessage` needs at least 81 bytes (`v2ReceivedMinSize`) after the version byte.
+The functions that build this format always write `0x22`, even if the sent message had `0x23`. This matches `SEALED_SENDER_V2_UUID_FULL_VERSION` in the Rust reference. `V2BuildReceivedMessage` writes this format and ignores its version argument. `v2ParseReceivedMessage` needs at least 81 bytes (`v2ReceivedMinSize`) after the version byte.
 
 ### Decrypt
 
@@ -203,7 +203,7 @@ The version is always `0x22`, even if the sent message had `0x23`. This matches 
 1. Compute `dhKey` from `DH(our.identity_private, E.public)`, as in encryption, and `M = dhKey XOR C`.
 2. Derive `r` from `M` and compute its public key. It must equal `E.public`, compared in constant time. This shows that the message was built correctly.
 3. Derive `K` from `M`, decrypt the payload and deserialize the USMC.
-4. Check that the sender UUID in the certificate is a Service ID string, ACI or PNI. An empty value returns `*CertificateError`. The authentication tag binds only the identity key, so it does not detect a malformed UUID.
+4. Check that the sender UUID in the certificate is a Service ID string, ACI or PNI. In the sent format, an empty value returns `*CertificateError` and any other malformed value returns `*V2OperationError`. In the received format, both return `ErrV2ReceivedDeserializeFailed`. The authentication tag binds only the identity key, so it does not detect a malformed UUID.
 5. Compute the authentication tag from `DH(our.identity_private, sender.identity_public)`, and compare it with `AT` in constant time.
 
 ### Server fan-out
@@ -235,7 +235,7 @@ The version is always `0x22`, even if the sent message had `0x23`. This matches 
 `SealedSenderDecrypt` and `SealedSenderDecryptWithKyber`:
 
 1. Call `SealedSenderDecryptToUSMC` without a Service ID. A v2 message must be in the received format.
-2. Validate the sender certificate with the trust root and the timestamp. A failure returns `*CertificateError`.
+2. Validate the sender certificate with the trust root and the timestamp. A certificate that is not valid returns `*CertificateError`. An unknown server certificate ID returns `ErrUnknownServerCertificateID`.
 3. Return `ErrSelfSend` if the device ID of the sender is the local one, and its UUID or phone number is also the local one. A phone number counts only if both values are set and not empty.
 4. Decrypt the inner `PREKEY_MESSAGE` or `MESSAGE` with the session cipher, with [address binding](../message-types/engineering.md#address-binding).
 
@@ -253,10 +253,10 @@ The version is always `0x22`, even if the sent message had `0x23`. This matches 
 |---|---|
 | `*Error` | Sentinel errors, matched by kind with `errors.Is` |
 | `*V1StructureError` | The input is empty, or a v1 message lacks a field, is too short or has a wrong MAC |
-| `*V2InputError` | The input of a v2 operation is not valid: the lengths of the destination and session lists differ, a session is nil, the recipient is not in the message, or a check of the sent format failed |
+| `*V2InputError` | The input of a v2 operation is not valid: the lengths of the destination and session lists differ, the USMC or a session is nil, a session has no remote identity key, the recipient is not in the message, or a check of the sent format failed |
 | `*V2ParseError` | The sent format does not parse, or a destination name in v2 encryption is not a Service ID. Can wrap a cause |
-| `*V2OperationError` | HKDF, ECDH or AES-GCM-SIV failed in v2. For the sent format, also a message, USMC or sender Service ID that does not parse. Wraps the cause |
-| `*CertificateError` | A certificate or USMC lacks a field, or the sender certificate is not valid |
+| `*V2OperationError` | HKDF or AES-GCM-SIV failed in v2 encryption, or in decryption of the sent format. For the sent format, also a message, USMC or sender Service ID that does not parse. Wraps the cause |
+| `*CertificateError` | A certificate or USMC lacks a field, the UUID in a sender certificate is not valid, or the sender certificate is not valid |
 | `*IdentityStoreError` | The identity store has no key for the address |
 | `*RecipientViewError` | A serialized recipient view is not valid. Matches `ErrInvalidRecipientView` |
 
@@ -264,7 +264,7 @@ Sentinels of type `*Error`:
 
 - `ErrSenderKeyMismatch`, `ErrSelfSend`, `ErrUnsupportedVersion`, `ErrUnsupportedMessageType`, `ErrUnknownUSMCType`
 - `ErrInvalidDeviceID`, `ErrDeviceIDOverflow`, `ErrInvalidRegistrationID`, `ErrUnknownServerCertificateID`
-- For the v2 received format: `ErrV2ReceivedMessageTooShort`, `ErrV2ReceivedUnsupportedVersion`, `ErrV2ReceivedEphemeralKeyMismatch`, `ErrV2ReceivedDecryptFailed`, `ErrV2ReceivedAuthTagMismatch`, `ErrV2ReceivedDeserializeFailed`
+- For the v2 received format: `ErrV2ReceivedMessageTooShort`, `ErrV2ReceivedUnsupportedVersion`, `ErrV2ReceivedEphemeralKeyMismatch`, `ErrV2ReceivedDecryptFailed`, `ErrV2ReceivedAuthTagMismatch`, `ErrV2ReceivedDeserializeFailed`. The last one replaces every error from the parse of the USMC and does not wrap it.
 
 `ErrServerCertificateRevoked` is exported, but no code returns it. A revoked certificate only fails validation.
 
