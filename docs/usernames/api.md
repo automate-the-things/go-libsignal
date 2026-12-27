@@ -17,7 +17,7 @@ func FromParts(nickname, discriminator string, limits NicknameLimits) (*Username
 func (u *Username) String() string
 ```
 
-`New` takes the full text, for example `alice.42`. `String` keeps the case of the nickname and writes the discriminator with at least two digits.
+`New` takes the full text, for example `alice.42`, and splits it at the last `.`. It checks the length of the nickname only against `MaxNicknameLength`. `FromParts` also checks the nickname against `limits`. `String` keeps the case of the nickname and writes the discriminator with at least two digits.
 
 ## Nickname limits
 
@@ -79,7 +79,7 @@ func CreateForUsername(username string, entropy []byte) ([UsernameLinkEntropySiz
 func DecryptUsername(entropy [UsernameLinkEntropySize]byte, encryptedUsername []byte) (string, error)
 ```
 
-`CreateForUsername` returns the entropy and the encrypted username. Give nil as `entropy` to get new random entropy. Other values must have 32 bytes.
+`CreateForUsername` returns the entropy and the encrypted username. Give nil as `entropy` to get new random entropy. Other values must have 32 bytes. The entropy is the key of the link: the caller owns the returned array and must erase it when it no longer needs it.
 
 These functions do not check the format of the username. Give the result of `DecryptUsername` to `New` to check it.
 
