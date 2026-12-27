@@ -7,7 +7,7 @@ This is the Go API of `pkg/tripleratchet`. The behavior is in [engineering.md](e
 
 ## Supply an EC cipher
 
-The value passed to a constructor must implement both interfaces.
+The value passed to a constructor must implement both interfaces. If it does not implement `ECCipherSnapshotable`, the constructor returns `*ErrInvalidInput`.
 
 ```go
 type ECCipher interface {
@@ -30,6 +30,10 @@ func NewAlice(ecCipher ECCipher, sharedSecret []byte, kemImpl mlkembraid.Increme
 func NewBob(ecCipher ECCipher, sharedSecret []byte, kemImpl mlkembraid.IncrementalKEM, chunkSize int) (*TripleRatchet, error)
 ```
 
+A nil `ecCipher` or `kemImpl`, an empty `sharedSecret` or a `chunkSize` that is not positive returns `*ErrInvalidInput`. The constructors do not erase `sharedSecret`; the caller erases it.
+
+A `TripleRatchet` is not safe for concurrent use.
+
 ## Encrypt and decrypt
 
 ```go
@@ -40,7 +44,34 @@ func (tr *TripleRatchet) Decrypt(compositeMessage []byte) ([]byte, error)
 ## Hybrid keys
 
 ```go
+const (
+    HybridKeySize = 80
+    HMACSize      = 32
+)
+
+type HybridKeys struct {
+    CipherKey *secret.Secret // 32 bytes
+    MacKey    *secret.Secret // 32 bytes
+    IV        *secret.Secret // 16 bytes
+}
+
 func KDFHybrid(ecMK, pqMK *secret.Secret) (*HybridKeys, error)
 func KDFHybridECOnly(ecMK *secret.Secret) (*HybridKeys, error)
 func (h *HybridKeys) Zeroize()
 ```
+
+A nil or destroyed input returns `*ErrInvalidInput`. The functions do not destroy their inputs. The caller owns the returned `HybridKeys` and calls `Zeroize` when done.
+
+## Composite header
+
+```go
+type CompositeHeader struct {
+    ECHeader  []byte
+    PQCounter uint32
+    SCKAMsg   *mlkembraid.Message
+}
+```
+
+The package has no exported function that takes or returns a `CompositeHeader`. The wire format is in [engineering.md](engineering.md).
+
+The error types are listed in [engineering.md](engineering.md#errors).

@@ -1,6 +1,6 @@
 # Safety numbers: API
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 This is the Go API of `pkg/fingerprint`. The behavior is in [engineering.md](engineering.md).

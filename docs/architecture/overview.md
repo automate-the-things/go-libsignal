@@ -1,13 +1,13 @@
 # Architecture Overview
 
-> **Status: REFERENCE** · Last verified: 2026-12-23
+> **Status: REFERENCE** · Last verified: 2026-12-27
 > As-built description of go-libsignal code owned by this repository.
 
 go-libsignal is a Go port of Signal's Rust `libsignal` reference implementation. It covers PQXDH key exchange, Double Ratchet messaging, SenderKey group messaging, Sealed Sender anonymity, post-quantum ratcheting (SPQR/ML-KEM Braid), zero-knowledge credentials, and secure value recovery.
 
 ## Layered Architecture
 
-The codebase is organized into five layers. Packages import packages from their own layer or from layers below it. The exception is `serialize` in layer 1, which imports the layer 2 record types it serializes.
+The codebase is organized into five layers. Packages import packages from their own layer or from layers below it. The exception is `serialize` in layer 1, which imports the layer 2 record types it serializes. Packages of any layer may import the supporting packages listed last.
 
 Package paths on this page are relative to `pkg/`.
 
@@ -112,9 +112,10 @@ session.Cipher
   -> ratchet (PQXDH + Double Ratchet init)
      -> kem (Kyber)
         -> util/crypto/secret (go-enclave)
-     -> keys/root, keys/chain, keys/message (key derivation)
+     -> keys/root, keys/chain (key derivation)
         -> kdf (HKDF)
-        -> ecc (Curve25519)
+        -> ecc (Curve25519, from keys/root)
+        -> keys/message (from keys/chain)
 
 sealed.SealedSenderEncrypt
   -> session.Cipher (inner encryption)

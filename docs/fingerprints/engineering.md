@@ -1,6 +1,6 @@
 # Safety numbers: engineering
 
-> **Status: NORMATIVE** · Scope: exported surface, constants and errors of `pkg/fingerprint`, and the `ServiceId` type in `pkg/protocol` · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: exported surface, constants and errors of `pkg/fingerprint`, and the `ServiceId` type in `pkg/protocol` · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 Design and boundaries are in [architecture.md](architecture.md).
@@ -60,8 +60,8 @@ scanned, err := fingerprint.DeserializeScannable(data)  // read a payload
 | Constant | Value | Description |
 |---|---|---|
 | `DefaultIterations` | 5200 | standard SHA-512 iteration count |
-| `minFingerprintLength` | 30 | bytes that the display form needs |
-| `scannableFingerprintSize` | 32 | bytes of the hash in the scannable form |
+| `minFingerprintLength` | 30 | bytes that the display form needs (not exported) |
+| `scannableFingerprintSize` | 32 | bytes of the hash in the scannable form (not exported) |
 
 ## Errors
 
@@ -71,7 +71,7 @@ The errors are pointer struct types. Match them with `errors.As`.
 |---|---|
 | `FingerprintTooShortError` | an input for the display form has less than 30 bytes |
 | `InvalidIterationCountError` | the iteration count is 1 or less, or more than 1000000 |
-| `ParsingError` | the protobuf does not decode, a field is missing, or a key list is empty |
+| `ParsingError` | the protobuf does not decode or encode, a field is missing, or a key list is empty |
 | `VersionMismatchError` | the scanned version is not ours (`Theirs`, `Ours`) |
 
 ## ServiceId
@@ -89,7 +89,7 @@ pni := protocol.NewPNI(uuid)
 id, err := protocol.ServiceIdFromString(protocol.ServiceIdKindACI, "550e8400-e29b-41d4-a716-446655440000")
 ```
 
-`ServiceIdFromString` accepts the hyphenated form or 32 hexadecimal digits.
+`ServiceIdFromString` removes every hyphen and then needs 32 hexadecimal digits, so it accepts the hyphenated form and the form without hyphens. `ServiceIdFromServiceIdString` accepts only the hyphenated form.
 
 | Encoding | Written by | Read by |
 |---|---|---|
