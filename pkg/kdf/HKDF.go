@@ -63,13 +63,9 @@ func DeriveSecrets(inputKeyMaterial, salt, info []byte, outputLength int) ([]byt
 	kdf := hkdf.New(sha256.New, inputKeyMaterial, salt, info)
 
 	secrets := make([]byte, outputLength)
-	length, err := io.ReadFull(kdf, secrets)
-	if err != nil {
+	if _, err := io.ReadFull(kdf, secrets); err != nil {
 		crypto.Zeroize(secrets)
 		return nil, &ErrHKDFReadFull{Err: err}
-	}
-	if length != outputLength {
-		return nil, &ErrShortRead{Expected: outputLength, Got: length}
 	}
 
 	return secrets, nil
