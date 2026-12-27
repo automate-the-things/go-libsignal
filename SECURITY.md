@@ -7,7 +7,8 @@
 
 **In scope**
 
-- All Go source code in this repository (`pkg/`, `tests/`)
+- All Go source code in this repository (`pkg/`, `tests/`, `examples/`
+  and the root package)
 - Test fixtures and interop vectors under `tests/interop/`
 - Build and release infrastructure (`Makefile`, CI workflows, `go.mod`)
 
@@ -21,7 +22,7 @@
 ## Reporting a Vulnerability
 
 Preferred channel: use GitHub's **private vulnerability reporting** at
-<https://github.com/automate-the-things/go-libsignal/security/advisories/new>
+<https://github.com/jeremyhahn/go-libsignal/security/advisories/new>
 
 Alternate contact: `mail@jeremyhahn.com`
 
