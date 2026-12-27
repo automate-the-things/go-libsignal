@@ -8,7 +8,7 @@ import (
 	"io"
 	"testing"
 
-	libcipher "github.com/jeremyhahn/go-libsignal/pkg/cipher"
+	"github.com/jeremyhahn/go-libsignal/pkg/internal/pkcs7"
 	"github.com/jeremyhahn/go-libsignal/pkg/util/crypto/secret/secrettest"
 )
 
@@ -520,10 +520,7 @@ func TestDecryptFramesInvalidGzip(t *testing.T) {
 	// Create plaintext that is NOT gzip - just some random data.
 	// Must be a multiple of AES block size for valid PKCS7 padding.
 	plaintext := bytes.Repeat([]byte("not gzip data!!!"), 1) // 16 bytes = 1 block
-	padded, err := libcipher.PKCS7Pad(plaintext, AESBlockSize)
-	if err != nil {
-		t.Fatalf("PKCS7Pad: %v", err)
-	}
+	padded := pkcs7.Pad(plaintext, AESBlockSize)
 
 	// Encrypt with AES-CBC.
 	iv := make([]byte, AESIVSize)
@@ -531,6 +528,7 @@ func TestDecryptFramesInvalidGzip(t *testing.T) {
 		iv[i] = byte(i)
 	}
 	var ciphertext []byte
+	var err error
 	secrettest.With(t, key.AESKey, func(k []byte) { ciphertext, err = AESCBCEncryptExport(k, iv, padded) })
 	if err != nil {
 		t.Fatalf("AESCBCEncryptExport: %v", err)
@@ -560,13 +558,11 @@ func TestDecryptFramesInvalidVarintInGzip(t *testing.T) {
 
 	// Create gzipped data with an invalid varint (all continuation bytes).
 	plaintext := gzipCompressBytes(t, bytes.Repeat([]byte{0x80}, 15))
-	padded, err := libcipher.PKCS7Pad(plaintext, AESBlockSize)
-	if err != nil {
-		t.Fatalf("PKCS7Pad: %v", err)
-	}
+	padded := pkcs7.Pad(plaintext, AESBlockSize)
 
 	iv := make([]byte, AESIVSize)
 	var ciphertext []byte
+	var err error
 	secrettest.With(t, key.AESKey, func(k []byte) { ciphertext, err = AESCBCEncryptExport(k, iv, padded) })
 	if err != nil {
 		t.Fatalf("encrypt: %v", err)

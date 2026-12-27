@@ -9,7 +9,7 @@ import (
 	"encoding/binary"
 	"io"
 
-	libcipher "github.com/jeremyhahn/go-libsignal/pkg/cipher"
+	"github.com/jeremyhahn/go-libsignal/pkg/internal/pkcs7"
 	crypto "github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
 )
 
@@ -100,10 +100,7 @@ func (fe *FrameEncryptor) encryptPayload(w io.Writer, frames [][]byte) error {
 	// decompressor because gzr.Multistream(false) stops at the gzip EOF.
 	gzipBytes := PadGzippedBucketed(plaintext.Bytes())
 	// PKCS#7 pad the bucketed output to AES block size.
-	padded, err := libcipher.PKCS7Pad(gzipBytes, AESBlockSize)
-	if err != nil {
-		return err
-	}
+	padded := pkcs7.Pad(gzipBytes, AESBlockSize)
 
 	// Encrypt with AES-256-CBC.
 	block, err := newAESBlock(fe.key.AESKey)
@@ -600,8 +597,8 @@ func pkcs7Unpad(data []byte, blockSize int) ([]byte, error) {
 	if len(data)%blockSize != 0 {
 		return nil, &ErrUnpadNotAligned{Length: len(data), BlockSize: blockSize}
 	}
-	unpadded, err := libcipher.PKCS7Unpad(data, blockSize)
-	if err != nil {
+	unpadded, ok := pkcs7.Unpad(data, blockSize)
+	if !ok {
 		return nil, &ErrInvalidPadding{}
 	}
 	return unpadded, nil

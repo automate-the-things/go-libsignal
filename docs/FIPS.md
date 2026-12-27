@@ -223,8 +223,8 @@ ending it, at the cost of a new dependency for a weaker guarantee than an import
 edge already gives.
 
 The register is a table of module-relative package directories and the
-primitives reachable from each. **46 of the module's 70 packages** are listed;
-the other 24 are absent, and their absence asserts something stronger than an
+primitives reachable from each. **46 of the module's 71 packages** are listed;
+the other 25 are absent, and their absence asserts something stronger than an
 exemption — that no non-approved primitive is reachable from them at all. A new
 import edge into a registered package fails
 `TestFIPSAudit_PackageReachMatchesRegister` until the register says the package

@@ -10,7 +10,7 @@ import (
 	"encoding/binary"
 	"io"
 
-	libcipher "github.com/jeremyhahn/go-libsignal/pkg/cipher"
+	"github.com/jeremyhahn/go-libsignal/pkg/internal/pkcs7"
 	crypto "github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
 	"golang.org/x/crypto/hkdf"
 )
@@ -136,10 +136,7 @@ func aes256CBCEncrypt(plaintext, key, iv []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	padded, err := libcipher.PKCS7Pad(plaintext, aes.BlockSize)
-	if err != nil {
-		return nil, err
-	}
+	padded := pkcs7.Pad(plaintext, aes.BlockSize)
 	ciphertext := make([]byte, len(padded))
 	mode := cipher.NewCBCEncrypter(block, iv)
 	mode.CryptBlocks(ciphertext, padded)
@@ -171,8 +168,8 @@ func pkcs7Unpad(data []byte) ([]byte, error) {
 	if len(data)%aes.BlockSize != 0 {
 		return nil, &PKCS7Error{Detail: "data not block-aligned"}
 	}
-	unpadded, err := libcipher.PKCS7Unpad(data, aes.BlockSize)
-	if err != nil {
+	unpadded, ok := pkcs7.Unpad(data, aes.BlockSize)
+	if !ok {
 		return nil, &PKCS7Error{Detail: "invalid padding"}
 	}
 	return unpadded, nil
