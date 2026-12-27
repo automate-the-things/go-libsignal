@@ -20,8 +20,8 @@ import (
 	"github.com/jeremyhahn/go-libsignal/pkg/util/optional"
 )
 
-// TestStateTotalSkippedMessageKeys exercises TotalSkippedMessageKeys which
-// was at 0% coverage. It verifies the count across multiple receiver chains.
+// TestStateTotalSkippedMessageKeys checks that TotalSkippedMessageKeys
+// counts the skipped message keys across multiple receiver chains.
 func TestStateTotalSkippedMessageKeys(t *testing.T) {
 	s := newSerializer()
 	state := record.NewState(s.State)
@@ -145,8 +145,8 @@ func TestStateNeedsRefresh(t *testing.T) {
 }
 
 // TestStateSerializeWithPendingPreKey exercises the structure() path where
-// pendingPreKey is non-nil, which generates the UnackPreKeyMessageItems
-// structure() method (previously at 0% coverage).
+// pendingPreKey is non-nil, so the serialized state carries the
+// UnackPreKeyMessageItems structure.
 func TestStateSerializeWithPendingPreKey(t *testing.T) {
 	s := newSerializer()
 	state := makeFullState(t)

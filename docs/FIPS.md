@@ -551,9 +551,9 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 | `SessionCipher_fuzz_test.go` | 2 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `Session_test.go` | 88 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `clone_keypair_test.go` | 3 | X25519 | the Double Ratchet specification (section 5.2) requires the ratchet key pair these tests clone |
-| `coverage_audit_test.go` | 10 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
+| `decrypt_rollback_and_skipped_keys_test.go` | 10 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `decrypt_locked_memory_linux_test.go` | 5 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require the session pair these tests establish before measuring locked memory |
-| `coverage_test.go` | 40 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
+| `cipher_and_builder_test.go` | 40 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `encrypt_decrypt_errors_test.go` | 8 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `late_failure_release_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `nil_prekey_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
@@ -575,8 +575,8 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 |---|---:|---|---|
 | `SessionRecord_test.go` | 69 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `SessionUsability_test.go` | 23 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `additional_coverage_test.go` | 24 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
-| `coverage_test.go` | 27 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `session_state_accessors_test.go` | 24 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
+| `session_state_structure_test.go` | 27 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `findings_regression_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `generic_signed_prekey_test.go` | 6 | X25519 | the X3DH key agreement specification (section 2.1) requires it |
 | `guarded_persistence_fips_exempt_test.go` | 7 | X25519 | the X3DH key agreement specification (section 2.1) requires the Curve25519 key pairs carried by the records these tests persist and reload |
@@ -597,7 +597,7 @@ whole test binary; where a file was overwhelmingly clean, the offending tests we
 | `prekey_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `saved_message_keys_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `serializer_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
-| `session_extras_test.go` | 5 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
+| `session_bundle_and_duplicate_test.go` | 5 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `session_test.go` | 3 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `sessionmanagement_facade_test.go` | 3 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
 | `sessionmanagement_stress_test.go` | 1 | X25519 | the X3DH specification (section 2.1) and the Double Ratchet specification (section 5.2) require it |
