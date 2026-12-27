@@ -19,24 +19,24 @@ account entropy pool (64 characters)
     `-- forward secrecy password and encryption key (per salt)
 ```
 
-The backup ID and the message backup key are used by [message backup](../message-backup/architecture.md). The SVR key and the forward secrecy password are used by [secure value recovery](../svr/architecture.md).
+[Message backup](../message-backup/architecture.md) derives the same backup key and backup ID from the pool, and the message backup key from these two. The forward secrecy password is the password for [secure value recovery](../svr/architecture.md): the caller passes it to that API. No package of this module uses the SVR key; it is for the caller.
 
-Every derivation uses its own HKDF label, so one derived key says nothing about another. A derivation cannot be reversed: a holder of the backup key cannot compute the pool or the SVR key.
+Every derivation uses its own HKDF label, so one derived key says nothing about the other keys from the same parent. A derivation cannot be reversed: a holder of the backup key cannot compute the pool or the SVR key.
 
 ## PIN hashing
 
-A PIN has little entropy, so each use of it runs a memory-hard function.
+A PIN has little entropy, so this package hashes it with a memory-hard function.
 
 | Use | Function | Reason |
 |---|---|---|
 | Access to a remote secret | Argon2id, 16 MiB | the output splits into a local encryption key and an access key for the server |
 | Local screen lock | Argon2i, 512 KiB | the hash is stored on the device in a self-describing string |
 
-PINs are normalized first, so the same PIN typed with another keyboard or script gives the same hash.
+PINs are normalized first. A PIN of decimal digits only gives the same hash in ASCII digits and in the digits of another script; [engineering.md](engineering.md#pin-normalization) has the exact rules and an exception.
 
 ## Protection of key material
 
-Derived keys are returned in guarded memory (`secret.Secret`), and the caller must destroy them. Two things stay in ordinary memory: the pool itself, which is a Go string and cannot be zeroized, and values that are public or are sent to a server.
+A `BackupKey` and each key returned as a `secret.Secret` are in guarded memory, and the caller must destroy them. Other values stay in ordinary memory, for example the pool itself, which is a Go string and cannot be zeroized, the forward secrecy token, and values that are public or are sent to a server.
 
 ## What it does not do
 

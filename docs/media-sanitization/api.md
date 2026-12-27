@@ -172,7 +172,7 @@ case errors.As(err, &validationErr):
 
 ### Lossless WebP errors
 
-`pkg/media` also exports one type for each defect in a lossless bitstream:
+`pkg/media` also exports these types for defects in a lossless bitstream:
 
 ```go
 type ErrLosslessTruncated struct{}

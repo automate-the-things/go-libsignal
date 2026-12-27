@@ -9,7 +9,7 @@ A media file from another person can be malformed on purpose, and a media file t
 
 | Package | Formats | Relation to Rust libsignal |
 |---|---|---|
-| `pkg/media` | MP4, WebP | ports the `mp4san` and `webpsan` behaviour |
+| `pkg/media` | MP4, WebP | Go code modelled on `mp4san` and `webpsan` |
 | `pkg/media/goextensions` | JPEG, PNG, GIF | Go only; Rust libsignal has no counterpart |
 
 `pkg/media` still accepts JPEG, PNG and GIF through `Sanitize`, which is deprecated and forwards to `goextensions`.
@@ -19,7 +19,7 @@ A media file from another person can be malformed on purpose, and a media file t
 | Format | Check | Output |
 |---|---|---|
 | MP4 | box structure, brands, sample offsets, data references | `ftyp`, `moov` and `mdat` only, with `moov` first |
-| WebP | full container rules, and the lossless bitstream | a copy of the input |
+| WebP | container rules, and the structure of the lossless bitstream | a copy of the input |
 | JPEG | marker structure up to the first scan | the image without the listed metadata segments |
 | PNG | chunk structure | the image without the listed metadata chunks |
 | GIF | header and minimum length | a copy of the input |
@@ -29,7 +29,7 @@ The MP4 output is ready for streaming: a player can read the index in `moov` bef
 ## Limits
 
 - Everything runs in memory. The reader functions of `pkg/media` stop at 100 MiB.
-- MP4 container nesting is limited to 32 levels. The check runs before the recursive MP4 parser, so a deeply nested file cannot exhaust the stack. The Rust reference implementation has no explicit limit.
+- A check of the MP4 container nesting, with a limit of 32 levels, runs before the recursive MP4 parser. The Rust reference implementation has no explicit limit.
 - Fragmented MP4 files, and MP4 files with more than one `mdat` box, are rejected.
 
 ## What it does not do

@@ -152,18 +152,18 @@ The errors are structs and are returned as pointers. Match them with `errors.As`
 
 | Error | Fields | Condition |
 |---|---|---|
-| `*ErrGeneratingRandomEntropy` | `Err` | the random generator failed for a new pool |
+| `*ErrGeneratingRandomEntropy` | `Err` | the random generator or the guarded memory failed for a new pool |
 | `*ErrEntropyPoolLength` | `Expected`, `Got` | the pool does not have 64 characters |
 | `*ErrEntropyPoolInvalidChar` | `Position` | the pool has a character that is not allowed; `Position` is the byte offset |
-| `*ErrEmptyPIN` | none | the PIN is empty |
+| `*ErrEmptyPIN` | none | the PIN is empty, or has only whitespace |
 | `*ErrInvalidSaltLength` | `Expected`, `Got` | the salt does not have 32 bytes |
-| `*ErrGeneratingSalt` | `Err` | the random generator failed for a new salt |
+| `*ErrGeneratingSalt` | `Err` | the random generator or the guarded memory failed for a new salt |
 | `*ErrInvalidPHCString` | `Err` | the stored hash is not a valid PHC string; `Err` is one of the next three errors |
 | `*ErrPHCInvalidFormat` | none | the PHC string has a wrong structure |
 | `*ErrPHCInvalidSaltEncoding` | `Err` | the salt in the PHC string is not valid |
 | `*ErrPHCInvalidHashEncoding` | `Err` | the hash in the PHC string is not valid |
 | `*ErrInvalidACILength` | `Length` | the ACI does not have 16 bytes |
 | `*ErrInvalidBackupKey` | `Expected`, `Got` | the backup key is empty |
-| `*ErrSecuringSecret` | `Operation`, `Err` | a derived key cannot be put in guarded memory |
+| `*ErrSecuringSecret` | `Operation`, `Err` | derived data cannot be put in guarded memory or read from it |
 
-`DeriveForwardSecrecyEncryptionKey` wraps the error of an empty backup key in `*ErrSecuringSecret`.
+`DeriveForwardSecrecyEncryptionKey` wraps the error of an empty or destroyed backup key in `*ErrSecuringSecret`.
