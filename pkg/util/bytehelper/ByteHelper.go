@@ -30,30 +30,7 @@ func ArrayToSlice64(bytes [64]byte) []byte {
 // with the first half being "firstLength" in size and the second
 // half "secondLength" in size.
 func Split(input []byte, firstLength, secondLength int) ([][]byte, error) {
-	if input == nil {
-		return nil, &ErrNilInput{}
-	}
-	if firstLength < 0 || secondLength < 0 {
-		return nil, &ErrNegativeLength{Lengths: []int{firstLength, secondLength}}
-	}
-	// Guard against int overflow before summing the lengths.
-	if secondLength > math.MaxInt-firstLength {
-		return nil, &ErrInputTooSmall{Required: math.MaxInt, Got: len(input)}
-	}
-	required := firstLength + secondLength
-	if len(input) < required {
-		return nil, &ErrInputTooSmall{Required: required, Got: len(input)}
-	}
-
-	parts := make([][]byte, 2)
-
-	parts[0] = make([]byte, firstLength)
-	copy(parts[0], input[:firstLength])
-
-	parts[1] = make([]byte, secondLength)
-	copy(parts[1], input[firstLength:])
-
-	return parts, nil
+	return splitParts(input, firstLength, secondLength)
 }
 
 // SplitThree will take the given byte array and split it into thirds,
@@ -61,36 +38,38 @@ func Split(input []byte, firstLength, secondLength int) ([][]byte, error) {
 // being "secondLength" in size, and the last third being "thirdLength"
 // in size.
 func SplitThree(input []byte, firstLength, secondLength, thirdLength int) ([][]byte, error) {
+	return splitParts(input, firstLength, secondLength, thirdLength)
+}
+
+// splitParts copies consecutive parts of the given lengths out of input. Bytes
+// of input after the last part are ignored.
+func splitParts(input []byte, lengths ...int) ([][]byte, error) {
 	if input == nil {
 		return nil, &ErrNilInput{}
 	}
-	if firstLength < 0 || secondLength < 0 || thirdLength < 0 {
-		return nil, &ErrNegativeLength{Lengths: []int{firstLength, secondLength, thirdLength}}
+	for _, length := range lengths {
+		if length < 0 {
+			return nil, &ErrNegativeLength{Lengths: lengths}
+		}
 	}
-	// Guard against int overflow before summing the lengths step by step.
-	if secondLength > math.MaxInt-firstLength {
-		return nil, &ErrInputTooSmall{Required: math.MaxInt, Got: len(input)}
+	required := 0
+	for _, length := range lengths {
+		// Guard against int overflow before adding each length.
+		if length > math.MaxInt-required {
+			return nil, &ErrInputTooSmall{Required: math.MaxInt, Got: len(input)}
+		}
+		required += length
 	}
-	partial := firstLength + secondLength
-	if thirdLength > math.MaxInt-partial {
-		return nil, &ErrInputTooSmall{Required: math.MaxInt, Got: len(input)}
-	}
-	required := partial + thirdLength
 	if len(input) < required {
 		return nil, &ErrInputTooSmall{Required: required, Got: len(input)}
 	}
 
-	parts := make([][]byte, 3)
-
-	parts[0] = make([]byte, firstLength)
-	copy(parts[0], input[:firstLength])
-
-	parts[1] = make([]byte, secondLength)
-	copy(parts[1], input[firstLength:][:secondLength])
-
-	parts[2] = make([]byte, thirdLength)
-	copy(parts[2], input[firstLength+secondLength:])
-
+	parts := make([][]byte, len(lengths))
+	for i, length := range lengths {
+		parts[i] = make([]byte, length)
+		copy(parts[i], input)
+		input = input[length:]
+	}
 	return parts, nil
 }
 
