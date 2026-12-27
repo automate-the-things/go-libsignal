@@ -93,10 +93,10 @@ entry without the field is `verbatim`.
 ### Drift check
 
 `make interop-fixtures-check` compares the sha256 and size of every manifest
-entry. CI runs it on every push. When `LIBSIGNAL_UPSTREAM` names a libsignal
-checkout, the script also does the upstream check in the table above. The
-`conformance-fixtures` job in `.github/workflows/interop.yml` does this at the
-pinned commit.
+entry. CI runs it on pull requests to `main` and on pushes to `main`. When
+`LIBSIGNAL_UPSTREAM` names a libsignal checkout, the script also does the
+upstream check in the table above. The `conformance-fixtures` job in
+`.github/workflows/interop.yml` does this at the pinned commit.
 
 The check covers only files listed in the manifest. These fixtures are not
 listed:

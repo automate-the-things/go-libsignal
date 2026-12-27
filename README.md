@@ -424,7 +424,6 @@ make interop-fixtures-check
 
 # Live Rust↔Go tests
 make interop-live         # builds the Rust binaries first; requires cargo
-make interop-docker       # same tests in a container; requires Docker
 
 # Coverage report and minimums
 make coverage
