@@ -1,6 +1,6 @@
 # ZK credentials: engineering
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The exported functions are in [api.md](api.md). Section numbers refer to the paper of Chase, Perrin and Zaverucha.
@@ -39,7 +39,7 @@ E_A2 = a2 * E_A1 + M2
 ```
 
 - `DecryptToSecondPoint` recovers `M2 = E_A2 - a2 * E_A1`. It returns `ErrVerification` if `E_A1` equals the generator point, because then `a1` does not encrypt.
-- `InverseKeyPair` returns a key pair whose encryption undoes that of the other. This allows re-encryption between domains. The new domain must have a different ID, otherwise it returns `*ErrMissingInverseDomain`.
+- `InverseKeyPair` returns a key pair whose encryption undoes that of the other: it turns the ciphertext back into `(M1, M2)`. The new domain must have a different ID, otherwise it returns `*ErrMissingInverseDomain`.
 
 ## Credential keys
 
@@ -52,8 +52,8 @@ There are three ways to generate a key pair:
 | Function | Use |
 |---|---|
 | `GenerateCredentialKeyPair` | From randomness |
-| `GenerateCredentialKeyPairFromSHO` | From a shared SHO, to match `ServerSecretParams::generate` in Rust |
-| `GenerateCredentialKeyPairFromSHOWithStorage` | For legacy types with fewer attributes |
+| `GenerateCredentialKeyPairFromSHO` | From an SHO that the caller can share between several key pairs. All 7 attribute slots |
+| `GenerateCredentialKeyPairFromSHOWithStorage` | As above, for legacy types with fewer attributes. `pkg/zkgroup` uses it to match `ServerSecretParams::generate` in Rust |
 
 In the last one, `storageLen` is the number of y scalars taken from the SHO, which changes how far the state advances. `numAttrs` is the number of `G_y` points used for `I`. If `numAttrs <= LegacyNumSupportedAttrs`, the legacy system parameters are used.
 
@@ -98,7 +98,7 @@ The client computes `S2 - y * S1`, where `y` is the blinding private key. This i
 `PresentationProofBuilder` proves that the client has a credential, without revealing the hidden attributes.
 
 - The client passes the plaintext attribute and its encryption key pair. `Present` computes the ciphertext that the proof refers to.
-- The client does not add public attributes. Only the verifier hashes them in, together with the label.
+- The client does not add public attributes. Only the verifier hashes them in, together with the label. The builder takes a label but does not use it.
 - The commitment to a hidden point is `C_y_i = z * G_y_i + M_i`, where `z` is a random blinding scalar. For public and revealed attributes it is `C_y_i = z * G_y_i`.
 - The proof shows knowledge of `z`, the `t` of the credential, and the encryption key scalars.
 
@@ -120,16 +120,16 @@ then subtracts `y_i * M_i` for each revealed attribute, and verifies the poksho 
 
 ## Endorsements
 
-`ServerRootKeyPair` has a scalar `sk` and the public point `PK = sk * G`. `DeriveKey` computes `sk' = (sk + t)^{-1}`, where `t` comes from the tag info SHO. The tag info is a `*ShoExt` that has absorbed the expiration.
+`ServerRootKeyPair` has a scalar `sk` and the public point `PK = sk * G`. `DeriveKey` computes `sk' = (sk + t)^{-1}`, where `t` comes from the tag info SHO. The tag info is a `*ShoExt` that has absorbed the values that the key is bound to. Group send endorsements in `pkg/zkgroup` absorb the expiration. `ServerRootPublicKey.DeriveKey` computes the matching public key `PK' = PK + t * G`.
 
-**Issue.** For each hidden point `E_i` the endorsement is `R_i = sk' * E_i`. One proof covers all of them:
+**Issue.** For each hidden point `E_i` the endorsement is `R_i = sk' * E_i`. Without a hidden point, `IssueEndorsements` returns `*ErrMissingHiddenPoints`. One proof covers all of them:
 
 ```
 weighted_sum(R) = sk_prime * weighted_sum(E)
 G = sk_prime * PK_prime
 ```
 
-The weights come from a deterministic SHO. They reduce many equations to one.
+The weights come from a deterministic SHO. They reduce the equations of all points to one.
 
 **Receive.** `Receive` decompresses the points, computes the weights again and verifies the proof. It returns a `*ReceivedEndorsements` with the slices `Compressed` and `Decompressed`, or `ErrVerification`.
 
@@ -143,15 +143,17 @@ The weights come from a deterministic SHO. They reduce many equations to one.
 |---|---|
 | `EncodeCredential`, `DecodeCredential` | 96 bytes: scalar T, point U, point V |
 | `EncodeCiphertext`, `DecodeCiphertext` | 64 bytes: point EA1, point EA2 |
+| `EncodeBlindingPublicKey`, `DecodeBlindingPublicKey` | 32 bytes: point Y |
+| `EncodeBlindedPoint`, `DecodeBlindedPoint` | 64 bytes: point D1, point D2 |
 | `EncodeBlindedCredential`, `DecodeBlindedCredential` | 128 bytes: scalar T, points U, S1, S2 |
 | `EncodeBlindedIssuanceProof`, `DecodeBlindedIssuanceProof` | Blinded credential (128), poksho proof |
 | `EncodeBlindedIssuanceProofBincode`, `DecodeBlindedIssuanceProofBincode` | Blinded credential (128), proof length (8, little-endian), poksho proof |
 | `EncodeIssuanceProof` | Credential, poksho proof. Encode only |
 | `EncodePresentationProof` | Cx0, Cx1, CV (32 each), number of Cy (4, big-endian), Cy values (32 each), proof. Encode only |
-| `EncodePresentationProofBincode`, `DecodePresentationProofBincode` | Bincode layout of the presentation proof |
+| `EncodePresentationProofBincode`, `DecodePresentationProofBincode` | Cx0, Cx1, CV (32 each), number of Cy (8, little-endian), Cy values (32 each), proof length (8, little-endian), proof |
 | `SerializeEndorsementResponse`, `DeserializeEndorsementResponse` | Number of points (8, little-endian), points (32 each), proof length (8, little-endian), proof. No reserved byte |
 
-`EncodeBlindedPoint` writes only `D1` and `D2`, never the nonce.
+`EncodeBlindedPoint` never writes the nonce, so `R` is nil in a decoded `BlindedPoint`.
 
 `ReadBincodeU64Len` checks every bincode length prefix. The value must fit in an `int`, and the number of elements it gives must fit in the remaining input.
 
@@ -178,9 +180,15 @@ Each method also returns an error. `MustGetPoint`, `MustGetScalar` and `MustGetP
 | `RandomnessLen` | 32 | Randomness for each call |
 | `TokenLen` | 16 | Endorsement token |
 
+## Secrets in memory
+
+- `CredentialPrivateKey` and `BlindingPrivateKey` have a `Zeroize` method that sets their scalars to zero and drops the references.
+- `CredentialKeyPair` and `BlindingKeyPair` have a `Zeroize` method that does this for their private key and drops both keys. The key pair must not be used afterwards.
+- The caller owns the keys and the randomness, and clears them.
+
 ## Errors
 
-`ErrVerification` is a sentinel for a proof, token or decryption that does not verify. `CompressedEndorsement.Decompress` and the decoders of blinded values and blinding public keys also return it, for input that they cannot decode. Check it with `errors.Is`.
+`ErrVerification` is a sentinel for a proof, token or decryption that does not verify. `CompressedEndorsement.Decompress` and the decoders of blinded values and blinding public keys also return it, for input that they cannot decode. Check it with `errors.Is`. Its type is `ErrVerificationType`.
 
 The other errors are struct types in `pkg/zkcredential/errors.go`. Check them with `errors.As`. The types that wrap a cause unwrap to it.
 
@@ -189,6 +197,8 @@ The other errors are struct types in `pkg/zkcredential/errors.go`. Check them wi
 | Attributes | `ErrMissingHiddenAttributes`, `ErrTooManyHiddenAttributes`, `ErrTooManyAttributes`, `ErrMissingInverseDomain`, `ErrMissingHiddenPoints` |
 | Decoding | `ErrCredentialSize`, `ErrCiphertextSize`, `ErrInvalidEncoding`, `ErrSizeConstraint`, `ErrTruncated`, `ErrTruncatedNeed`, `ErrTrailingBytes`, `ErrLengthOverflow`, `ErrLengthExceedsInput`, `ErrEndorsementResponseTruncated`, `ErrEndorsementResponsePointLength`, `ErrEndorsementResponseTrailingBytes` |
 | Computation | `ErrProofCreation`, `ErrComputingCredential`, `ErrComputingBaseCredential`, `ErrGeneratingBlindingKey`, `ErrGeneratingBlindingNonce`, `ErrGeneratingRootKey`, `ErrDerivingTagScalar`, `ErrDerivingScalar`, `ErrDerivingPoint`, `ErrSHODerivePoint`, `ErrSHODeriveScalar`, `ErrSingleElligatorInputSize`, `ErrSingleElligatorMap`, `ErrKeyPairTypeAssertion` |
+
+No function in this package returns `ErrEndorsementResponsePointLength` or `ErrTrailingBytes`.
 
 ## Tests
 
