@@ -37,7 +37,8 @@ const (
 	ErrNoiseHandshake
 	// ErrAttestationData indicates attestation data was invalid.
 	ErrAttestationData
-	// ErrInvalidBridgeState indicates invalid bridge state.
+	// ErrInvalidBridgeState indicates invalid bridge state. Nothing in this
+	// package returns it.
 	ErrInvalidBridgeState
 )
 
@@ -180,7 +181,7 @@ func (e *DcapError) withContext(ctx string) *DcapError {
 	return e
 }
 
-// IsDcapError checks if the error is a DcapError.
+// IsDcapError reports whether err, or any error it wraps, is a *DcapError.
 func IsDcapError(err error) bool {
 	var dcapErr *DcapError
 	return errors.As(err, &dcapErr)

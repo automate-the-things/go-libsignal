@@ -20,7 +20,8 @@ var (
 // Common SW advisories known to be mitigated.
 var commonSWAdvisories = []string{"INTEL-SA-00615", "INTEL-SA-00657"}
 
-// DefaultSWAdvisories are SW advisories known to be mitigated by default.
+// DefaultSWAdvisories is the empty advisory list GetSWAdvisories returns for
+// an unknown MRENCLAVE.
 var DefaultSWAdvisories = []string{}
 
 // acceptableSWAdvisories maps MRENCLAVE values to their known mitigated advisories.
@@ -38,7 +39,9 @@ var acceptableSWAdvisories = []struct {
 	{EnclaveIDCDSIProd, commonSWAdvisories},
 }
 
-// GetSWAdvisories returns the list of acceptable SW advisories for a given MRENCLAVE.
+// GetSWAdvisories returns the list of acceptable SW advisories for a given
+// MRENCLAVE, or DefaultSWAdvisories if it is unknown. The returned slice is
+// shared package data: callers must not modify it.
 func GetSWAdvisories(mrenclave []byte) []string {
 	for _, entry := range acceptableSWAdvisories {
 		if bytesEqualSlice(entry.mrenclave, mrenclave) {

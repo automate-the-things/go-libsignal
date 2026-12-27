@@ -67,12 +67,10 @@ func (e *CertPinError) Unwrap() error {
 // service connections. Implementations verify that the TLS certificate chain
 // includes an expected root certificate.
 //
-// IMPORTANT: Production callers MUST provide their own CertificatePinner
-// implementation with embedded Signal root certificates. The default
-// implementation (DefaultCertificatePinner) does not embed any Signal or
-// Google proxy root certificates and will reject all non-native TLS
-// connections (fail-closed). See StaticCertificatePinner for the recommended
-// production pattern using go:embed with DER certificate files.
+// Production callers should use NewEmbeddedCertificatePinner or another
+// StaticCertificatePinner. DefaultCertificatePinner embeds no Signal or
+// Google proxy root certificates and rejects all non-native TLS connections
+// (fail-closed).
 type CertificatePinner interface {
 	// PinCertificates returns a tls.Config configured with the appropriate
 	// root certificate pool for the given RootCertificates type.
@@ -89,8 +87,9 @@ type CertificatePinner interface {
 // handshakes to fail. This is intentional: it prevents silent fallback to
 // system roots when no pinned certificates are configured.
 //
-// For production use, callers MUST replace this with a StaticCertificatePinner
-// (or custom implementation) that embeds the required DER certificates:
+// For production use, callers MUST replace this with the pinner from
+// NewEmbeddedCertificatePinner, or a StaticCertificatePinner (or custom
+// implementation) holding the required DER certificates:
 //   - Signal:  signal.cer
 //   - Proxy G: GIAG2.cer, GSR2.cer, GSR4.cer, GTSR1.cer, GTSR2.cer,
 //     GTSR3.cer, GTSR4.cer
@@ -115,7 +114,8 @@ type DefaultCertificatePinner struct{}
 // PinCertificates returns a tls.Config based on the certificate type.
 // For RootCertificatesNative, returns nil (use system roots).
 // For RootCertificatesSignal and RootCertificatesProxyG, returns a config
-// with an empty cert pool, which causes TLS handshake to FAIL rather than
+// with an empty cert pool and a minimum of TLS 1.2, which causes the TLS
+// handshake to FAIL rather than
 // silently falling back to system roots (fail-closed).
 //
 // See DefaultCertificatePinner documentation for why this MUST be replaced
@@ -152,8 +152,10 @@ type StaticCertificatePinner struct {
 }
 
 // PinCertificates returns a tls.Config configured with the appropriate
-// pinned root certificate pool. For RootCertificatesNative, returns nil
-// to use the system certificate store.
+// pinned root certificate pool and a minimum of TLS 1.2. For
+// RootCertificatesNative, returns nil to use the system certificate store.
+// If the matching certificate list is empty or holds a certificate that does
+// not parse, or certs is unknown, the pool is empty and every handshake fails.
 func (p *StaticCertificatePinner) PinCertificates(certs RootCertificates) *tls.Config {
 	switch certs {
 	case RootCertificatesNative:

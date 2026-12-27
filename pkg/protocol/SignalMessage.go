@@ -23,7 +23,9 @@ type SignalMessageSerializer interface {
 
 // NewSignalMessageFromBytes will return a Signal Ciphertext message from the given
 // bytes using the given serializer. This is the deserialization path for incoming messages
-// and applies strict version validation matching Rust's SignalMessage::try_from.
+// and applies strict version validation matching Rust's SignalMessage::try_from:
+// a version below PreKyberVersion returns an error matching ErrLegacyVersion, and
+// one above CurrentVersion an error matching ErrUnrecognizedVersion.
 func NewSignalMessageFromBytes(serialized []byte, serializer SignalMessageSerializer) (*SignalMessage, error) {
 	// Use the given serializer to decode the signal message.
 	signalMessageStructure, err := serializer.Deserialize(serialized)
@@ -96,6 +98,7 @@ func bytesBeforeTag(serialized, tag []byte, tagLen int, reserialize func() ([]by
 // given serializable structure. This is the constructor path and does not
 // enforce version bounds (matching Rust's SignalMessage::new behavior).
 // Version validation is applied in NewSignalMessageFromBytes (deserialization).
+// A nil CipherText or RatchetKey returns an error matching ErrIncompleteMessage.
 func NewSignalMessageFromStruct(structure *SignalMessageStructure, serializer SignalMessageSerializer) (*SignalMessage, error) {
 	// Reject messages missing critical fields.
 	if structure.CipherText == nil || structure.RatchetKey == nil {
@@ -242,7 +245,8 @@ func (s *SignalMessage) PqRatchetKey() []byte {
 	return s.structure.PqRatchetKey
 }
 
-// Body will return the SignalMessage's ciphertext in bytes.
+// Body will return the SignalMessage's ciphertext in bytes. The slice is not
+// copied.
 func (s *SignalMessage) Body() []byte {
 	return s.structure.CipherText
 }
@@ -296,7 +300,8 @@ func (s *SignalMessage) Addresses() []byte {
 // addresses field (proto field 6), asserts that it matches the
 // reserialization of (sender, recipient). Returns nil when the MAC is good
 // and either (a) no addresses are carried (backward compat), or (b) the
-// carried addresses match the expected reserialization.
+// carried addresses match the expected reserialization. A mismatch returns an
+// error matching ErrAddressMismatch.
 //
 // Mirrors Rust SignalMessage::verify_mac_with_addresses at
 // rust/protocol/src/protocol.rs:186.
@@ -337,7 +342,8 @@ func (s *SignalMessage) Serialize() ([]byte, error) {
 	return s.serializer.Serialize(&s.structure)
 }
 
-// Structure will return a serializeable structure of the Signal Message.
+// Structure will return a serializeable structure of the Signal Message. The
+// struct is a copy, but its byte slices share memory with the message.
 func (s *SignalMessage) Structure() *SignalMessageStructure {
 	structure := s.structure
 	return &structure

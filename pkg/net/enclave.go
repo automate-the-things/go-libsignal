@@ -77,7 +77,7 @@ type NewHandshaker interface {
 // CDSIHandshaker creates CDSI attestation handshakes.
 type CDSIHandshaker struct{}
 
-// NewHandshake creates a new CDS2 handshake.
+// NewHandshake creates a new CDS2 handshake, checked against the current time.
 func (h *CDSIHandshaker) NewHandshake(params *EndpointParams, attestationMessage []byte) (*attest.Handshake, error) {
 	return attest.CDS2NewHandshake(
 		params.MrEnclave.Value,
@@ -89,7 +89,8 @@ func (h *CDSIHandshaker) NewHandshake(params *EndpointParams, attestationMessage
 // SvrSgxHandshaker creates SVR SGX attestation handshakes.
 type SvrSgxHandshaker struct{}
 
-// NewHandshake creates a new SVR2 handshake.
+// NewHandshake creates a new SVR2 handshake, checked against the current time.
+// It returns *ErrMissingRaftConfig if params.RaftConfig is nil.
 func (h *SvrSgxHandshaker) NewHandshake(params *EndpointParams, attestationMessage []byte) (*attest.Handshake, error) {
 	if params.RaftConfig == nil {
 		return nil, &ErrMissingRaftConfig{}

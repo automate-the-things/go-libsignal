@@ -13,7 +13,8 @@ import (
 //
 // originalMsgType must be one of WHISPER_TYPE, PREKEY_TYPE, or SENDERKEY_TYPE.
 // Passing PLAINTEXT_TYPE is an error (returns ErrInvalidArgumentPlaintext) because
-// plaintext content is not encrypted and carries no ratchet key.
+// plaintext content is not encrypted and carries no ratchet key. Any other type
+// returns an error matching ErrIncompleteMessage.
 //
 // Mirrors Rust libsignal_protocol DecryptionErrorMessage::for_original at
 // rust/protocol/src/protocol.rs:881-917.

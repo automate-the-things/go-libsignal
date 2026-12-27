@@ -118,7 +118,7 @@ type KeyTransConfig struct {
 type ConnectionProxyConfig struct {
 	// PathPrefix is prepended to request paths when going through the proxy.
 	PathPrefix string
-	// Configs contains the proxy configurations (typically two: Fastly and Google).
+	// Configs holds exactly two proxy configurations (Fastly and Google).
 	Configs [2]ProxyConfig
 }
 
@@ -626,8 +626,10 @@ func deepCopyKeyTransConfig(src KeyTransConfig) KeyTransConfig {
 }
 
 // Production returns the production environment configuration.
-// Each call returns an independent Env; callers may mutate the returned value
-// without affecting other calls or the package-level configuration constants.
+// Each call returns a new Env with its own DomainConfig IP slices, proxy
+// config and version pointers, but the proxy SNI lists, the net.IP bytes and
+// the enclave Params are shared with package-level data: callers must not
+// modify those in place.
 func Production() *Env {
 	wsConfig := DefaultWSConfig()
 	return &Env{
@@ -664,8 +666,10 @@ func Production() *Env {
 }
 
 // Staging returns the staging environment configuration.
-// Each call returns an independent Env; callers may mutate the returned value
-// without affecting other calls or the package-level configuration constants.
+// Each call returns a new Env with its own DomainConfig IP slices, proxy
+// config and version pointers, but the proxy SNI lists, the net.IP bytes and
+// the enclave Params are shared with package-level data: callers must not
+// modify those in place.
 func Staging() *Env {
 	wsConfig := DefaultWSConfig()
 	return &Env{
@@ -696,6 +700,7 @@ func Staging() *Env {
 }
 
 // EnvForEnvironment returns the Env configuration for the given environment.
+// An unknown environment returns the production configuration.
 func EnvForEnvironment(env Environment) *Env {
 	switch env {
 	case EnvironmentProduction:
