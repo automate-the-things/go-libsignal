@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux && !fips140only
 
 package session_test
 
