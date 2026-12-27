@@ -1,6 +1,6 @@
 # Sealed sender: engineering
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The exported functions are in [api.md](api.md). All signatures are XEdDSA signatures of 64 bytes.
@@ -65,7 +65,7 @@ An `UnidentifiedSenderMessageContent` holds:
   | 7 | `SENDERKEY_MESSAGE` | `ErrUnsupportedMessageType` |
   | 8 | `PLAINTEXT_CONTENT` | `ErrUnsupportedMessageType` |
 
-  `SealedSenderDecryptToUSMC` returns all four. `DeserializeUnidentifiedSenderMessageContent` returns `ErrUnknownUSMCType` for any other value. The value of `PREKEY_MESSAGE` differs from the [message type constant](../message-types/engineering.md#message-types) `PREKEY_TYPE`, which is 3. The other values are the same.
+  `SealedSenderDecryptToUSMC` returns all four. `DeserializeUnidentifiedSenderMessageContent` returns `ErrUnknownUSMCType` for any other value, and reads a missing type as 1. The value of `PREKEY_MESSAGE` differs from the [message type constant](../message-types/engineering.md#message-types) `PREKEY_TYPE`, which is 3. The other values are the same.
 - `sender`: the sender certificate. It is required.
 - `contents`: the bytes of the inner message.
 - `contentHint`: how to show a decryption error.
@@ -178,7 +178,7 @@ A first `device_id` of 0 marks an excluded recipient. No registration ID, `C_i` 
 
 The parser:
 
-- Merges the device lists if an active recipient occurs more than once.
+- Merges the device lists if an active recipient occurs more than once, and keeps the key material of the first entry.
 - Rejects an excluded recipient that occurs more than once, or that is also active.
 - Rejects a device ID of 0 after another device.
 - Rejects an empty payload.
@@ -194,7 +194,7 @@ ephemeral_public (32 bytes)
 ciphertext (the remaining bytes)
 ```
 
-The functions that build this format always write `0x22`, even if the sent message had `0x23`. This matches `SEALED_SENDER_V2_UUID_FULL_VERSION` in the Rust reference. `V2BuildReceivedMessage` writes this format and ignores its version argument. `v2ParseReceivedMessage` needs at least 81 bytes (`v2ReceivedMinSize`) after the version byte.
+The functions that build this format always write `0x22`, even if the sent message had `0x23`. This matches `SEALED_SENDER_V2_UUID_FULL_VERSION` in the Rust reference. `V2BuildReceivedMessage` writes this format and ignores its version argument. `v2ParseReceivedMessage` needs at least 81 bytes (`v2ReceivedMinSize`) after the version byte. It accepts every version byte with the high nibble 2.
 
 ### Decrypt
 
@@ -255,8 +255,8 @@ The functions that build this format always write `0x22`, even if the sent messa
 | `*V1StructureError` | The input is empty, or a v1 message lacks a field, is too short or has a wrong MAC |
 | `*V2InputError` | The input of a v2 operation is not valid: the lengths of the destination and session lists differ, the USMC or a session is nil, a session has no remote identity key, the recipient is not in the message, or a check of the sent format failed |
 | `*V2ParseError` | The sent format does not parse, or a destination name in v2 encryption is not a Service ID. Can wrap a cause |
-| `*V2OperationError` | HKDF or AES-GCM-SIV failed in v2 encryption, or in decryption of the sent format. For the sent format, also a message, USMC or sender Service ID that does not parse. Wraps the cause |
-| `*CertificateError` | A certificate or USMC lacks a field, the UUID in a sender certificate is not valid, or the sender certificate is not valid |
+| `*V2OperationError` | The random generator, HKDF or AES-GCM-SIV failed in v2 encryption, or HKDF or AES-GCM-SIV failed in decryption of the sent format. For the sent format, also a message, USMC or sender Service ID that does not parse. Wraps the cause |
+| `*CertificateError` | The sender certificate is nil, a certificate or USMC lacks a field, the UUID in a sender certificate is not valid, or the sender certificate is not valid |
 | `*IdentityStoreError` | The identity store has no key for the address |
 | `*RecipientViewError` | A serialized recipient view is not valid. Matches `ErrInvalidRecipientView` |
 
@@ -268,7 +268,9 @@ Sentinels of type `*Error`:
 
 `ErrServerCertificateRevoked` is exported, but no code returns it. A revoked certificate only fails validation.
 
-Other sentinels are `ErrRecipientNotInMessage`, `ErrMessageNotParsedFromBytes` (the message value has no reference to its bytes) and `ErrEmptyKeyMaterial`.
+Other sentinels are `ErrRecipientNotInMessage`, `ErrMessageNotParsedFromBytes` (the message value has no reference to its bytes) and `ErrEmptyKeyMaterial` (a secret that goes into HKDF is empty).
+
+Errors from protobuf, key decoding, key agreement, locked memory, the stores and the session cipher are returned unchanged, unless this section says otherwise.
 
 ## Tests
 

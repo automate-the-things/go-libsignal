@@ -1,6 +1,6 @@
 # Sender key groups: engineering
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The exported functions are in [api.md](api.md).
@@ -141,9 +141,9 @@ Match the `groups` and `record` errors with `errors.Is`. Match the `ratchet` typ
 | `groups.ErrTooManyFutureMessages` | The jump is more than `maxForwardJumps` |
 | `*ratchet.ErrChainTooLong` | The iteration counter is at its maximum |
 | `*ratchet.ErrEmptyChainKey` | The chain key has no material |
-| `*ratchet.MissingKeyError` | A stored key structure is missing |
+| `*ratchet.MissingKeyError` | A stored chain key is absent or has no material, or a stored message key structure is nil |
 
-`groups.ErrNoSenderKeyForID` is exported, but no code returns it.
+`groups.ErrNoSenderKeyForID` is exported, but no code returns it. Errors from the store, the serializer, `pkg/cipher` and `pkg/protocol` are returned unchanged.
 
 ## Persistence
 
@@ -153,7 +153,7 @@ The caller implements `store.SenderKey`. `Encrypt`, `Decrypt`, `Create` and `Pro
 
 Structures that go to and from the serializer hold guarded memory. Their owner must call `Zeroize()`.
 
-The protobuf storage format keeps only the iteration and the seed of a buffered message key. A buffered key that was loaded from this format has no IV and no cipher key, and `GroupCipher` does not derive them again. This is a known gap: an out-of-order message that needs such a key does not decrypt. The [serialization](../serialization/engineering.md) page describes the format and its bounds.
+The protobuf storage format keeps only the iteration and the seed of a buffered message key. A buffered key that was loaded from this format has no IV and no cipher key, and `GroupCipher` does not derive them again. This is a known gap: an out-of-order message that needs such a key does not decrypt, and `Decrypt` returns `*cipher.ErrCipherInvalidKeySize`. The [serialization](../serialization/engineering.md) page describes the format and its bounds.
 
 ## Tests
 

@@ -1,6 +1,6 @@
 # Sender key groups: architecture
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 ## Problem
@@ -21,7 +21,7 @@ A 16-byte distribution ID (a UUID) identifies the distribution that a message be
 |---|---|
 | `pkg/groups/GroupCipher.go` | Encrypts and decrypts group messages |
 | `pkg/groups/GroupSessionBuilder.go` | Creates and processes distribution messages |
-| `pkg/groups/errors.go` | Error values of the package |
+| `pkg/groups/errors.go`, `pkg/groups/ratchet/errors.go`, `pkg/groups/state/record/errors.go` | Error values and types |
 | `pkg/groups/ratchet/SenderChainKey.go` | HMAC-SHA256 chain key ratchet |
 | `pkg/groups/ratchet/SenderMessageKey.go` | Key derivation for one message with HKDF |
 | `pkg/groups/state/record/SenderKeyRecord.go` | Record with several states and deduplication |
@@ -49,7 +49,7 @@ The message types are in `pkg/protocol`. See [message types](../message-types/en
 - **Forward secrecy of the chain.** A chain key cannot be computed from a later one, because HMAC is one-way.
 - **Message authentication.** Each message has an XEdDSA signature. A group member who does not hold the private signing key cannot forge a message from that sender.
 - **Replay protection.** A used message key is removed from the buffer. A second message with the same iteration returns `ErrOldCounter`.
-- **Bounded work and memory.** One message can advance the chain by at most 25,000 steps. A state buffers at most 2,000 message keys at runtime.
+- **Bounded work and memory.** One message can skip at most 25,000 steps of the chain. A state buffers at most 2,000 message keys at runtime.
 
 ## What it does not do
 
