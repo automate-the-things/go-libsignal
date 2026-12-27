@@ -57,6 +57,6 @@ For production use, keep secret keys and shared secrets in locked memory. The gu
 
 ## What it does not do
 
-- It does not implement round-3 Kyber-768. The type byte exists, and its use returns an error.
+- It does not implement round-3 Kyber-768. The type byte exists, but no operation supports it.
 - It has no guarded operations for ML-KEM-768 or ML-KEM-1024.
 - It does not authenticate the peer. The protocol above it does.
