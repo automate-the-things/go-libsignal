@@ -24,14 +24,5 @@ func (Remove4) Requests() ([]byte, error) {
 
 // RequestsN returns n copies of the remove request, one per server.
 func (r Remove4) RequestsN(n int) ([][]byte, error) {
-	msg, err := r.Requests()
-	if err != nil {
-		return nil, err
-	}
-	result := make([][]byte, n)
-	for i := range result {
-		result[i] = make([]byte, len(msg))
-		copy(result[i], msg)
-	}
-	return result, nil
+	return repeatRequest(n, r.Requests)
 }

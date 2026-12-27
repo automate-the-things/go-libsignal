@@ -1,8 +1,6 @@
 package svr
 
 import (
-	"math"
-
 	"github.com/gtank/ristretto255"
 	"google.golang.org/protobuf/proto"
 
@@ -151,26 +149,5 @@ var authSecretAlloc = authSecret
 // FinalizeBackup4 processes server responses to backup requests. It verifies
 // that all servers returned OK status and returns the minimum tries remaining.
 func FinalizeBackup4(responses [][]byte) (uint32, error) {
-	if len(responses) == 0 {
-		return 0, ErrBadData
-	}
-	minTries := uint32(math.MaxUint32)
-	for _, b := range responses {
-		resp := &svrpb.Response4{}
-		if err := proto.Unmarshal(b, resp); err != nil {
-			return 0, ErrBadData
-		}
-		inner, ok := resp.Inner.(*svrpb.Response4_Create_)
-		if !ok || inner == nil {
-			return 0, ErrBadData
-		}
-		cr := inner.Create
-		if err := checkStatus(cr.GetStatus()); err != nil {
-			return 0, err
-		}
-		if cr.GetTriesRemaining() < minTries {
-			minTries = cr.GetTriesRemaining()
-		}
-	}
-	return minTries, nil
+	return minTriesRemaining(responses, (*svrpb.Response4).GetCreate)
 }
