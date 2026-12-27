@@ -1,6 +1,6 @@
 # Enclave attestation: engineering
 
-> **Status: NORMATIVE** · Scope: API, constants, formats and errors of `pkg/attest` · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: API, constants, formats and errors of `pkg/attest` · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 Design and boundaries are in [architecture.md](architecture.md).
