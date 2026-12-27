@@ -100,12 +100,6 @@ func NewSenderKeyDistributionMessageFromStruct(structure *SenderKeyDistributionM
 		serializer:     serializer,
 	}
 
-	// Generate the ECC key from bytes.
-	message.signatureKey, err = ecc.DecodePoint(structure.SigningKey, 0)
-	if err != nil {
-		return nil, err
-	}
-
 	return message, nil
 }
 

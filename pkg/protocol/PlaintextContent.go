@@ -84,9 +84,5 @@ func PlaintextContentFromDEM(dem *DecryptionErrorMessage) (*PlaintextContent, er
 	if err != nil {
 		return nil, err
 	}
-	serialized := make([]byte, 0, 1+len(encoded)+1)
-	serialized = append(serialized, plaintextContextIdentifierByte)
-	serialized = append(serialized, encoded...)
-	serialized = append(serialized, plaintextPaddingByte)
-	return &PlaintextContent{serialized: serialized}, nil
+	return NewPlaintextContent(encoded), nil
 }

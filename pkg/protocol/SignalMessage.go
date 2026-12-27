@@ -66,24 +66,30 @@ func NewSignalMessageFromBytes(serialized []byte, serializer SignalMessageSerial
 	// to reproduce the canonical pre-MAC bytes. This is the same as the original
 	// VerifyMac implementation and carries no additional malleability risk for
 	// these test-only formats.
-	if len(serialized) > macLength &&
-		hmac.Equal(serialized[len(serialized)-macLength:], signalMessageStructure.Mac) {
-		// Binary wire format: MAC is a binary suffix; retain original pre-MAC bytes.
-		preMac := make([]byte, len(serialized)-macLength)
-		copy(preMac, serialized[:len(serialized)-macLength])
-		msg.serializedBytes = preMac
-	} else {
-		// Non-binary format: re-derive the pre-MAC bytes by re-serializing with Mac=nil.
-		zeroedStruct := *signalMessageStructure
-		zeroedStruct.Mac = nil
-		preMac, serErr := serializer.Serialize(&zeroedStruct)
-		if serErr != nil {
-			return nil, serErr
-		}
-		msg.serializedBytes = preMac
+	msg.serializedBytes, err = bytesBeforeTag(serialized, signalMessageStructure.Mac, macLength,
+		func() ([]byte, error) {
+			zeroedStruct := *signalMessageStructure
+			zeroedStruct.Mac = nil
+			return serializer.Serialize(&zeroedStruct)
+		})
+	if err != nil {
+		return nil, err
 	}
 
 	return msg, nil
+}
+
+// bytesBeforeTag returns the bytes a trailing tag (a MAC or a signature) was
+// computed over. If serialized ends with tag, which must be tagLen bytes long,
+// it returns a copy of the bytes before the tag. Otherwise the format embeds the
+// tag as a field, and it returns the result of reserialize, which must encode
+// the message without the tag.
+func bytesBeforeTag(serialized, tag []byte, tagLen int, reserialize func() ([]byte, error)) ([]byte, error) {
+	bodyLen := len(serialized) - tagLen
+	if bodyLen > 0 && hmac.Equal(serialized[bodyLen:], tag) {
+		return append([]byte(nil), serialized[:bodyLen]...), nil
+	}
+	return reserialize()
 }
 
 // NewSignalMessageFromStruct returns a Signal Ciphertext message from the
