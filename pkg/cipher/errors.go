@@ -206,7 +206,8 @@ func (e *InvalidTagLengthError) Error() string {
 }
 
 // ErrAESCTRInputTooLong indicates the input exceeds the maximum safe length
-// for AES-CTR with a 32-bit counter (2^32 * 16 bytes).
+// for AES-CTR with a 32-bit counter: the keystream left from the starting
+// counter, at most 2^32 * 16 bytes in total.
 type ErrAESCTRInputTooLong struct {
 	Length int64
 	Max    int64

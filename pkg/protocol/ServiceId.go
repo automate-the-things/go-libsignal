@@ -28,7 +28,8 @@ func NewServiceId(kind ServiceIdKind, uuid [16]byte) ServiceId {
 }
 
 // ServiceIdFromString parses a UUID string into a ServiceId with the given kind.
-// The UUID string may be in the standard 8-4-4-4-12 format or a plain 32-char hex string.
+// The UUID string may be in the standard 8-4-4-4-12 format or a plain 32-char hex string;
+// hyphens are removed wherever they appear.
 func ServiceIdFromString(kind ServiceIdKind, uuidStr string) (ServiceId, error) {
 	cleaned := strings.ReplaceAll(uuidStr, "-", "")
 	if len(cleaned) != 32 {
@@ -113,9 +114,9 @@ func (s ServiceId) ServiceIdBinary() []byte {
 // 16-byte UUID). A 17-byte buffer with kind byte 0x00 (ACI) is rejected
 // because ACI is always encoded without a tag in this format.
 //
-// Returns ErrInvalidServiceIdLength if the buffer length is not 16 or 17.
-// Returns a ServiceIdParseError if the kind byte is unknown or if a 17-byte
-// buffer carries the ACI kind (non-canonical).
+// Returns ErrInvalidServiceIdLength if the buffer length is not 16 or 17, or
+// if a 17-byte buffer carries the ACI kind (non-canonical). Returns a
+// ServiceIdParseError if the kind byte is unknown.
 //
 // Mirrors Rust libsignal_core ServiceId::parse_from_service_id_binary at
 // rust/core/src/address.rs:230-245.

@@ -27,8 +27,9 @@ type Auth struct {
 const otpLength = 20
 
 // AuthFromUIDAndSecret creates an Auth from a 16-byte UID and a 32-byte
-// shared secret. The password is derived as a time-based OTP using
-// HMAC-SHA256.
+// shared secret. The password is "timestamp:otp", where otp is the first 20
+// hex digits of HMAC-SHA256 under secret over "username:timestamp" at the
+// current time. The caller's secret array is not zeroed.
 func AuthFromUIDAndSecret(uid [16]byte, secret [32]byte) Auth {
 	// The secret parameter is received by value: Go copies the caller's array
 	// on function entry. The deferred loop zeroizes only this function-local

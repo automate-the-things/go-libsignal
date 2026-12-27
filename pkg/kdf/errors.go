@@ -39,7 +39,9 @@ func (e *ErrHKDFReadFull) Unwrap() error {
 	return e.Err
 }
 
-// ErrShortRead is returned when HKDF produces fewer bytes than requested.
+// ErrShortRead reports that HKDF produced fewer bytes than requested. No
+// function in this package returns it; a short read surfaces as ErrHKDFReadFull
+// or ErrHKDFExpand.
 type ErrShortRead struct {
 	Expected int
 	Got      int
@@ -49,7 +51,8 @@ func (e *ErrShortRead) Error() string {
 	return fmt.Sprintf("kdf: short read from HKDF: expected %d bytes, got %d", e.Expected, e.Got)
 }
 
-// ErrHKDFExpand is returned when the HKDF Expand or ExpandFromPRK step fails.
+// ErrHKDFExpand is returned when the HKDF Expand step fails, as it does for an
+// output longer than 8160 bytes.
 type ErrHKDFExpand struct {
 	Err error
 }

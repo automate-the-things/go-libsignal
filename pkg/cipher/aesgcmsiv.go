@@ -53,7 +53,9 @@ type aesGCMSIV struct {
 }
 
 // NewAESGCMSIV creates an AES-256-GCM-SIV AEAD cipher from a 32-byte key.
-// The returned value implements crypto/cipher.AEAD.
+// The returned value implements crypto/cipher.AEAD and holds a copy of key in
+// guarded memory until its Zeroize method, reached through a type assertion
+// to interface{ Zeroize() }, is called. The caller zeroizes its own key slice.
 //
 // AES-GCM-SIV provides nonce-misuse resistance, meaning accidental nonce
 // reuse only leaks whether the same plaintext was encrypted twice with the
@@ -87,7 +89,8 @@ func (a *aesGCMSIV) Overhead() int {
 
 // Zeroize destroys the key material held in guarded memory. After calling
 // Zeroize, any subsequent Seal call will panic and any subsequent Open call
-// will return an error. This method is idempotent and safe to call multiple times.
+// will return an error. This method is idempotent and safe to call multiple
+// times; it panics if the guarded memory cannot be released.
 func (a *aesGCMSIV) Zeroize() {
 	if a.key != nil {
 		a.key.Destroy()

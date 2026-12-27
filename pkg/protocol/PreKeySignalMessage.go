@@ -16,7 +16,9 @@ type PreKeySignalMessageSerializer interface {
 
 // NewPreKeySignalMessageFromBytes will return a Signal Ciphertext message from the given
 // bytes using the given serializer. This is the deserialization path for incoming messages
-// and applies strict version and PQXDH validation matching Rust's PreKeySignalMessage::try_from.
+// and applies strict version and PQXDH validation matching Rust's PreKeySignalMessage::try_from: a version above
+// PreKyberVersion without both Kyber fields returns an error matching
+// ErrMissingKyberPayload.
 func NewPreKeySignalMessageFromBytes(serialized []byte, serializer PreKeySignalMessageSerializer,
 	msgSerializer SignalMessageSerializer) (*PreKeySignalMessage, error) {
 	// Use the given serializer to decode the signal message.
@@ -41,7 +43,10 @@ func NewPreKeySignalMessageFromBytes(serialized []byte, serializer PreKeySignalM
 }
 
 // NewPreKeySignalMessageFromStruct will return a new PreKeySignalMessage from the given
-// PreKeySignalMessageStructure.
+// PreKeySignalMessageStructure. A version outside PreKyberVersion to
+// CurrentVersion, a nil base key, identity key or message, or a Kyber pre-key
+// ID without a ciphertext (or the reverse) returns an error. The embedded
+// SignalMessage is parsed with NewSignalMessageFromBytes.
 func NewPreKeySignalMessageFromStruct(structure *PreKeySignalMessageStructure,
 	serializer PreKeySignalMessageSerializer, msgSerializer SignalMessageSerializer) (*PreKeySignalMessage, error) {
 

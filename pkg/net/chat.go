@@ -55,7 +55,7 @@ type ChatConnectionInfo struct {
 	RemoteAddr string
 }
 
-// String returns a human-readable description of the connection info.
+// String returns "from <LocalAddr> via <RouteInfo.Description>".
 func (ci *ChatConnectionInfo) String() string {
 	return fmt.Sprintf("from %s via %s", ci.LocalAddr, ci.RouteInfo.Description)
 }

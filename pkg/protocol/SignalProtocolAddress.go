@@ -14,13 +14,13 @@ import (
 // may have persisted as map keys or in storage.
 const ADDRESS_SEPARATOR = "~"
 
-// NewSignalAddress returns a new SignalAddress, or an error if deviceID is
-// outside the valid Signal range [1, 127].
+// NewSignalAddress returns a new SignalAddress without checking deviceID.
 //
 // Signal protocol requires device IDs to be between 1 and 127 inclusive
 // (Java DeviceId int 1-127; Rust DeviceId u8 non-zero ≤ 127).
-// The field type is uint32 to match the protobuf wire type but the range is
-// enforced here and in SerializeAddresses.
+// The field type is uint32 to match the protobuf wire type; the range is
+// enforced by NewSignalAddressStrict, and SerializeAddresses returns nil for
+// an address outside it.
 func NewSignalAddress(name string, deviceID uint32) *SignalAddress {
 	addr := SignalAddress{
 		name:     name,
@@ -75,7 +75,7 @@ func (s *SignalAddress) String() string {
 // non-canonical. Callers use this to decide whether address binding should
 // be enabled or whether the legacy unbound path must be used.
 //
-// A nil receiver returns false.
+// A nil addr returns false.
 func IsCanonicalServiceIdAddress(addr *SignalAddress) bool {
 	if addr == nil {
 		return false

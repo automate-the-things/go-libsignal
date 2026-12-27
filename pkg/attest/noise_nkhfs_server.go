@@ -27,7 +27,7 @@ func NewNKhfsInitiator(serverStaticPub []byte) (*UnvalidatedHandshake, error) {
 }
 
 // NKhfsResponder implements the server side of the Noise NKhfs
-// (NK + Hash-Forward-Secrecy via ML-KEM-1024) handshake. The
+// (NK + hybrid forward secrecy via ML-KEM-1024) handshake. The
 // initiator-side counterpart is NKhfsHandshake; together they form a
 // complete two-message handshake matching Signal's SVR/CDSI/SGX enclave
 // transport.
@@ -45,8 +45,9 @@ func NewNKhfsInitiator(serverStaticPub []byte) (*UnvalidatedHandshake, error) {
 //   - sendCipher: the server encrypts outbound frames with this.
 //   - recvCipher: the server decrypts inbound frames with this.
 //
-// After ProcessMessage1 succeeds, the NKhfsResponder is single-use;
-// callers should discard it (other than the cipher states it returned).
+// ProcessMessage1 keeps no per-session state in the NKhfsResponder, so one
+// responder can process message 1 of many sessions. Callers should Destroy
+// the returned cipher states when the session ends.
 type NKhfsResponder struct {
 	staticPriv []byte
 	staticPub  []byte
@@ -54,8 +55,9 @@ type NKhfsResponder struct {
 
 // NewNKhfsResponder constructs a responder. staticPriv must be a 32-byte
 // X25519 private scalar; staticPub must be the corresponding 32-byte
-// X25519 public key. Callers typically generate this key pair once and
-// expose staticPub through attestation evidence.
+// X25519 public key; only the lengths are checked. Both are copied.
+// Callers typically generate this key pair once and expose staticPub
+// through attestation evidence.
 func NewNKhfsResponder(staticPriv, staticPub []byte) (*NKhfsResponder, error) {
 	if len(staticPriv) != 32 {
 		return nil, newAttestationDataError("NKhfsResponder: static private key must be 32 bytes")

@@ -30,7 +30,8 @@ type MREnclave [MREnclaveSize]byte
 //   - evidence: DCAP evidence bytes
 //   - endorsements: DCAP endorsement bytes
 //   - acceptableSWAdvisories: list of Intel SW advisory IDs known to be mitigated
-//   - currentTime: current system time for validity checks
+//   - currentTime: current system time; validity is checked at
+//     currentTime plus 24 hours to allow for clock skew
 //   - handshakeType: PreQuantum or PostQuantum
 func ForSGX(
 	mrenclave []byte,

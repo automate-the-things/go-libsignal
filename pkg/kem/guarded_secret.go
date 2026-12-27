@@ -29,7 +29,7 @@ type GuardedSecretKey struct {
 
 // NewGuardedSecretKey creates a GuardedSecretKey from the given key type and
 // raw key data. The source slice is zeroized by go-enclave as part of the move
-// into guarded memory.
+// into guarded memory. The length of data is not checked against keyType.
 func NewGuardedSecretKey(keyType KeyType, data []byte) (k *GuardedSecretKey, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -174,7 +174,8 @@ type GuardedSharedSecret struct {
 }
 
 // NewGuardedSharedSecret creates a GuardedSharedSecret from a 32-byte array.
-// The source array is zeroized after the data is moved into guarded memory.
+// data is received by value: the copy is wiped when it moves into guarded
+// memory, but the caller's array is not, and the caller zeroizes it.
 func NewGuardedSharedSecret(data [32]byte) (ss *GuardedSharedSecret, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -192,7 +193,8 @@ func NewGuardedSharedSecret(data [32]byte) (ss *GuardedSharedSecret, err error) 
 
 // NewGuardedSharedSecretFromSlice creates a GuardedSharedSecret from a byte
 // slice that must be exactly 32 bytes. The source slice is zeroized by
-// go-enclave.
+// go-enclave; a slice of the wrong length is returned untouched, and the
+// caller zeroizes it.
 func NewGuardedSharedSecretFromSlice(data []byte) (ss *GuardedSharedSecret, err error) {
 	defer func() {
 		if r := recover(); r != nil {
