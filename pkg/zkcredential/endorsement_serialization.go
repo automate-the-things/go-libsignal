@@ -16,7 +16,8 @@ import "encoding/binary"
 //	[len(proof)] proof bytes
 //
 // There is no reserved/version byte; that is added by the outer
-// GroupSendEndorsementsResponse wrapper.
+// GroupSendEndorsementsResponse wrapper. Each element of R is written as is
+// and must be 32 bytes for the output to decode.
 func SerializeEndorsementResponse(r *EndorsementResponse) []byte {
 	nR := len(r.R)
 	nProof := len(r.Proof)
@@ -61,6 +62,8 @@ func DeserializeEndorsementResponse(data []byte) (*EndorsementResponse, error) {
 // This is the low-level parser used by [DeserializeEndorsementResponse] and
 // by callers (such as zkgroup) that embed EndorsementResponse in a larger
 // bincode struct and need to continue parsing after the response bytes.
+// The points in R are copied, not checked to be valid encodings. Any short
+// or inconsistent length returns *[ErrEndorsementResponseTruncated].
 func ReadEndorsementResponse(data []byte) (*EndorsementResponse, []byte, error) {
 	off := 0
 

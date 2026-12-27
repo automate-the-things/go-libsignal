@@ -124,7 +124,8 @@ func (pk *PublicKey) DomainID() string {
 	return ""
 }
 
-// Ga returns the domain generator points for this public key.
+// Ga returns the domain generator points for this public key, or two
+// identity points if the key has no domain.
 func (pk *PublicKey) Ga() [2]*ristretto255.Element {
 	if pk.domain != nil {
 		return pk.domain.Ga()
@@ -184,7 +185,8 @@ func keyPairFromScalars(a1, a2 *ristretto255.Scalar, domain Domain) *KeyPair {
 // That is, encrypting with the inverse and then with the original yields
 // the original attribute.
 //
-// The domain of the result must differ from the domain of other.
+// The domain of the result must differ from the domain of other; when the
+// IDs match it returns *[ErrMissingInverseDomain].
 func InverseKeyPair(other *KeyPair, newDomain Domain) (*KeyPair, error) {
 	if other.domain != nil && newDomain.ID() == other.domain.ID() {
 		return nil, &ErrMissingInverseDomain{}
@@ -219,8 +221,8 @@ func (kp *KeyPair) EncryptArbitrary(attr Attribute) *Ciphertext {
 
 // DecryptToSecondPoint recovers M2 from a ciphertext: M2 = E_A2 - a2 * E_A1.
 //
-// Returns an error if E_A1 is the generator point, which would imply
-// that a1 is not actually encrypting anything.
+// Returns [ErrVerification] if E_A1 is the generator point, which would
+// imply that a1 is not actually encrypting anything.
 func (kp *KeyPair) DecryptToSecondPoint(ct *Ciphertext) (*ristretto255.Element, error) {
 	gen := ristretto255.NewGeneratorElement()
 	if ct.EA1.Equal(gen) == 1 {
@@ -256,7 +258,9 @@ func EncodeCiphertext(ct *Ciphertext) []byte {
 	return out
 }
 
-// DecodeCiphertext decodes a Ciphertext from 64 bytes.
+// DecodeCiphertext decodes a Ciphertext from 64 bytes. It returns
+// *[ErrCiphertextSize] for any other length and *[ErrInvalidEncoding] when
+// either half is not a canonical point encoding.
 func DecodeCiphertext(data []byte) (*Ciphertext, error) {
 	if len(data) != 64 {
 		return nil, &ErrCiphertextSize{Got: len(data)}

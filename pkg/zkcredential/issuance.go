@@ -45,7 +45,8 @@ func (b *IssuanceProofBuilder) AddPublicAttribute(attr PublicAttribute) *Issuanc
 }
 
 // AddAttribute adds an attribute to the credential.
-// This is order-sensitive.
+// This is order-sensitive. At most three attributes fit; adding more returns
+// *[ErrTooManyHiddenAttributes] and leaves the builder unusable.
 func (b *IssuanceProofBuilder) AddAttribute(attr Attribute) error {
 	points := attr.AsPoints()
 	b.attrPoints = append(b.attrPoints, points[0], points[1])
@@ -164,6 +165,8 @@ func (b *IssuanceProofBuilder) preparePointArgs(
 //
 // It is critical that different randomness is used each time a credential
 // is issued. Failing to do so effectively reveals the server's private key.
+//
+// It returns *[ErrMissingHiddenAttributes] when no attribute was added.
 func (b *IssuanceProofBuilder) Issue(
 	keyPair *CredentialKeyPair,
 	randomness [RandomnessLen]byte,
@@ -203,7 +206,8 @@ func (b *IssuanceProofBuilder) Issue(
 }
 
 // Verify verifies the given proof over the accrued attributes using the
-// given public key. On success, returns the Credential.
+// given public key. On success, returns the Credential. It returns
+// [ErrVerification] when the proof does not verify or no attribute was added.
 func (b *IssuanceProofBuilder) Verify(
 	publicKey *CredentialPublicKey,
 	proof *IssuanceProof,
@@ -225,7 +229,8 @@ func (b *IssuanceProofBuilder) Verify(
 	return proof.Credential, nil
 }
 
-// EncodeIssuanceProof serializes an IssuanceProof.
+// EncodeIssuanceProof serializes an IssuanceProof as the 96-byte credential
+// followed by the proof bytes.
 func EncodeIssuanceProof(p *IssuanceProof) []byte {
 	cred := EncodeCredential(p.Credential)
 	out := make([]byte, 0, len(cred)+len(p.PokshoProof))

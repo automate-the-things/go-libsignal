@@ -221,6 +221,8 @@ func NewPresentationProofBuilder(label []byte) *PresentationProofBuilder {
 }
 
 // NewPresentationProofBuilderWithMessage creates a builder with an authenticated message.
+// label is not used by the prover; the verifier hashes it (see
+// [NewPresentationProofVerifierWithMessage]).
 func NewPresentationProofBuilderWithMessage(label []byte, message []byte) *PresentationProofBuilder {
 	_ = label
 	return &PresentationProofBuilder{
@@ -229,6 +231,8 @@ func NewPresentationProofBuilderWithMessage(label []byte, message []byte) *Prese
 }
 
 // AddAttribute adds an encrypted attribute to the proof.
+// Attributes share six points (an encrypted attribute takes two, a revealed
+// one takes one); exceeding them panics.
 func (b *PresentationProofBuilder) AddAttribute(attr Attribute, key *KeyPair) {
 	points := attr.AsPoints()
 	b.core.addAttribute([]*ristretto255.Element{points[0], points[1]}, &anyKeyPair{
@@ -254,13 +258,16 @@ func (b *PresentationProofBuilder) AddAttributeWithoutVerifiedKey(attr Attribute
 	})
 }
 
-// AddRevealedAttribute adds a revealed attribute to the proof.
+// AddRevealedAttribute adds a revealed attribute to the proof. The prover
+// only reserves its slot; attr itself is not used, since the verifier
+// supplies the value.
 func (b *PresentationProofBuilder) AddRevealedAttribute(attr RevealedAttribute) {
 	_ = attr
 	b.core.addAttribute([]*ristretto255.Element{ristretto255.NewIdentityElement()}, nil)
 }
 
 // Present generates the presentation proof for the given credential.
+// At least one attribute must have been added, or it panics.
 func (b *PresentationProofBuilder) Present(
 	publicKey *CredentialPublicKey,
 	credential *Credential,
@@ -386,6 +393,9 @@ func (v *PresentationProofVerifier) AddPublicAttribute(attr PublicAttribute) {
 }
 
 // AddAttribute adds an encrypted attribute with its public key.
+// Attributes must be added in the order the prover added them; they share
+// six points as in [PresentationProofBuilder.AddAttribute], and exceeding
+// them panics.
 func (v *PresentationProofVerifier) AddAttribute(attr Attribute, key *PublicKey) {
 	points := attr.AsPoints()
 	v.core.addAttribute([]*ristretto255.Element{points[0], points[1]}, &presentationVerifierKey{
@@ -418,7 +428,10 @@ func (v *PresentationProofVerifier) finalizePublicAttrs() {
 	v.core.attrPoints[0] = v.publicAttrs.Clone().MustGetPoint()
 }
 
-// Verify verifies the presentation proof against the given key pair.
+// Verify verifies the presentation proof against the given key pair. It
+// returns [ErrVerification] when the proof does not verify or carries a
+// different number of attribute commitments. At least one attribute must
+// have been added, or it panics.
 func (v *PresentationProofVerifier) Verify(
 	keyPair *CredentialKeyPair,
 	proof *PresentationProof,
@@ -501,7 +514,10 @@ func (v *PresentationProofVerifier) Verify(
 	return nil
 }
 
-// EncodePresentationProof encodes a PresentationProof to bytes.
+// EncodePresentationProof encodes a PresentationProof to bytes: Cx0, Cx1 and
+// CV, a 4-byte big-endian count of Cy points, the Cy points, then the proof
+// bytes. This is not the Rust wire format; see
+// [EncodePresentationProofBincode].
 func EncodePresentationProof(p *PresentationProof) []byte {
 	numCy := len(p.Commitments.Cy)
 	size := 32*3 + 4 + 32*numCy + len(p.PokshoProof)
@@ -568,7 +584,9 @@ func EncodePresentationProofBincode(p *PresentationProof) []byte {
 //	[104+32*n..112+32*n] poksho_proof vec length (8-byte LE u64)
 //	[112+32*n..]  poksho_proof bytes
 //
-// Returns the decoded proof and the number of bytes consumed from data.
+// Returns the decoded proof and the number of bytes consumed from data;
+// bytes after them are left to the caller. A decoding failure returns an
+// *[ErrInvalidEncoding].
 func DecodePresentationProofBincode(data []byte) (*PresentationProof, int, error) {
 	const minLen = 32 + 32 + 32 + 8 // Cx0 + Cx1 + CV + Cy vec len
 	if len(data) < minLen {

@@ -15,9 +15,8 @@ import (
 //     in data after the length field, preventing any allocation from exceeding
 //     the actual available input.
 //
-// Together these prevent integer-overflow / unbounded-alloc attacks where an
-// attacker supplies a wire u64 >= 2^63 that wraps to negative when cast to int,
-// defeating subsequent bounds checks and causing make/copy to panic.
+// Together these keep a length taken from untrusted input from overflowing
+// int or sizing an allocation larger than the input.
 //
 // Matches: rust/zkgroup/src/common/serialization.rs zkgroup_bincode_options()
 // which uses:
@@ -31,13 +30,17 @@ import (
 //
 //	data      — the full byte slice being decoded
 //	off       — byte offset of the 8-byte LE u64 length field
-//	            (caller must ensure len(data) >= off+8 before calling)
 //	elemSize  — size in bytes of each element counted by this length prefix
-//	            (use 1 for raw byte slices, 32 for compressed Ristretto255 points)
+//	            (use 1 for raw byte slices, 32 for compressed Ristretto255 points;
+//	            a value below 1 is treated as 1)
 //	fieldName — human-readable field name used in error messages
 //
 // Returns (length int, err) where length is safe to use directly with
-// make, copy, and slice-index arithmetic.
+// make, copy, and slice-index arithmetic. The error is an
+// *[ErrInvalidEncoding] wrapping *[ErrLengthOverflow] when off is negative,
+// data[off:off+8] is out of range or the value exceeds math.MaxInt, and
+// wrapping *[ErrLengthExceedsInput] when the count does not fit in the
+// remaining bytes.
 func ReadBincodeU64Len(data []byte, off int, elemSize int, fieldName string) (int, error) {
 	// Precondition guard: panic-free even when called from external code.
 	// off < 0 or off+8 > len(data) would index out of bounds; return a typed

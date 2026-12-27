@@ -9,7 +9,7 @@ import (
 
 // BlindedPoint is a representation of a single blinded point.
 type BlindedPoint struct {
-	// R is the nonce scalar (only present on client side).
+	// R is the secret nonce scalar (only present on client side).
 	R  *ristretto255.Scalar
 	D1 *ristretto255.Element
 	D2 *ristretto255.Element
@@ -84,6 +84,7 @@ func (bkp *BlindingKeyPair) Zeroize() {
 }
 
 // GenerateBlindingKeyPair generates a new blinding key pair from the SHO state.
+// Call Zeroize on the result when it is no longer needed.
 func GenerateBlindingKeyPair(sho *ShoExt) (*BlindingKeyPair, error) {
 	y, err := sho.GetScalar()
 	if err != nil {
@@ -163,7 +164,9 @@ func (b *BlindedIssuanceProofBuilder) AddBlindedAttribute(
 	return b.AddBlindedRevealedAttribute(attr.BlindedPoints[1])
 }
 
-// AddBlindedRevealedAttribute adds a single blinded point attribute.
+// AddBlindedRevealedAttribute adds a single blinded point attribute. When the
+// plain and blinded points together exceed NumSupportedAttrs it returns
+// *[ErrTooManyHiddenAttributes] and leaves the builder unusable.
 func (b *BlindedIssuanceProofBuilder) AddBlindedRevealedAttribute(
 	attr *BlindedPointWithoutNonce,
 ) error {
@@ -271,7 +274,9 @@ func (b *BlindedIssuanceProofBuilder) preparePointArgs(
 	return args
 }
 
-// Issue generates a blinded credential and proof.
+// Issue generates a blinded credential and proof. As with
+// [IssuanceProofBuilder.Issue], use different randomness for every call.
+// It returns *[ErrMissingHiddenAttributes] when no attribute was added.
 func (b *BlindedIssuanceProofBuilder) Issue(
 	keyPair *CredentialKeyPair,
 	blindingKey *BlindingPublicKey,
@@ -342,7 +347,8 @@ func (b *BlindedIssuanceProofBuilder) Issue(
 
 // Verify verifies a blinded issuance proof and decrypts the credential.
 // This is a complete implementation that recomputes the transcript and
-// verifies the proof using the poksho Statement system.
+// verifies the proof using the poksho Statement system. It returns
+// [ErrVerification] when the proof does not verify or no attribute was added.
 func (b *BlindedIssuanceProofBuilder) Verify(
 	publicKey *CredentialPublicKey,
 	blindingKeyPair *BlindingKeyPair,
@@ -384,7 +390,8 @@ func decodePoint(data []byte) (*ristretto255.Element, error) {
 	return p, nil
 }
 
-// EncodeBlindedCredential encodes a BlindedCredential to bytes.
+// EncodeBlindedCredential encodes a BlindedCredential as 128 bytes: t, U, S1
+// and S2.
 func EncodeBlindedCredential(c *BlindedCredential) []byte {
 	out := make([]byte, 0, 32+32+32+32)
 	out = append(out, c.T.Bytes()...)
@@ -394,7 +401,9 @@ func EncodeBlindedCredential(c *BlindedCredential) []byte {
 	return out
 }
 
-// DecodeBlindedCredential decodes a BlindedCredential from bytes.
+// DecodeBlindedCredential decodes a BlindedCredential from the first 128
+// bytes of data; bytes after them are ignored. It returns [ErrVerification]
+// when data is shorter or an encoding is not canonical.
 func DecodeBlindedCredential(data []byte) (*BlindedCredential, error) {
 	if len(data) < 128 {
 		return nil, ErrVerification
@@ -429,6 +438,8 @@ func EncodeBlindedIssuanceProof(p *BlindedIssuanceProof) []byte {
 
 // DecodeBlindedIssuanceProof deserializes a BlindedIssuanceProof from bytes.
 // The layout is: BlindedCredential (128 bytes) || poksho_proof (remaining bytes).
+// It returns [ErrVerification] when data is shorter than 128 bytes or the
+// credential does not decode.
 func DecodeBlindedIssuanceProof(data []byte) (*BlindedIssuanceProof, error) {
 	const credLen = 128
 	if len(data) < credLen {
@@ -447,7 +458,9 @@ func DecodeBlindedIssuanceProof(data []byte) (*BlindedIssuanceProof, error) {
 }
 
 // DecodeBlindedPoint decodes a BlindedPoint (without nonce) from bytes.
-// The serialized form is D1 (32 bytes) + D2 (32 bytes).
+// The serialized form is D1 (32 bytes) + D2 (32 bytes); bytes after them are
+// ignored. It returns [ErrVerification] when data is shorter or a point is
+// not canonical.
 func DecodeBlindedPoint(data []byte) (*BlindedPoint, error) {
 	if len(data) < 64 {
 		return nil, ErrVerification
@@ -463,7 +476,9 @@ func DecodeBlindedPoint(data []byte) (*BlindedPoint, error) {
 	return &BlindedPoint{D1: d1, D2: d2}, nil
 }
 
-// DecodeBlindingPublicKey decodes a BlindingPublicKey from bytes.
+// DecodeBlindingPublicKey decodes a BlindingPublicKey from the first 32 bytes
+// of data; bytes after them are ignored. It returns [ErrVerification] when
+// data is shorter or the point is not canonical.
 func DecodeBlindingPublicKey(data []byte) (*BlindingPublicKey, error) {
 	if len(data) < 32 {
 		return nil, ErrVerification
@@ -514,7 +529,8 @@ func EncodeBlindedIssuanceProofBincode(p *BlindedIssuanceProof) []byte {
 // DecodeBlindedIssuanceProofBincode deserializes a [BlindedIssuanceProof]
 // from the Rust bincode wire format produced by
 // [EncodeBlindedIssuanceProofBincode]. Returns the decoded proof and the
-// number of bytes consumed from data.
+// number of bytes consumed from data; bytes after them are left to the
+// caller. Every decoding failure returns [ErrVerification].
 func DecodeBlindedIssuanceProofBincode(data []byte) (*BlindedIssuanceProof, int, error) {
 	const credLen = 128
 	if len(data) < credLen+8 {

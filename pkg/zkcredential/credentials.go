@@ -50,7 +50,8 @@ func generateCredentialPrivateKey(randomness [RandomnessLen]byte) *CredentialPri
 	return generateCredentialPrivateKeyFromSHO(sho)
 }
 
-// Zeroize overwrites all private scalar fields with zeros.
+// Zeroize overwrites all private scalar fields with zeros and sets every
+// field, including Wpoint, to nil (Wpoint is dropped, not overwritten).
 // This should be called when the key is no longer needed to prevent
 // sensitive key material from lingering in memory.
 func (pk *CredentialPrivateKey) Zeroize() {
@@ -70,6 +71,11 @@ func (pk *CredentialPrivateKey) Zeroize() {
 }
 
 // CredentialCore computes the MAC over the given attribute points.
+//
+// M may hold at most as many points as the key has y-scalars: more than
+// NumSupportedAttrs returns *[ErrTooManyAttributes], and more than the key
+// was generated with (see [GenerateCredentialKeyPairFromSHOWithStorage])
+// panics.
 //
 // Implements the credential computation from Chase-Perrin-Zaverucha section 3.1.
 func (pk *CredentialPrivateKey) CredentialCore(
@@ -176,6 +182,7 @@ func legacyCredentialPublicKeyFromPrivate(priv *CredentialPrivateKey, numAttrs i
 // scalars from an existing SHO instance. This allows multiple key pair
 // generations to be chained through a single SHO, matching the Rust
 // reference implementation's ServerSecretParams::generate behavior.
+// Call Zeroize on the result when it is no longer needed.
 func GenerateCredentialKeyPairFromSHO(sho *ShoExt) *CredentialKeyPair {
 	return GenerateCredentialKeyPairFromSHOWithStorage(sho, NumSupportedAttrs, NumSupportedAttrs)
 }
@@ -188,7 +195,12 @@ func GenerateCredentialKeyPairFromSHO(sho *ShoExt) *CredentialKeyPair {
 //
 // storageLen controls how many y-scalars are drawn from the SHO (affects SHO
 // state advancement). numAttrs controls how many Gy points are used in the
-// public key I computation.
+// public key I computation. When numAttrs is at most LegacyNumSupportedAttrs
+// the key uses the legacy system parameters ([GetLegacySystemParams]),
+// otherwise [GetSystemParams]. storageLen must be between 1 and
+// NumSupportedAttrs and at least numAttrs, or the call panics.
+//
+// Call Zeroize on the result when it is no longer needed.
 func GenerateCredentialKeyPairFromSHOWithStorage(sho *ShoExt, storageLen int, numAttrs int) *CredentialKeyPair {
 	if numAttrs <= LegacyNumSupportedAttrs {
 		legacy := GetLegacySystemParams()
@@ -218,6 +230,8 @@ type CredentialPublicKey struct {
 }
 
 // GetI returns the I value for the given total number of attribute points.
+// numAttrs must be between 2 and NumSupportedAttrs or it panics; it returns
+// nil for a count beyond the one the key was derived with.
 func (cpk *CredentialPublicKey) GetI(numAttrs int) *ristretto255.Element {
 	// -1 because one-based to zero-based
 	// -1 because we skip I_0
@@ -311,6 +325,7 @@ func (ckp *CredentialKeyPair) Zeroize() {
 }
 
 // GenerateCredentialKeyPair generates a new key pair from randomness.
+// Call Zeroize on the result when it is no longer needed.
 func GenerateCredentialKeyPair(randomness [RandomnessLen]byte) *CredentialKeyPair {
 	priv := generateCredentialPrivateKey(randomness)
 	pub := CredentialPublicKeyFromPrivate(priv)
@@ -320,7 +335,8 @@ func GenerateCredentialKeyPair(randomness [RandomnessLen]byte) *CredentialKeyPai
 	}
 }
 
-// PrivateKey returns the private key.
+// PrivateKey returns the private key. It is the key pair's own key, not a
+// copy: Zeroize on the key pair erases it.
 func (ckp *CredentialKeyPair) PrivateKey() *CredentialPrivateKey {
 	return ckp.privateKey
 }
@@ -523,7 +539,7 @@ func parseLegacySystemParams() *LegacySystemParams {
 	}
 }
 
-// EncodeCredential encodes a Credential to bytes.
+// EncodeCredential encodes a Credential as 96 bytes: t, U and V.
 func EncodeCredential(c *Credential) []byte {
 	out := make([]byte, 0, 32+32+32)
 	out = append(out, c.T.Bytes()...)
@@ -532,7 +548,9 @@ func EncodeCredential(c *Credential) []byte {
 	return out
 }
 
-// DecodeCredential decodes a Credential from bytes.
+// DecodeCredential decodes a Credential from 96 bytes. It returns
+// *[ErrCredentialSize] for any other length and *[ErrInvalidEncoding] when a
+// scalar or point is not canonically encoded.
 func DecodeCredential(data []byte) (*Credential, error) {
 	if len(data) != 96 {
 		return nil, &ErrCredentialSize{Got: len(data)}

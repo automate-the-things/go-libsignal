@@ -290,7 +290,8 @@ func (e *ErrEndorsementResponseTrailingBytes) Error() string {
 
 // ErrLengthOverflow indicates that a u64 length prefix read from the wire
 // exceeds math.MaxInt and cannot be safely represented as a Go int.
-// This prevents integer-overflow / unbounded-alloc on 64-bit wire lengths.
+// [ReadBincodeU64Len] also returns it, with Value 0, when the 8-byte length
+// field itself lies outside the input.
 type ErrLengthOverflow struct {
 	Field string
 	Value uint64

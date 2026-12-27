@@ -79,6 +79,7 @@ func GenerateServerRootKeyPair(randomness [RandomnessLen]byte) (*ServerRootKeyPa
 }
 
 // ServerRootKeyPairFromRaw creates a root key pair from an existing scalar.
+// The key pair keeps sk itself, not a copy.
 func ServerRootKeyPairFromRaw(sk *ristretto255.Scalar) *ServerRootKeyPair {
 	PK := new(ristretto255.Element).ScalarBaseMult(sk)
 	return &ServerRootKeyPair{
@@ -94,7 +95,8 @@ func (rkp *ServerRootKeyPair) PublicKey() *ServerRootPublicKey {
 	return rkp.Public
 }
 
-// DeriveKey derives a specific key for issuing endorsements.
+// DeriveKey derives a specific key for issuing endorsements. It draws one
+// scalar from tagInfo, advancing its state.
 func (rkp *ServerRootKeyPair) DeriveKey(tagInfo *ShoExt) (*ServerDerivedKeyPair, error) {
 	t, err := tagInfo.GetScalar()
 	if err != nil {
@@ -114,7 +116,8 @@ func ServerRootPublicKeyFromRaw(PK *ristretto255.Element) *ServerRootPublicKey {
 	return &ServerRootPublicKey{PK: PK}
 }
 
-// DeriveKey derives a specific public key used to verify endorsements.
+// DeriveKey derives a specific public key used to verify endorsements. It
+// draws one scalar from tagInfo, advancing its state.
 func (rpk *ServerRootPublicKey) DeriveKey(tagInfo *ShoExt) (*ServerDerivedPublicKey, error) {
 	t, err := tagInfo.GetScalar()
 	if err != nil {
@@ -160,6 +163,8 @@ func weightedSum(weights []*ristretto255.Scalar, points []*ristretto255.Element)
 }
 
 // IssueEndorsements creates endorsements for a list of hidden attribute points.
+// Use different randomness for every call. It returns
+// *[ErrMissingHiddenPoints] when hiddenPoints is empty.
 func IssueEndorsements(
 	hiddenPoints []*ristretto255.Element,
 	privateKey *ServerDerivedKeyPair,
@@ -251,6 +256,9 @@ func generateWeightsForProof(
 }
 
 // Receive validates and retrieves the endorsements from a response.
+// hiddenPoints must be the points the endorsements were issued for, in the
+// same order. It returns [ErrVerification] when the counts differ, a point
+// does not decode or the proof does not verify.
 func (er *EndorsementResponse) Receive(
 	hiddenPoints []*ristretto255.Element,
 	serverPublicKey *ServerDerivedPublicKey,
@@ -304,7 +312,8 @@ func (e *Endorsement) Compress() *CompressedEndorsement {
 	return &CompressedEndorsement{R: e.R.Bytes()}
 }
 
-// Decompress decompresses a CompressedEndorsement.
+// Decompress decompresses a CompressedEndorsement. It returns
+// [ErrVerification] when R is not a canonical point encoding.
 func (ce *CompressedEndorsement) Decompress() (*Endorsement, error) {
 	p := ristretto255.NewIdentityElement()
 	if _, err := p.SetCanonicalBytes(ce.R); err != nil {
@@ -313,7 +322,8 @@ func (ce *CompressedEndorsement) Decompress() (*Endorsement, error) {
 	return &Endorsement{R: p}, nil
 }
 
-// CombineEndorsements combines multiple endorsements into one.
+// CombineEndorsements combines multiple endorsements into one. An empty list
+// gives the identity endorsement.
 func CombineEndorsements(endorsements []*Endorsement) *Endorsement {
 	if len(endorsements) == 0 {
 		return &Endorsement{R: ristretto255.NewIdentityElement()}
@@ -354,6 +364,7 @@ func endorsementToTokenRaw(unblindedEndorsement *ristretto255.Element) []byte {
 }
 
 // Verify verifies that a token is valid for a point according to this key.
+// It returns [ErrVerification] when it is not.
 func (dk *ServerDerivedKeyPair) Verify(
 	point *ristretto255.Element,
 	token []byte,
