@@ -52,9 +52,9 @@ GenerateKeyPair -> private key in locked memory
 
 ## Trust boundaries
 
-- **Public keys and signatures from a peer are untrusted.** Verification rejects a public key or a scalar that is not in canonical form.
+- **Public keys and signatures from a peer are untrusted.** Verification rejects a public key that is not a canonical field element and a scalar that is out of range. [Engineering](engineering.md) gives the exact checks for XEdDSA and VXEdDSA.
 - **A peer key can be of low order.** Key agreement rejects a key that gives an all-zero secret.
-- **The private key stays in locked memory.** See [protected memory](../protected-memory/architecture.md).
+- **`GuardedECPrivateKey` stores the private key in locked memory.** See [protected memory](../protected-memory/architecture.md).
 - **An external signer is trusted.** The library cannot check how it stores the key.
 
 ## What it does not do

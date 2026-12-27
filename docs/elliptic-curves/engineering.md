@@ -16,7 +16,7 @@ The exported functions are in [api.md](api.md). This page holds the key formats,
 
 `DjbECPublicKey` implements `ECPublicKeyable`. It serializes as `0x05 || 32-byte Montgomery x-coordinate`.
 
-`DecodePoint(bytes, offset)` reads the type byte at the offset and the 32 bytes after it. It returns `ErrInputTooShort` if there is no type byte, `ErrBadKeyType` for an unknown type and `ErrBadKeyLength` if the key is cut short.
+`DecodePoint(bytes, offset)` reads the type byte at the offset and the 32 bytes after it. It returns `ErrInputTooShort` if there is no type byte at the offset, `ErrBadKeyType` for an unknown type and `ErrBadKeyLength` if the key is cut short.
 
 ### Canonical check
 
@@ -31,12 +31,12 @@ The exported functions are in [api.md](api.md). This page holds the key formats,
 
 | Type | Storage | Use |
 |---|---|---|
-| `GuardedECPrivateKey` | `secret.Secret32` in locked memory | Production. `GenerateKeyPair` and `GenerateGuardedKeyPair` return it |
+| `GuardedECPrivateKey` | `secret.Secret32` in locked memory | Production. The pairs from `GenerateKeyPair`, `GenerateGuardedKeyPair` and `KeyPairFromBytes` hold it |
 | `DjbECPrivateKey` | A plain `[32]byte` | Test vectors only |
 
 `GuardedECPrivateKey` implements `ECPrivateKeyable` and the `keyops` interfaces `Signer`, `VRFSigner`, `KeyAgreement` and `PrivateKey`.
 
-After `Destroy`, the operations return `ErrGuardedKeyDestroyed`. Two methods have no error result: `Serialize` panics and `PublicKey` returns zeros.
+After `Destroy`, `Sign`, `VRFSign`, `Agreement` and `Clone` return `ErrGuardedKeyDestroyed`. Two methods read the key but have no error result: `Serialize` panics and `PublicKey` returns zeros.
 
 `Serialize` returns a plain copy of the key. The caller must wipe it. Constructors that take a `[32]byte` get a copy, so the caller also wipes its own array. `NewGuardedECPrivateKeyFromSecret` takes ownership of the `Secret32`.
 
@@ -72,14 +72,14 @@ private[31] |= 64    // set bit 254
 4. Compute `s = (r + h*a) mod L`.
 5. Put the sign bit into the top bit of `signature[63]`. That bit is always 0 in a scalar below L, so it is free. The verifier uses it to pick the correct Edwards point.
 
-`Z` is 64 random bytes. The code wipes `Z` and its copy of the key with `defer crypto.Zeroize()`. A leaked nonce would let an attacker recover the private key, as with Ed25519. `CalculateSignatureWithRandomness` takes `Z` from the caller, for test vectors and for callers that must control it.
+`Z` is 64 random bytes. `CalculateSignature` and `GuardedECPrivateKey.Sign` make `Z` and wipe their array with `defer crypto.Zeroize()`. The copy of the key is wiped in the same way. A leaked nonce would let an attacker recover the private key, as with Ed25519. `CalculateSignatureWithRandomness` takes `Z` from the caller, for test vectors and for callers that must control it.
 
 ### Verify
 
 1. Reject a public key that is not a canonical field element, which means a value at or above `p = 2^255 - 19`. A key with bit 255 set is rejected too. The Rust library is less strict here and ignores that bit.
 2. Take the Edwards sign bit from `signature[63] >> 7`.
 3. Convert the Montgomery x-coordinate to an Edwards y-coordinate with `(mont_x - 1) / (mont_x + 1)`, and set the sign bit.
-4. Parse R with `edwards25519.Point.SetBytes`, which rejects a y-coordinate that is not canonical and a point off the curve.
+4. Parse R with `edwards25519.Point.SetBytes`, which rejects a point off the curve.
 5. Clear the sign bit of s. Reject s if `s[31] & 0xE0 != 0`.
 6. Check `[S]B - [h]A == R` with `VarTimeDoubleScalarBaseMult`. This check does not multiply by the cofactor.
 
@@ -127,7 +127,7 @@ The specification defines `hash_i(X) = SHA-512(prefix_i || X)`. Each prefix is 3
 `hashToPoint` works as follows:
 
 1. Hash the input with `hash_2`.
-2. Keep bit 255 of the digest as the sign bit, then clear it. The rest is a field element `r`.
+2. Keep bit 255 of the digest as the sign bit, then clear it. The first 32 bytes are now a field element `r`.
 3. Apply `elligator2(r)` to get a Montgomery u-coordinate.
 4. Convert it to an Edwards y-coordinate with `(u-1)/(u+1)` and rebuild the point with the sign bit.
 5. Multiply by the cofactor 8. The result is in the prime-order subgroup.
@@ -145,7 +145,7 @@ Every choice uses `field.Element.Select`. The control flow does not depend on th
 
 | Function | Input and output |
 |---|---|
-| `GuardedECPrivateKey.Agreement` | The key stays in locked memory. The result is a `secret.Secret32` that the caller destroys |
+| `GuardedECPrivateKey.Agreement` | The key is stored in locked memory. The result is a `secret.Secret32` that the caller destroys |
 | `kdf.CalculateSharedSecret` | Plain `[32]byte` arrays |
 
 Both functions reject a low-order peer key in two steps. `curve25519.X25519` returns an error for it first. Then the code compares the result with all zeros in constant time (`subtle.ConstantTimeCompare`).
@@ -185,11 +185,11 @@ Both functions reject a low-order peer key in two steps. `curve25519.X25519` ret
 | `ErrSignFailed` | XEdDSA signing gave no result because of an invalid scalar |
 | `ErrGuardedKeyDestroyed` | The private key was already destroyed |
 | `ErrGuardedKeyAllocation`, `ErrGuardedKeyClone`, `ErrAllocatingSharedSecret` | Locked memory for a key, a clone or a shared secret was refused |
-| `ErrReadingRandomness`, `ErrGeneratingKeyMaterial` | Random bytes or a new key could not be made |
+| `ErrReadingRandomness`, `ErrGeneratingKeyMaterial` | `GuardedECPrivateKey.Sign` or `VRFSign` could not read random bytes, or `GenerateGuardedKeyPair` could not. The other functions return the error of the random source unchanged |
 | `ErrX25519Agreement`, `ErrInvalidKeyAgreement` | Key agreement failed. See [X25519 agreement](#x25519-agreement) |
 | `ErrInvalidVXEdDSASignatureLength` | The VXEdDSA signature is not 96 bytes |
 | `ErrHashToPointFailed` | The hash-to-point step failed |
-| `ErrNilPrivateKey`, `ErrNilPublicKey` | A VXEdDSA function got a nil key |
+| `ErrNilPrivateKey`, `ErrNilPublicKey` | `CalculateSignature`, `CalculateSignatureWithRandomness` or `VXEdDSASign` got a nil private key, or `VXEdDSAVerify` got a nil public key |
 
 ### `pkg/crypto/keyops`
 
