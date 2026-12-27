@@ -17,9 +17,12 @@ import (
 
 // CreateForUsername encrypts a username into a username link.
 //
-// If entropy is nil, random entropy is generated. The entropy used and the
-// encrypted buffer are returned. The encrypted buffer can be decrypted with
-// DecryptUsername using the same entropy.
+// If entropy is nil, random entropy is generated; otherwise it must be
+// UsernameLinkEntropySize bytes, or ErrInvalidEntropyDataLength is returned. The
+// entropy used and the encrypted buffer are returned. The encrypted buffer can
+// be decrypted with DecryptUsername using the same entropy, so the entropy is a
+// secret key: the caller keeps it private and erases it when done. A username
+// whose encoding is 64 bytes or more gives ErrInputDataTooLong.
 func CreateForUsername(username string, entropy []byte) ([UsernameLinkEntropySize]byte, []byte, error) {
 	const aesBlockSize = 16
 
@@ -73,7 +76,9 @@ func CreateForUsername(username string, entropy []byte) ([UsernameLinkEntropySiz
 	return ent, buf, nil
 }
 
-// DecryptUsername decrypts an encrypted username link.
+// DecryptUsername decrypts an encrypted username link. It returns
+// ErrUsernameLinkDataTooShort, ErrHmacMismatch, ErrBadCiphertext or
+// ErrInvalidDecryptedDataStructure when the link does not decrypt.
 func DecryptUsername(entropy [UsernameLinkEntropySize]byte, encryptedUsername []byte) (string, error) {
 	if len(encryptedUsername) <= usernameLinkIVSize+usernameLinkHMACLen {
 		return "", ErrUsernameLinkDataTooShort

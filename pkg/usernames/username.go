@@ -59,7 +59,9 @@ func (u *Username) String() string {
 	return formatParts(u.nickname, u.discriminator)
 }
 
-// New parses a username string of the form "nickname.discriminator".
+// New parses a username string of the form "nickname.discriminator", split at
+// the last '.'. It applies only the MaxNicknameLength limit, not NicknameLimits.
+// The nickname is hashed in lower case; String keeps the case given.
 func New(s string) (*Username, error) {
 	idx := strings.LastIndex(s, ".")
 	if idx < 0 {
@@ -112,6 +114,7 @@ func (u *Username) Hash() [32]byte {
 }
 
 // Proof generates a zero-knowledge proof of knowledge of the username scalars.
+// randomness must be fresh random bytes for each proof.
 func (u *Username) Proof(randomness [32]byte) ([]byte, error) {
 	hashPoint := hashFromScalars(u.scalars)
 	var message [32]byte
@@ -119,7 +122,8 @@ func (u *Username) Proof(randomness [32]byte) ([]byte, error) {
 	return createProof(u.scalars, hashPoint, message[:], randomness)
 }
 
-// VerifyProof verifies a zero-knowledge proof for the given username hash.
+// VerifyProof verifies a zero-knowledge proof for the given username hash. It
+// returns ProofVerificationFailure if the hash or the proof is invalid.
 func VerifyProof(proof []byte, hash [32]byte) error {
 	hashPoint := ristretto255.NewIdentityElement()
 	if _, err := hashPoint.SetCanonicalBytes(hash[:]); err != nil {
