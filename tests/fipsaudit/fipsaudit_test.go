@@ -220,19 +220,18 @@ var register = map[string]map[string]int{
 	// The X3DH DH function and the Double Ratchet's DH ratchet (X3DH section
 	// 2.1, Double Ratchet section 5.2).
 	"pkg/ecc/Curve.go":               {"X25519": 2},
-	"pkg/ecc/guarded_key_pair.go":    {"X25519": 2},
 	"pkg/ecc/guarded_private_key.go": {"X25519": 3},
 	"pkg/kdf/HKDF.go":                {"X25519": 2},
 	"pkg/sealed/sealed_sender_v2.go": {"X25519": 4},
 
 	// RFC 9180 fixes DHKEM(X25519, HKDF-SHA256) for the
 	// Base_X25519_HkdfSha256_Aes256Gcm suite (rust/crypto/src/hpke.rs).
-	"pkg/cipher/hpke.go": {"HPKE (DHKEM(X25519, HKDF-SHA256) in this repository)": 17, "X25519": 1},
+	"pkg/cipher/hpke.go": {"HPKE (DHKEM(X25519, HKDF-SHA256) in this repository)": 13, "X25519": 1},
 
 	// The GCM nonce is derived by the protocol and carried on the wire, so it
 	// cannot be replaced by the module-generated nonce of
 	// NewGCMWithRandomNonce (rust/crypto/src/aes_gcm.rs).
-	"pkg/cipher/aesgcm.go": {"AES-GCM under a caller-supplied nonce": 4},
+	"pkg/cipher/aesgcm.go": {"AES-GCM under a caller-supplied nonce": 1},
 
 	// Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256 names both primitives;
 	// Noise_NK_25519_ChaChaPoly_SHA256 names X25519 (Noise Protocol Framework
@@ -243,7 +242,7 @@ var register = map[string]map[string]int{
 	// Argon2id is the PIN-hashing function of Signal's SVR / registration lock
 	// (Rust PinHash, rust/account-keys/src/hash.rs). FIPS 140-3 approves no
 	// memory-hard password hash; PBKDF2 would change the stored hash.
-	"pkg/accountkeys/accountkeys.go": {"Argon2id": 4},
+	"pkg/accountkeys/accountkeys.go": {"Argon2id": 3},
 
 	// flynn/noise implements the Noise patterns above. Listed separately from
 	// the raw X25519 and ChaCha20-Poly1305 entries because the dependency
@@ -267,12 +266,11 @@ var register = map[string]map[string]int{
 	// Round-3 Kyber-1024, retained for back-compat with peers that have not
 	// migrated to ML-KEM. The FIPS 203 algorithms this repository also ships
 	// use stdlib crypto/mlkem and are approved, so they are absent here.
-	"pkg/kem/guarded_kem.go": {"Round-3 Kyber-1024 (CIRCL)": 2},
-	"pkg/kem/kyber.go":       {"Round-3 Kyber-1024 (CIRCL)": 2},
+	"pkg/kem/kyber.go": {"Round-3 Kyber-1024 (CIRCL)": 2},
 
 	// ECVRF-EDWARDS25519-SHA512-TAI (RFC 9381 section 5.5) is the VRF Signal's
 	// key transparency tree is built on; the ciphersuite names the curve.
-	"pkg/keytrans/vrf.go": {"edwards25519 group and field arithmetic": 21},
+	"pkg/keytrans/vrf.go": {"edwards25519 group and field arithmetic": 19},
 
 	// Ristretto255 (draft-irtf-cfrg-ristretto255-decaf448) is the prime-order
 	// group Signal's zero-knowledge credentials are defined over -- the
@@ -287,24 +285,23 @@ var register = map[string]map[string]int{
 	"pkg/usernames/constants.go":                                  {"Ristretto255": 3},
 	"pkg/usernames/username.go":                                   {"Ristretto255": 26},
 	"pkg/zkcredential/attributes.go":                              {"Ristretto255": 37},
-	"pkg/zkcredential/credentials.go":                             {"Ristretto255": 68},
-	"pkg/zkcredential/endorsements.go":                            {"Ristretto255": 44},
+	"pkg/zkcredential/credentials.go":                             {"Ristretto255": 60},
+	"pkg/zkcredential/endorsements.go":                            {"Ristretto255": 43},
 	"pkg/zkcredential/issuance.go":                                {"Ristretto255": 6},
-	"pkg/zkcredential/issuance_blind.go":                          {"Ristretto255": 34},
+	"pkg/zkcredential/issuance_blind.go":                          {"Ristretto255": 30},
 	"pkg/zkcredential/presentation.go":                            {"Ristretto255": 49},
 	"pkg/zkcredential/room_credential.go":                         {"Ristretto255": 2},
 	"pkg/zkcredential/sho.go":                                     {"Ristretto255": 11},
 	"pkg/zkgroup/backups.go":                                      {"Ristretto255": 3},
 	"pkg/zkgroup/call_links.go":                                   {"Ristretto255": 5},
-	"pkg/zkgroup/crypto.go":                                       {"Ristretto255": 54},
+	"pkg/zkgroup/crypto.go":                                       {"Ristretto255": 50},
 	"pkg/zkgroup/group_send_endorsement.go":                       {"Ristretto255": 10},
 	"pkg/zkgroup/groups.go":                                       {"Ristretto255": 5},
-	"pkg/zkgroup/presentation_serialization.go":                   {"Ristretto255": 3},
-	"pkg/zkgroup/profile_credentials.go":                          {"Ristretto255": 100},
+	"pkg/zkgroup/profile_credentials.go":                          {"Ristretto255": 90},
 	"pkg/zkgroup/profile_key_credential_presentation.go":          {"Ristretto255": 16},
-	"pkg/zkgroup/profile_key_credential_request_serialization.go": {"Ristretto255": 8},
+	"pkg/zkgroup/profile_key_credential_request_serialization.go": {"Ristretto255": 2},
 	"pkg/zkgroup/receipts.go":                                     {"Ristretto255": 57},
-	"pkg/zkgroup/zkgroup.go":                                      {"Ristretto255": 5},
+	"pkg/zkgroup/zkgroup.go":                                      {"Ristretto255": 4},
 }
 
 // reachRegister is the second half of the allowlist, and the one that survives
