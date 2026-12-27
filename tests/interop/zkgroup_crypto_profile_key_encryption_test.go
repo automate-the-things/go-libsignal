@@ -1,6 +1,6 @@
 // Interop test for zkgroup ProfileKeyEncryptionDomain parity.
 //
-// Source: rust/zkgroup/src/crypto/profile_key_encryption.rs:119-215
+// Source: rust/zkgroup/src/crypto/profile_key_encryption.rs
 // at Rust libsignal commit 98915c442d.
 //
 // Rust's test_profile_key_encryption() derives a KeyPair from

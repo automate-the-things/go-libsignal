@@ -2,7 +2,7 @@
 //
 // Asserts that VRFPublicKey.ProofToHash REJECTS every corrupted-proof vector
 // in keytrans/vrf_negative_proofs.json. This mirrors Rust's
-// test_proof_to_hash_fails (rust/keytrans/src/vrf.rs:230-242) which for
+// test_proof_to_hash_fails (rust/keytrans/src/vrf.rs) which for
 // each of the 3 RFC 9381 TAI test vectors:
 //
 //	(a) changes the message to "a" (0x61) and asserts error, and
@@ -13,7 +13,7 @@
 // coverage of each proof region: gamma (bytes 0-31), c scalar (32-47),
 // and s scalar (48-79).
 //
-// Rust source: rust/keytrans/src/vrf.rs:230-242
+// Rust source: rust/keytrans/src/vrf.rs
 // Upstream commit: 98915c44
 package interop
 

@@ -1,18 +1,18 @@
 // Usernames ZK proof and scalar hash KAT interop test.
 //
 // Drives pkg/usernames against known-answer fixtures extracted from
-// rust/usernames/src/username.rs (inline tests at lines 135-266).
+// rust/usernames/src/username.rs (inline tests).
 //
 // scalar_kats: verify that Hash() for each fixture username produces the
 // expected 32-byte hash byte-for-byte. The _z9_ vector anchors that
-// nickname_scalar == 74656 (Rust valid_nickname_scalar test at line 355).
+// nickname_scalar == 74656 (Rust valid_nickname_scalar test).
 //
 // proof_kats: verify that Proof(randomness) produces the exact bytes
 // encoded in the fixture, and that VerifyProof(proof, hash) succeeds.
 // Proof generation uses the same poksho ZK statement as Rust, so proof
 // bytes must match regardless of platform.
 //
-// Rust source: rust/usernames/src/username.rs:135-266
+// Rust source: rust/usernames/src/username.rs
 // Upstream commit: 98915c44
 package interop
 
@@ -66,7 +66,7 @@ func usernameStr(nickname string, discriminator uint64) string {
 // Also anchors that the _z9_ nickname encodes nickname_scalar = 74656 via
 // its fixture hash, which was generated with that scalar value.
 //
-// Rust ref: username.rs valid_nickname_scalar (line 355), valid_usernames (line 365).
+// Rust ref: username.rs valid_nickname_scalar, valid_usernames.
 func TestUsernames_ScalarHash(t *testing.T) {
 	raw := loader.MustRead("usernames/proof_known_answers.json")
 
@@ -102,7 +102,7 @@ func TestUsernames_ScalarHash(t *testing.T) {
 // TestUsernames_ProofAndVerify verifies that Proof(randomness) produces the
 // exact bytes stored in the fixture, and that VerifyProof accepts them.
 //
-// Rust ref: username.rs valid_usernames_proof_and_verify (proptest, line 460+).
+// Rust ref: username.rs valid_usernames_proof_and_verify (proptest).
 // Fixed randomness 0x01..0x20 used instead of random to make the KAT deterministic.
 func TestUsernames_ProofAndVerify(t *testing.T) {
 	raw := loader.MustRead("usernames/proof_known_answers.json")

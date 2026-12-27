@@ -10,7 +10,7 @@
 // and return the 32-byte VRF hash (beta) byte-for-byte identical to the Rust
 // reference.
 //
-// Rust source: rust/keytrans/src/vrf.rs:158-243
+// Rust source: rust/keytrans/src/vrf.rs
 // Upstream commit: 98915c442d
 package interop
 

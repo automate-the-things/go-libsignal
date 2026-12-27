@@ -24,7 +24,7 @@ import (
 // of the HMAC tag causes DecryptFrames to return HMACMismatchError.
 //
 // Mirrors the rejection that Rust BackupReader produces for a tampered
-// MAC tag (test_cases.rs:287, is_valid_encrypted_proto — negated).
+// MAC tag (test_cases.rs, is_valid_encrypted_proto — negated).
 func TestMessageBackup_InvalidHMACLastByte(t *testing.T) {
 	assertHMACRejected(t, "messagebackup/cases/invalid_hmac/corrupted_last_byte.json")
 }

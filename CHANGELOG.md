@@ -610,7 +610,7 @@ with Rust libsignal pinned at `RUST_REV = 98915c442d814cd420f4e1a15630ade0d48e66
   SealedSenderV1, SealedSenderV2, SenderKey, Backup (both directions) via
   `make interop-live`
 - Rust-test ports in `pkg/incrementalmac/rust_vectors_test.go`, sender-key state
-  machine, `tests/interop/rust_integration_test.go`, full backup-frame unit suite,
+  machine, `pkg/session/rust_integration_test.go`, full backup-frame unit suite,
   Rust XEdDSA KAT, RFC 7748/8032/4231/5869/8452 vectors
 - Property-based session tests (rapid framework)
 - Forensic audit clean (0 HIGH findings across 10 categories)

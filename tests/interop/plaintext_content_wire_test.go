@@ -1,6 +1,6 @@
 // Conformance test: PlaintextContent wire-format parity vs Rust libsignal.
 //
-// Rust source: rust/protocol/src/protocol.rs:837
+// Rust source: rust/protocol/src/protocol.rs
 // From<DecryptionErrorMessage> for PlaintextContent (libsignal v0.92.2)
 //
 // Wire layout: [0xC0 identifier] || Content proto body || [0x80 padding-boundary]

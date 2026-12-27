@@ -141,7 +141,7 @@ func TestSessionManagement_FacadeBundleRoundTrip(t *testing.T) {
 
 // TestSessionManagement_MessageDecryptRejectsNonRoutableType verifies the
 // facade rejects ciphertext kinds it cannot route, mirroring Rust's
-// SignalProtocolError::InvalidArgument at session_management.rs:181.
+// SignalProtocolError::InvalidArgument at session_management.rs.
 func TestSessionManagement_MessageDecryptRejectsNonRoutableType(t *testing.T) {
 	serializer := newSerializer()
 	addr := protocol.NewSignalAddress("nobody", 0)

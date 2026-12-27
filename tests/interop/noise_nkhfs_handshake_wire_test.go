@@ -19,7 +19,7 @@
 // A deterministic Rust fixture requires injecting a seeded RNG into every
 // random key generation step.  The snow Resolver interface provides a
 // resolve_rng() hook, but the Kyber1024::encapsulate implementation in
-// snow_resolver.rs (lines 277–279) bypasses the provided RNG entirely and
+// snow_resolver.rs bypasses the provided RNG entirely and
 // calls rand_core::OsRng directly:
 //
 //   rand_core::OsRng.try_fill_bytes(&mut randomness)
@@ -272,7 +272,7 @@ func TestNKhfsSymmetricState_KeyScheduleChain(t *testing.T) {
 // the 64-bit counter is encoded as little-endian in bytes [4:12] of a 12-byte nonce,
 // matching the Noise spec and Rust chacha20poly1305 library behavior.
 //
-// See rust/attest/src/snow_resolver.rs CipherChaChaPoly::encrypt (lines 166–168):
+// See rust/attest/src/snow_resolver.rs CipherChaChaPoly::encrypt:
 //
 //	let mut nonce_bytes = [0u8; 12];
 //	copy_slices!(&nonce.to_le_bytes(), &mut nonce_bytes[4..]);

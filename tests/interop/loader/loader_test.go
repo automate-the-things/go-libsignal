@@ -84,12 +84,12 @@ func TestRead_NotFound(t *testing.T) {
 
 // TestRead_EscapeViaCleanedPath ensures that a path that resolves outside the
 // fixtures root after filepath.Clean is rejected. This exercises the
-// strings.HasPrefix guard at loader.go:59.
+// strings.HasPrefix guard in the loader's path check.
 func TestRead_EscapeViaCleanedPath(t *testing.T) {
 	// "a/b/../../.." resolves to "../.." relative to fixtures, which after
 	// joining with root and Abs still falls outside root.
 	// "a/b" does NOT contain ".." literally, so it bypasses the early check;
-	// the HasPrefix guard at line 59 must catch it.
+	// the HasPrefix guard must catch it.
 	if _, err := Read("a/b"); err == nil {
 		// a/b simply doesn't exist — that's also a valid rejection.
 		// The important thing is it does not succeed with arbitrary content.

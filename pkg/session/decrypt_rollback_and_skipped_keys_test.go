@@ -52,7 +52,7 @@ func TestErrorIs_NonSessionErrorTarget(t *testing.T) {
 
 // TestProcessV3_SessionAlreadyExists verifies that processV3 short-circuits
 // when a session state for the same base key already exists in the record.
-// This covers Session.go lines 202-205 (sessionExists early return).
+// This covers the sessionExists early return in processV3.
 // Processing the same PreKeySignalMessage twice triggers this path: the second
 // call finds an existing session state and returns nil,nil,nil without error.
 //
@@ -186,7 +186,7 @@ func TestProcessV3_SessionAlreadyExists_ThenDecrypt(t *testing.T) {
 }
 
 // TestSelfSessionLargeJump verifies the self-session forward-jump exemption in
-// getOrCreateMessageKeys (SessionCipher.go lines 559-563). When a session's local
+// getOrCreateMessageKeys. When a session's local
 // and remote identity keys are the same (self-session for linked device sync),
 // counter gaps exceeding maxFutureMessages=25000 are allowed.
 //
@@ -232,7 +232,7 @@ func TestSelfSessionLargeJump(t *testing.T) {
 }
 
 // TestSPQRActiveEncryptPath verifies that the SPQR encrypt path in Encrypt
-// (SessionCipher.go lines 117-124: pqrErr != nil branch) is handled correctly.
+// (the pqrErr != nil branch) is handled correctly.
 // We inject a V1 SPQR state and verify that a failed pqr.Send would propagate.
 // This test also verifies that normal SPQR-active Encrypt works end-to-end.
 func TestSPQRActiveEncryptPath(t *testing.T) {
@@ -416,7 +416,7 @@ func TestDecryptWithState_BadMacRollback(t *testing.T) {
 
 // TestOutOfOrderDecrypt_SkippedKeyRetrieval verifies the out-of-order delivery
 // path where stored skipped message keys are retrieved from the session state
-// (decryptWithClonedState lines 439-482: HasReceiverChain && HasMessageKeys).
+// (the HasReceiverChain && HasMessageKeys branch of decryptWithClonedState).
 // This is the key correctness property of the DR skipped-message-key cache.
 func TestOutOfOrderDecrypt_SkippedKeyRetrieval(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
@@ -513,7 +513,7 @@ func TestOutOfOrderDecrypt_SkippedKeyRetrieval(t *testing.T) {
 // TestDecryptWithState_MacVerifyFailureAfterSkippedKey verifies that a MAC
 // failure on a stored skipped key returns an error and does NOT advance the
 // session state. This tests the VerifyMac error path at
-// decryptWithClonedState lines 470-474 (skipped key MAC check).
+// the skipped-key MAC check in decryptWithClonedState.
 func TestDecryptWithState_MacVerifyFailureAfterSkippedKey(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)

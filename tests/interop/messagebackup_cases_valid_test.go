@@ -3,7 +3,7 @@
 // Source: rust/message-backup/tests/res/test-cases/valid-encrypted/*.binproto.encrypted
 // at Rust libsignal commit 98915c442d.
 //
-// The Rust test encrypted_proto_matches_source (test_cases.rs:287) verifies
+// The Rust test encrypted_proto_matches_source (test_cases.rs) verifies
 // that BackupReader::new_encrypted_compressed succeeds for each of these files
 // using the standard test key material:
 //
@@ -80,7 +80,7 @@ func mbKeyFromFixture(t *testing.T, fix *mbCaseFixture) *backup.MessageBackupKey
 // verification in Go.
 //
 // Mirrors Rust's is_valid_encrypted_proto for legacy-account.binproto.encrypted
-// in rust/message-backup/tests/test_cases.rs:287.
+// in rust/message-backup/tests/test_cases.rs.
 //
 // NOTE: The Rust format includes bucketed zero-padding (PadGzippedBucketed)
 // inside the AES-CBC region after the gzip stream. Go's FrameDecryptor
@@ -129,7 +129,7 @@ func TestMessageBackup_ValidLegacyEncrypted(t *testing.T) {
 // any future FrameDecryptor extension can be verified.
 //
 // Mirrors Rust's is_valid_encrypted_proto for new-account.binproto.encrypted
-// in rust/message-backup/tests/test_cases.rs:287.
+// in rust/message-backup/tests/test_cases.rs.
 func TestMessageBackup_ValidNewAccountFormat(t *testing.T) {
 	raw := loader.MustRead("messagebackup/cases/valid/new_account_encrypted.json")
 	var fix mbCaseFixture

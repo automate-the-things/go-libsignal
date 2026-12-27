@@ -153,7 +153,7 @@ func (e *errLoadSignedPreKeyStore) RemoveSignedPreKey(id uint32) error {
 
 // TestComplete_StoreSessionError verifies that DeferredActions.Complete returns
 // an error when the session store's StoreSession fails.
-// This exercises Session.go:132-134.
+// This exercises the StoreSession error branch of DeferredActions.Complete.
 func TestComplete_StoreSessionError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -210,7 +210,7 @@ func TestComplete_StoreSessionError(t *testing.T) {
 
 // TestComplete_SaveIdentityError verifies that DeferredActions.Complete returns
 // an error when the identity store's SaveIdentity fails.
-// This exercises Session.go:137-139.
+// This exercises the SaveIdentity error branch of DeferredActions.Complete.
 func TestComplete_SaveIdentityError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -266,7 +266,7 @@ func TestComplete_SaveIdentityError(t *testing.T) {
 
 // TestComplete_RemovePreKeyError verifies that DeferredActions.Complete returns
 // an error when the pre-key store's RemovePreKey fails.
-// This exercises Session.go:153-155.
+// This exercises the RemovePreKey error branch of DeferredActions.Complete.
 func TestComplete_RemovePreKeyError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -330,7 +330,7 @@ func TestComplete_RemovePreKeyError(t *testing.T) {
 
 // TestProcess_LoadSessionError verifies that Process returns an error when the
 // session store's LoadSession fails.
-// This exercises Session.go:170-172.
+// This exercises the LoadSession error branch of Process.
 func TestProcess_LoadSessionError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -377,7 +377,7 @@ func TestProcess_LoadSessionError(t *testing.T) {
 
 // TestProcess_IsTrustedIdentityError verifies that Process returns an error
 // when the identity store's IsTrustedIdentity fails.
-// This exercises Session.go:177-179.
+// This exercises the IsTrustedIdentity error branch of Process.
 func TestProcess_IsTrustedIdentityError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -426,7 +426,7 @@ func TestProcess_IsTrustedIdentityError(t *testing.T) {
 
 // TestProcessV3_LoadSignedPreKeyError verifies that processV3 returns an error
 // when LoadSignedPreKey fails.
-// This exercises Session.go:239-241.
+// This exercises the LoadSignedPreKey error branch of processV3.
 func TestProcessV3_LoadSignedPreKeyError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -473,7 +473,7 @@ func TestProcessV3_LoadSignedPreKeyError(t *testing.T) {
 
 // TestProcessV3_LoadPreKeyError verifies that processV3 returns an error
 // when LoadPreKey fails for a message containing a pre-key ID.
-// This exercises Session.go:259-261.
+// This exercises the LoadPreKey error branch of processV3.
 func TestProcessV3_LoadPreKeyError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -548,7 +548,7 @@ func (e *errLoadPreKeyStoreImpl) RemovePreKey(id uint32) error {
 
 // TestProcessBundle_IsTrustedIdentityError verifies that ProcessBundle returns
 // an error when IsTrustedIdentity fails.
-// This exercises Session.go:373-375.
+// This exercises the IsTrustedIdentity error branch of ProcessBundle.
 func TestProcessBundle_IsTrustedIdentityError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -574,7 +574,7 @@ func TestProcessBundle_IsTrustedIdentityError(t *testing.T) {
 
 // TestProcessBundle_LoadSessionError verifies that ProcessBundle returns an
 // error when the session store's LoadSession fails.
-// This exercises Session.go:420-422.
+// This exercises the LoadSession error branch of ProcessBundle.
 func TestProcessBundle_LoadSessionError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -600,7 +600,7 @@ func TestProcessBundle_LoadSessionError(t *testing.T) {
 
 // TestProcessBundle_StoreSessionError verifies that ProcessBundle returns an
 // error when the session store's StoreSession fails.
-// This exercises Session.go:529-531.
+// This exercises the StoreSession error branch of ProcessBundle.
 func TestProcessBundle_StoreSessionError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -627,7 +627,7 @@ func TestProcessBundle_StoreSessionError(t *testing.T) {
 
 // TestProcessBundle_SaveIdentityError verifies that ProcessBundle returns an
 // error when the identity store's SaveIdentity fails.
-// This exercises Session.go:532-534.
+// This exercises the SaveIdentity error branch of ProcessBundle.
 func TestProcessBundle_SaveIdentityError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)

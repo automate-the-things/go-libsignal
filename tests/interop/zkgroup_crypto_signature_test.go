@@ -1,6 +1,6 @@
 // Interop test for zkgroup Schnorr signature parity.
 //
-// Source: rust/zkgroup/src/crypto/signature.rs:73-115 at commit 98915c442d.
+// Source: rust/zkgroup/src/crypto/signature.rs at commit 98915c442d.
 //
 // Rust's test_signature() generates a SignatureKeyPair via
 // Sho(HMAC-SHA256, b"Test_Signature") then absorbs TEST_ARRAY_32, signs

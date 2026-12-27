@@ -89,7 +89,7 @@ func mustDecodeHexSVR(t *testing.T, s string) []byte {
 // TestSVR4_EncryptionKeyKAT verifies that the Go encryption_key KDF produces
 // the byte-identical result to Rust svrb::test::output_to_encryption.
 //
-// Rust source: rust/svrb/src/lib.rs:581-586
+// Rust source: rust/svrb/src/lib.rs
 //
 //	encryption_key(&[0u8;32], &[1u8;32]) ==
 //	  hex!("fd8d53d811528ba9510759ec665dacf31b747f5a94a58f4b84f5d5f40458b9e8")

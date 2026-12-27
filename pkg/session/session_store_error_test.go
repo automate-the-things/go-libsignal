@@ -72,7 +72,7 @@ func (e *errContainsSessionStore) GetSubDeviceSessions(name string) ([]uint32, e
 
 // TestEncryptLoadSessionError verifies that Encrypt returns an error when the
 // session store's LoadSession fails.
-// This exercises SessionCipher.go:118-120.
+// This exercises the LoadSession error branch of Encrypt.
 func TestEncryptLoadSessionError(t *testing.T) {
 	ser := serialize.NewProtobufSerializer()
 	remoteAddress := protocol.NewSignalAddress("bob", 1)
@@ -99,7 +99,7 @@ func TestEncryptLoadSessionError(t *testing.T) {
 
 // TestDecryptAndGetKeyContainsSessionError verifies that DecryptAndGetKey
 // returns an error when ContainsSession fails in the session store.
-// This exercises SessionCipher.go:293-295.
+// This exercises the ContainsSession error branch of DecryptAndGetKey.
 // ContainsSession is called before the message is accessed, so a nil
 // SignalMessage pointer is safe to pass here.
 func TestDecryptAndGetKeyContainsSessionError(t *testing.T) {
@@ -129,7 +129,7 @@ func TestDecryptAndGetKeyContainsSessionError(t *testing.T) {
 
 // TestDecryptAndGetKeyLoadSessionError verifies that DecryptAndGetKey returns
 // an error when LoadSession fails after ContainsSession succeeds.
-// This exercises SessionCipher.go:302-304.
+// This exercises the LoadSession error branch of DecryptAndGetKey.
 //
 // errLoadSessionStore.ContainsSession delegates to inner, which has the
 // session stored (returns true). But LoadSession always returns an error.

@@ -12,7 +12,7 @@
 // All four upstream vectors use a zero nonce. Go's Commit must reproduce the
 // expected 32-byte output byte-for-byte.
 //
-// Rust source: rust/keytrans/src/commitments.rs:37-51
+// Rust source: rust/keytrans/src/commitments.rs
 // Upstream commit: 98915c442d
 package interop
 

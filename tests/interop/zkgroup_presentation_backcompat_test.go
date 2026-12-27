@@ -2,7 +2,7 @@
 //
 // Mirrors two Rust integration tests in rust/zkgroup/tests/integration_tests.rs:
 //
-//   test_profile_key_credential_presentation_expiring_as_v1 (line 403):
+//   test_profile_key_credential_presentation_expiring_as_v1:
 //     Verifies that a V3 ExpiringProfileKeyCredentialPresentation can be
 //     structurally re-encoded as a V1 presentation, and the UUID and profile
 //     key ciphertexts are preserved.
@@ -29,7 +29,7 @@ import (
 // V1 presentation with ciphertexts preserved.
 //
 // Rust reference: test_profile_key_credential_presentation_expiring_as_v1
-// (rust/zkgroup/tests/integration_tests.rs:403)
+// (rust/zkgroup/tests/integration_tests.rs)
 func TestInteropProfileKeyCredentialPresentationV1BackCompat(t *testing.T) {
 	// Parse V3 bytes from the Rust-emitted fixture.
 	v3Any, err := zkgroup.DeserializeAnyProfileKeyCredentialPresentation(

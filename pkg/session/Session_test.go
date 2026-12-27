@@ -3184,7 +3184,7 @@ func (s *serializingSessionStore) DeleteAllSessions() error {
 // ============= ProcessBundle with non-fresh (deserialized) session =============
 
 func TestProcessBundleNonFreshSessionArchive(t *testing.T) {
-	// Exercises the !sessionRecord.IsFresh() branch in ProcessBundle (line ~290).
+	// Exercises the !sessionRecord.IsFresh() branch in ProcessBundle.
 	// Using a serializing session store ensures LoadSession returns a non-fresh record.
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -3306,7 +3306,6 @@ func TestDecryptOutOfOrderAcrossRatchets(t *testing.T) {
 
 func TestDecryptWithStateSkippedKeyMACFailure(t *testing.T) {
 	// Exercises the MAC verification error path for stored skipped message keys.
-	// This covers SessionCipher.go lines 227-229.
 	serializer := serialize.NewJSONSerializer()
 	_, _, aliceCipher, bobCipher := setupSessionPair(t, serializer)
 
@@ -3436,8 +3435,8 @@ func TestDecryptTooFarIntoFuture(t *testing.T) {
 // ============= ProcessBundle non-fresh session archive =============
 
 func TestProcessBundleArchivesNonFreshSession(t *testing.T) {
-	// Exercises the !sessionRecord.IsFresh() branch in ProcessBundle
-	// at Session.go line ~290. This is the ProcessBundle side (not processV3).
+	// Exercises the !sessionRecord.IsFresh() branch in ProcessBundle.
+	// This is the ProcessBundle side (not processV3).
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
 	bob := newTestUser(t, "Bob", 2, serializer)

@@ -1,6 +1,6 @@
 // Conformance test: DecryptionErrorMessage wire-format parity vs Rust libsignal.
 //
-// Rust source: rust/protocol/src/protocol.rs:881 DecryptionErrorMessage::for_original
+// Rust source: rust/protocol/src/protocol.rs DecryptionErrorMessage::for_original
 // (libsignal v0.92.2)
 //
 // Loads the Rust-emitted wire/decryption_error_message.json fixture and verifies:

@@ -1,6 +1,6 @@
 // Conformance test: distribution-ID to group-ID transform vs Rust libsignal-protocol.
 //
-// Mirrors rust/protocol/src/group_cipher.rs:16-73 where distribution_id is a
+// Mirrors rust/protocol/src/group_cipher.rs where distribution_id is a
 // uuid::Uuid formatted via Uuid::Display (standard hyphenated UUID string).
 // The Go DistributionIDToGroupID function must produce byte-identical output.
 //

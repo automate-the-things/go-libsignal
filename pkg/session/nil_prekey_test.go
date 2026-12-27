@@ -20,7 +20,7 @@ import (
 
 // TestProcessV3_NilSignedPreKey verifies that processV3 returns an error when
 // LoadSignedPreKey returns (nil, nil) — i.e., the signed pre-key is not found.
-// This exercises Session.go:242-244 (the errNoSignedPreKey path).
+// This exercises the errNoSignedPreKey branch of processV3.
 func TestProcessV3_NilSignedPreKey(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)

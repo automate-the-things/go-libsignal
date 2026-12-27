@@ -42,7 +42,7 @@ func mustReadFixture(t *testing.T, name string) []byte {
 // byte 0x08, deserializes both keys through the Go KEM package, reserializes
 // them, and asserts the output is byte-identical to the tagged input.
 //
-// Rust reference: rust/protocol/src/kem.rs test_serialize (lines 521–544).
+// Rust reference: rust/protocol/src/kem.rs test_serialize.
 func TestKEMInteropKyber1024Serialize(t *testing.T) {
 	rawPK := mustReadFixture(t, "kyber1024_upstream_kat_public.dat")
 	rawSK := mustReadFixture(t, "kyber1024_upstream_kat_decaps.dat")
@@ -89,7 +89,7 @@ func TestKEMInteropKyber1024Serialize(t *testing.T) {
 // resulting ciphertext using the secret key, and asserts the two shared
 // secrets are equal.
 //
-// Rust reference: rust/protocol/src/kem.rs test_kyber1024_kem (lines 546–579).
+// Rust reference: rust/protocol/src/kem.rs test_kyber1024_kem.
 func TestKEMInteropKyber1024EncapDecap(t *testing.T) {
 	rawPK := mustReadFixture(t, "kyber1024_upstream_kat_public.dat")
 	rawSK := mustReadFixture(t, "kyber1024_upstream_kat_decaps.dat")
@@ -142,7 +142,7 @@ func TestKEMInteropKyber1024EncapDecap(t *testing.T) {
 // pair, confirming the implementation is correct even though the Rust secret
 // key material cannot be imported.
 //
-// Rust reference: rust/protocol/src/kem.rs test_mlkem1024_kem (lines 580–596).
+// Rust reference: rust/protocol/src/kem.rs test_mlkem1024_kem.
 func TestKEMInteropMLKEM1024(t *testing.T) {
 	// mlkem1024_upstream_kat_public.dat already includes the 0x0A type prefix; pass it directly.
 	pkBytes := mustReadFixture(t, "mlkem1024_upstream_kat_public.dat")

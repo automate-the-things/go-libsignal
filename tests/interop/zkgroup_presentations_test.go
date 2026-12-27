@@ -22,7 +22,7 @@ import (
 // TestInteropAuthCredentialPresentationV1Rejected verifies that Go's
 // DeserializeAnyAuthCredentialPresentation rejects the V1 auth credential
 // presentation bytes with a deserialization error, mirroring the Rust behavior
-// in test_auth_credential_presentation_v1_is_rejected (integration_tests.rs:60).
+// in test_auth_credential_presentation_v1_is_rejected (integration_tests.rs).
 //
 // The V1 bytes have a 0x00 version byte. Rust's AnyAuthCredentialPresentation::new
 // only accepts V4 (0x03); all other version bytes are rejected.
@@ -49,7 +49,7 @@ func TestInteropAuthCredentialPresentationV1Rejected(t *testing.T) {
 // cleanly and produce non-nil ACI and PNI ciphertexts with the correct 64-byte
 // encoded size, and a non-zero redemption time.
 //
-// Source vector: integration_tests.rs:38 (AUTH_CREDENTIAL_PRESENTATION_V4_RESULT).
+// Source vector: integration_tests.rs (AUTH_CREDENTIAL_PRESENTATION_V4_RESULT).
 func TestInteropAuthCredentialPresentationV4Deserializes(t *testing.T) {
 	pres, err := zkgroup.DeserializeAnyAuthCredentialPresentation(fixtures.AuthCredentialPresentationV4ResultBytes)
 	if err != nil {
@@ -94,7 +94,7 @@ func TestInteropAuthCredentialPresentationV4Deserializes(t *testing.T) {
 // DeserializeAnyProfileKeyCredentialPresentation and return a V1-typed result
 // with accessible ciphertexts and no expiration time.
 //
-// Source vector: integration_tests.rs:42 (PROFILE_KEY_CREDENTIAL_PRESENTATION_V1).
+// Source vector: integration_tests.rs (PROFILE_KEY_CREDENTIAL_PRESENTATION_V1).
 func TestInteropProfileKeyCredentialPresentationV1(t *testing.T) {
 	any, err := zkgroup.DeserializeAnyProfileKeyCredentialPresentation(fixtures.ProfileKeyCredentialPresentationV1Bytes)
 	if err != nil {
@@ -133,7 +133,7 @@ func TestInteropProfileKeyCredentialPresentationV1(t *testing.T) {
 // V2 profile key credential presentation bytes parse via
 // DeserializeAnyProfileKeyCredentialPresentation and return a V2-typed result.
 //
-// Source vector: integration_tests.rs:46 (PROFILE_KEY_CREDENTIAL_PRESENTATION_V2_RESULT).
+// Source vector: integration_tests.rs (PROFILE_KEY_CREDENTIAL_PRESENTATION_V2_RESULT).
 func TestInteropProfileKeyCredentialPresentationV2(t *testing.T) {
 	any, err := zkgroup.DeserializeAnyProfileKeyCredentialPresentation(fixtures.ProfileKeyCredentialPresentationV2ResultBytes)
 	if err != nil {
@@ -166,7 +166,7 @@ func TestInteropProfileKeyCredentialPresentationV2(t *testing.T) {
 // V3 ExpiringProfileKeyCredentialPresentation bytes parse correctly and carry a
 // non-zero expiration timestamp.
 //
-// Source vector: integration_tests.rs:51 (PROFILE_KEY_CREDENTIAL_PRESENTATION_V3_RESULT).
+// Source vector: integration_tests.rs (PROFILE_KEY_CREDENTIAL_PRESENTATION_V3_RESULT).
 func TestInteropProfileKeyCredentialPresentationV3(t *testing.T) {
 	any, err := zkgroup.DeserializeAnyProfileKeyCredentialPresentation(fixtures.ProfileKeyCredentialPresentationV3ResultBytes)
 	if err != nil {
@@ -202,7 +202,7 @@ func TestInteropProfileKeyCredentialPresentationV3(t *testing.T) {
 // V4 ExpiringProfileKeyCredentialPresentation bytes parse correctly and carry a
 // non-zero expiration timestamp.
 //
-// Source vector: integration_tests.rs:55 (PROFILE_KEY_CREDENTIAL_PRESENTATION_V4_RESULT).
+// Source vector: integration_tests.rs (PROFILE_KEY_CREDENTIAL_PRESENTATION_V4_RESULT).
 func TestInteropProfileKeyCredentialPresentationV4(t *testing.T) {
 	any, err := zkgroup.DeserializeAnyProfileKeyCredentialPresentation(fixtures.ProfileKeyCredentialPresentationV4ResultBytes)
 	if err != nil {

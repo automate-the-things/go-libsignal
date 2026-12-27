@@ -1,6 +1,6 @@
 // Conformance test: PreKeySignalMessage wire-format parity vs Rust libsignal.
 //
-// Rust source: rust/protocol/src/protocol.rs:352 PreKeySignalMessage::new (libsignal v0.92.2)
+// Rust source: rust/protocol/src/protocol.rs PreKeySignalMessage::new (libsignal v0.92.2)
 //
 // Loads the Rust-emitted wire/prekey_signal_message.json fixture and verifies:
 //  1. NewPreKeySignalMessageFromBytes parses the serialized bytes without error.

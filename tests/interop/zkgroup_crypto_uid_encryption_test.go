@@ -1,6 +1,6 @@
 // Interop test for zkgroup UidEncryptionDomain parity.
 //
-// Source: rust/zkgroup/src/crypto/uid_encryption.rs:112-181
+// Source: rust/zkgroup/src/crypto/uid_encryption.rs
 // at Rust libsignal commit 98915c442d.
 //
 // Rust's test_uid_encryption() derives a KeyPair from TEST_ARRAY_32 via

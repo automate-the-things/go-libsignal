@@ -1588,7 +1588,7 @@ func TestSPQRActiveSessionDecrypt(t *testing.T) {
 	t.Logf("SPQR active: PQRKey len=%d", len(signalMsg.PqRatchetKey()))
 
 	// Bob decrypts the SPQR-enhanced message. This exercises the SPQR-active
-	// path in decryptWithClonedState (lines 480-496): pqrData is non-empty,
+	// path in decryptWithClonedState: pqrData is non-empty,
 	// pqrState is active, spqr.Recv is called to derive pqrSalt.
 	bobCipher2 := session.NewCipher(bob.sessionBuilder, alice.address)
 	decrypted, err := bobCipher2.Decrypt(signalMsg)
@@ -1601,8 +1601,8 @@ func TestSPQRActiveSessionDecrypt(t *testing.T) {
 }
 
 // TestSPQRSkippedKeyRederive verifies the SPQR re-derive path for stored
-// skipped keys (decryptWithClonedState lines 435-451 and getOrCreateMessageKeys
-// lines 526-534). This requires SPQR to be active and messages to be delivered
+// skipped keys in decryptWithClonedState and getOrCreateMessageKeys.
+// This requires SPQR to be active and messages to be delivered
 // out of order.
 func TestSPQRSkippedKeyRederive(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
@@ -1694,8 +1694,8 @@ func TestSPQRSkippedKeyRederive(t *testing.T) {
 
 	// Decrypt messages 0 and 1. The stored skipped keys have seed material and
 	// the messages carry PQR data, so DeriveMessageKeysFromSeed is called.
-	// This exercises decryptWithClonedState lines 435-451 and getOrCreateMessageKeys
-	// lines 526-534 (SPQR skipped key re-derive).
+	// This exercises the SPQR skipped-key re-derive in decryptWithClonedState
+	// and getOrCreateMessageKeys.
 	for i := 0; i < 2; i++ {
 		decrypted, err := bobCipher2.Decrypt(signalMsgs[i])
 		if err != nil {
@@ -1708,8 +1708,8 @@ func TestSPQRSkippedKeyRederive(t *testing.T) {
 	}
 }
 
-// TestEncryptWithoutSPQR verifies the non-SPQR path in Encrypt (the else branch
-// at line 126 in SessionCipher.go). This requires a session state with empty
+// TestEncryptWithoutSPQR verifies the non-SPQR path in Encrypt (the branch
+// taken when SPQR is not active). This requires a session state with empty
 // PqRatchetState. We inject this by stripping the SPQR state from the session JSON.
 func TestEncryptWithoutSPQR(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
@@ -1783,7 +1783,7 @@ func TestEncryptWithoutSPQR(t *testing.T) {
 }
 
 // TestSPQRDuplicateMessageDetection verifies the isSpqrDuplicateErr path in
-// decryptWithClonedState (lines 483-493). When a SPQR-active message is replayed,
+// decryptWithClonedState. When a SPQR-active message is replayed,
 // spqr.Recv returns ErrKeyAlreadyRequested, and the SPQR duplicate check converts
 // it to a DuplicateMessage error (matching Double Ratchet's replay detection).
 func TestSPQRDuplicateMessageDetection(t *testing.T) {
@@ -1920,7 +1920,7 @@ func buildValidInnerSignalMessageBytes(t *testing.T, serializer *serialize.Seria
 
 // TestProcessV3_PreKyberVersionRejected verifies that processV3 rejects a
 // V3 (pre-Kyber) PreKeySignalMessage with errX3DHNoLongerSupported.
-// This covers Session.go line 210 (X3DH rejection branch).
+// This covers the X3DH rejection branch of processV3.
 func TestProcessV3_PreKyberVersionRejected(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -1961,7 +1961,7 @@ func TestProcessV3_PreKyberVersionRejected(t *testing.T) {
 // TestProcessV3_MissingKyberPreKeyID verifies that processV3 rejects a V4
 // message with nil KyberPreKeyID with ErrMissingPQPreKeyID.
 // Mirrors Rust's "missing pq pre-key ID" from process_prekey_impl.
-// This covers Session.go line 216 (nil KyberPreKeyID check).
+// This covers the nil KyberPreKeyID check of processV3.
 func TestProcessV3_MissingKyberPreKeyID(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -2002,7 +2002,7 @@ func TestProcessV3_MissingKyberPreKeyID(t *testing.T) {
 // TestProcessV3_MissingKyberCiphertext verifies that processV3 rejects a V4
 // message where KyberPreKeyID is present (non-nil but IsEmpty=true) and
 // KyberCiphertext is nil. Mirrors Rust's "missing pq ciphertext".
-// This covers Session.go line 219.
+// This covers the nil KyberCiphertext check of processV3.
 func TestProcessV3_MissingKyberCiphertext(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -2014,8 +2014,8 @@ func TestProcessV3_MissingKyberCiphertext(t *testing.T) {
 
 	// V4 message with non-nil KyberPreKeyID (IsEmpty=true) and nil KyberCiphertext.
 	// hasKyberID = KyberPreKeyID != nil && !IsEmpty = false → symmetric with nil CT.
-	// processV3: KyberPreKeyID() != nil (pointer is non-nil) → skips line 216,
-	// KyberCiphertext() == nil → hits line 219.
+	// processV3: KyberPreKeyID() != nil (pointer is non-nil) → passes the nil KyberPreKeyID check,
+	// KyberCiphertext() == nil → fails the nil KyberCiphertext check.
 	structure := &protocol.PreKeySignalMessageStructure{
 		Version:         protocol.CurrentVersion,
 		RegistrationID:  alice.registrationID,
@@ -2042,7 +2042,7 @@ func TestProcessV3_MissingKyberCiphertext(t *testing.T) {
 }
 
 // TestProcessV3_LoadKyberPreKeyError verifies that processV3 propagates an
-// error from LoadKyberPreKey. This covers Session.go line 253.
+// error from LoadKyberPreKey. This covers the LoadKyberPreKey error branch.
 func TestProcessV3_LoadKyberPreKeyError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -2081,7 +2081,7 @@ func TestProcessV3_LoadKyberPreKeyError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Bob.Process fails because LoadKyberPreKey returns an error at line 253.
+	// Bob.Process fails because LoadKyberPreKey returns an error.
 	_, err = bob.sessionBuilder.Process(preKeyMsg)
 	if err == nil {
 		t.Fatal("expected error when LoadKyberPreKey fails")
@@ -2263,7 +2263,7 @@ func TestDecryptPreKeyMessage_StoresDestroyConsumedPreKeys(t *testing.T) {
 
 // TestProcessV3_InvalidKyberCiphertext verifies that processV3 returns an error
 // when the KyberCiphertext bytes are malformed (invalid key type prefix).
-// This covers Session.go line 266 (DeserializeCiphertext error).
+// This covers the DeserializeCiphertext error branch of processV3.
 func TestProcessV3_InvalidKyberCiphertext(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -2315,7 +2315,7 @@ func TestProcessV3_InvalidKyberCiphertext(t *testing.T) {
 // TestDecryptPreKeyMessage_BadInnerMessageMAC verifies that DecryptPreKeyMessage
 // returns an error when the inner SignalMessage has a corrupted ciphertext
 // (MAC mismatch). Process succeeds (key exchange OK), but DecryptWithRecordPreKey
-// fails on VerifyMac. This covers SessionCipher.go line 242.
+// fails on VerifyMac. This covers the MAC error of DecryptPreKeyMessage.
 func TestDecryptPreKeyMessage_BadInnerMessageMAC(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -2395,7 +2395,7 @@ func TestDecryptPreKeyMessage_BadInnerMessageMAC(t *testing.T) {
 }
 
 // TestDecryptStoredKey_BadMAC verifies the VerifyMac failure path for stored
-// skipped keys in decryptWithClonedState (lines 457-460). When Bob has stored
+// skipped keys in decryptWithClonedState. When Bob has stored
 // a skipped key for a counter and receives a message at that counter with a
 // corrupted ciphertext body, MAC verification fails.
 func TestDecryptStoredKey_BadMAC(t *testing.T) {
@@ -2490,7 +2490,7 @@ func TestDecryptStoredKey_BadMAC(t *testing.T) {
 
 	// Bob tries to decrypt corrupted msg0. The session has a stored key for
 	// counter 0 (stored when decrypting msg1). VerifyMac fails because
-	// CipherText was zeroed. This covers lines 457-460 in decryptWithClonedState.
+	// CipherText was zeroed. This covers the stored-key MAC check in decryptWithClonedState.
 	_, err = bobCipher.Decrypt(corruptedMsg0.WhisperMessage())
 	if err == nil {
 		t.Fatal("expected MAC verification error for corrupted stored-key message")
@@ -2498,7 +2498,7 @@ func TestDecryptStoredKey_BadMAC(t *testing.T) {
 }
 
 // TestSPQRNonDuplicateErrorFallthrough verifies that a SPQR error which is NOT
-// a duplicate error (e.g., ErrMaxJump) is returned directly at line 493 in
+// a duplicate error (e.g., ErrMaxJump) is returned directly by
 // decryptWithClonedState, rather than being converted to ErrDuplicateMessage.
 // This is triggered by setting MaxJump=1 in the SPQR state and attempting to
 // receive a message that jumps the SPQR counter by more than 1.
@@ -2599,7 +2599,7 @@ func TestSPQRNonDuplicateErrorFallthrough(t *testing.T) {
 
 	// Bob tries to decrypt the 3rd message (SPQR counter=2) when Bob expects
 	// counter=0. The jump of 2 exceeds MaxJump=1, so spqr.Recv returns ErrMaxJump.
-	// isSpqrDuplicateErr(ErrMaxJump) = false → line 493 is reached.
+	// isSpqrDuplicateErr(ErrMaxJump) = false → the error is returned unchanged.
 	_, err = bobCipher2.Decrypt(lastMsg)
 	if err == nil {
 		t.Fatal("expected error due to SPQR MaxJump exceeded")

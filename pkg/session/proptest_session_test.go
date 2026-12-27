@@ -32,7 +32,7 @@ package session_test
 //
 // Proptest mapping:
 //
-//	proptest_event_model_matches_legacy (line 2554)
+//	proptest_event_model_matches_legacy
 //	  → TestProptest_EventModelMatchesLegacy
 //	  Go invariant: any random sequence of bidirectional send/receive actions
 //	  produces correctly decrypted plaintexts. The Rust test compared a new
@@ -41,7 +41,7 @@ package session_test
 //	  FAITHFUL REPRODUCTION: partial — the new-vs-legacy comparison is not
 //	  reproducible; the session-correctness invariant is.
 //
-//	proptest_legacy_handover_to_new (line 2624)
+//	proptest_legacy_handover_to_new
 //	  → TestProptest_LegacyHandoverToNew
 //	  Go invariant: a random sequence of messages followed by a session
 //	  re-key followed by more messages all round-trip correctly. The Rust
@@ -49,13 +49,13 @@ package session_test
 //	  archive/re-establish continuity invariant.
 //	  FAITHFUL REPRODUCTION: partial — same justification as above.
 //
-//	proptest_delayed_message_via_previous_session (line 2745)
+//	proptest_delayed_message_via_previous_session
 //	  → TestProptest_DelayedMessageViaPreviousSession
 //	  FAITHFUL REPRODUCTION: complete — the scenario (encrypt on session A,
 //	  establish session B, then deliver the delayed session-A message) maps
 //	  1-to-1 to the Go session API.
 //
-//	proptest_ciphertext_equality (line 2997)
+//	proptest_ciphertext_equality
 //	  → TestProptest_CiphertextEquality
 //	  Go invariant: for any random sequence of bidirectional actions, every
 //	  encrypt call produces a ciphertext that the receiver can decrypt to
@@ -196,7 +196,7 @@ func (sp *sessionPair) recv(rt *rapid.T, fromAlice bool, ctBytes []byte) []byte 
 // ---- property tests ----
 
 // TestProptest_EventModelMatchesLegacy ports proptest_event_model_matches_legacy
-// (rust/protocol/src/session_management.rs:2554).
+// (rust/protocol/src/session_management.rs).
 //
 // Rust strategy: Vec<(bool, Event)> len 0..40 where Event ∈ {Archive, Snapshot,
 // Restore, Receive, Drop, Shuffle, Send{count}}.
@@ -245,7 +245,7 @@ func TestProptest_EventModelMatchesLegacy(t *testing.T) {
 }
 
 // TestProptest_LegacyHandoverToNew ports proptest_legacy_handover_to_new
-// (rust/protocol/src/session_management.rs:2624).
+// (rust/protocol/src/session_management.rs).
 //
 // Rust strategy: seed u64, legacy_actions Vec<(bool,bytes)> 1..10,
 // new_actions Vec<(bool,bytes)> 1..10. Runs legacy enc+dec then new enc+dec.
@@ -449,7 +449,7 @@ func TestProptest_LegacyHandoverToNew(t *testing.T) {
 
 // TestProptest_DelayedMessageViaPreviousSession ports
 // proptest_delayed_message_via_previous_session
-// (rust/protocol/src/session_management.rs:2745).
+// (rust/protocol/src/session_management.rs).
 //
 // Rust strategy: seed u64, pre_actions Vec<(bool,bytes)> 0..6,
 // post_actions Vec<(bool,bytes)> 0..6, delayed_plaintext bytes 1..64.
@@ -652,7 +652,7 @@ func TestProptest_DelayedMessageViaPreviousSession(t *testing.T) {
 }
 
 // TestProptest_CiphertextEquality ports proptest_ciphertext_equality
-// (rust/protocol/src/session_management.rs:2997).
+// (rust/protocol/src/session_management.rs).
 //
 // Rust strategy: seed u64, actions Vec<(bool,bytes)> 1..20. Runs new and
 // legacy encrypt from the same RNG clone and asserts byte-identical output.

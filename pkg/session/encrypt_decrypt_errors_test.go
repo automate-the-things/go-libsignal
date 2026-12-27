@@ -22,7 +22,7 @@ import (
 
 // TestEncrypt_StoreSessionError verifies that Encrypt returns an error when
 // the session store's StoreSession fails after successful encryption.
-// This exercises SessionCipher.go:237-239 (the StoreSession error path when
+// This exercises the StoreSession error branch of Encrypt (the path when
 // there is no unacknowledged pre-key message).
 func TestEncrypt_StoreSessionError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
@@ -104,7 +104,7 @@ func TestEncrypt_StoreSessionError(t *testing.T) {
 
 // TestEncrypt_IsTrustedIdentityError verifies that Encrypt returns an error
 // when the identity store's IsTrustedIdentity fails during the trust check.
-// This exercises SessionCipher.go:225-227 (IsTrustedIdentity error path).
+// This exercises the IsTrustedIdentity error branch of Encrypt.
 func TestEncrypt_IsTrustedIdentityError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -167,7 +167,7 @@ func TestEncrypt_IsTrustedIdentityError(t *testing.T) {
 
 // TestEncrypt_SaveIdentityError verifies that Encrypt returns an error when
 // the identity store's SaveIdentity fails after a successful trust check.
-// This exercises SessionCipher.go:232-234 (SaveIdentity error path).
+// This exercises the SaveIdentity error branch of Encrypt.
 func TestEncrypt_SaveIdentityError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -233,7 +233,7 @@ func TestEncrypt_SaveIdentityError(t *testing.T) {
 // TestDecryptAndGetKey_IsTrustedIdentityError verifies that DecryptAndGetKey
 // returns an error when the identity store's IsTrustedIdentity fails after
 // successful decryption.
-// This exercises SessionCipher.go:314-316.
+// This exercises the IsTrustedIdentity error branch of DecryptAndGetKey.
 func TestDecryptAndGetKey_IsTrustedIdentityError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -298,7 +298,7 @@ func TestDecryptAndGetKey_IsTrustedIdentityError(t *testing.T) {
 // TestDecryptAndGetKey_SaveIdentityError verifies that DecryptAndGetKey
 // returns an error when the identity store's SaveIdentity fails after
 // successful decryption and trust check.
-// This exercises SessionCipher.go:321-323.
+// This exercises the SaveIdentity error branch of DecryptAndGetKey.
 func TestDecryptAndGetKey_SaveIdentityError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -364,7 +364,7 @@ func TestDecryptAndGetKey_SaveIdentityError(t *testing.T) {
 // TestDecryptAndGetKey_StoreSessionError verifies that DecryptAndGetKey
 // returns an error when the session store's StoreSession fails after successful
 // decryption.
-// This exercises SessionCipher.go:327-329.
+// This exercises the StoreSession error branch of DecryptAndGetKey.
 func TestDecryptAndGetKey_StoreSessionError(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 	alice := newTestUser(t, "Alice", 1, serializer)
@@ -430,7 +430,7 @@ func TestDecryptAndGetKey_StoreSessionError(t *testing.T) {
 
 // TestDecryptAndGetKey_WithAddressBinding verifies the VerifyMacWithAddresses
 // code path when both localAddress and remoteAddress are set on the cipher.
-// This exercises SessionCipher.go:578-585 (the address-bound MAC verification).
+// This exercises the address-bound MAC verification in decryption.
 //
 // UUID-format names are required so SerializeAddresses can embed the binding
 // field (proto field 6) into the SignalMessage, matching Rust's behavior.
@@ -491,7 +491,7 @@ func TestDecryptAndGetKey_WithAddressBinding(t *testing.T) {
 	}
 
 	// Alice decrypts with address binding — exercises VerifyMacWithAddresses
-	// at SessionCipher.go:578-582.
+	// on the success path.
 	aliceCipherDecrypt := session.NewCipherWithLocalAddress(alice.sessionBuilder, alice.address, bob.address)
 	plaintext, _, err := aliceCipherDecrypt.DecryptAndGetKey(replySignal)
 	if err != nil {
@@ -504,7 +504,7 @@ func TestDecryptAndGetKey_WithAddressBinding(t *testing.T) {
 
 // TestDecryptAndGetKey_WithAddressBinding_BadMAC verifies that
 // VerifyMacWithAddresses returns an error when the address mismatch is detected.
-// This exercises SessionCipher.go:582-585.
+// This exercises the address-mismatch error of the address-bound MAC check.
 //
 // Valid ServiceId (UUID) format addresses are used so that SerializeAddresses
 // embeds address binding in the message. Alice decrypts using a wrong local
@@ -565,7 +565,7 @@ func TestDecryptAndGetKey_WithAddressBinding_BadMAC(t *testing.T) {
 
 	// Alice decrypts using charlieAddr as her local address — different from aliceAddr.
 	// SerializeAddresses(charlieAddr, bobAddr) != message's (bobAddr, aliceAddr),
-	// so VerifyMacWithAddresses detects the mismatch at SessionCipher.go:578-585.
+	// so VerifyMacWithAddresses detects the mismatch.
 	aliceCipherWrongLocal := session.NewCipherWithLocalAddress(alice.sessionBuilder, charlieAddr, bobAddr)
 	_, _, err = aliceCipherWrongLocal.DecryptAndGetKey(replySignal)
 	if err == nil {

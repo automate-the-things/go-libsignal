@@ -1,6 +1,6 @@
 // Interop test for zkgroup credential MAC bytes parity.
 //
-// Source: rust/zkgroup/src/crypto/credentials.rs:425-509
+// Source: rust/zkgroup/src/crypto/credentials.rs
 // at Rust libsignal commit 98915c442d.
 //
 // Rust's test_mac() pins the 160-byte bincode serialization of a

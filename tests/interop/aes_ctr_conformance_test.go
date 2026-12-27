@@ -8,7 +8,7 @@
 //
 // The test drives pkg/cipher.NewAES256CTR, which mirrors Rust's
 // Aes256Ctr32::from_key(key, nonce, init_ctr).
-// Rust source: rust/crypto/src/aes_ctr.rs:35-45
+// Rust source: rust/crypto/src/aes_ctr.rs
 
 package interop
 

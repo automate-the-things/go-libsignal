@@ -14,16 +14,16 @@ package tests
 // ported from rust/protocol/tests/session.rs at commit 98915c442d.
 //
 // Scenarios already covered by session_test.go:
-//   - TestSessionBuilder       → test_basic_prekey (session.rs:30)
-//   - TestSessionRoundtrip     → run_session_interaction (session.rs:2576)
+//   - TestSessionBuilder       → test_basic_prekey (session.rs)
+//   - TestSessionRoundtrip     → run_session_interaction (session.rs)
 //   - TestSessionOutOfOrder    → out-of-order receive (session.rs context)
 //
 // New scenarios ported here:
-//   - TestSession_BadSignedPreKeySignature → test_bad_signed_pre_key_signature (session.rs:399)
-//   - TestSession_OptionalOneTimePrekey    → test_optional_one_time_prekey (session.rs:696)
-//   - TestSession_ZeroPreKeyID            → test_zero_is_a_valid_prekey_id (session.rs:2005)
-//   - TestSession_BadMessageBundle        → test_bad_message_bundle (session.rs:596)
-//   - TestSession_DuplicateMessageRejected→ test_duplicate_message_error_returned (session.rs:3194)
+//   - TestSession_BadSignedPreKeySignature → test_bad_signed_pre_key_signature (session.rs)
+//   - TestSession_OptionalOneTimePrekey    → test_optional_one_time_prekey (session.rs)
+//   - TestSession_ZeroPreKeyID            → test_zero_is_a_valid_prekey_id (session.rs)
+//   - TestSession_BadMessageBundle        → test_bad_message_bundle (session.rs)
+//   - TestSession_DuplicateMessageRejected→ test_duplicate_message_error_returned (session.rs)
 
 import (
 	"testing"
@@ -38,7 +38,7 @@ import (
 // TestSession_BadSignedPreKeySignature verifies that a PreKeyBundle with a
 // corrupted signed-pre-key signature is rejected by ProcessBundle.
 //
-// Mirrors rust/protocol/tests/session.rs:399 (test_bad_signed_pre_key_signature).
+// Mirrors rust/protocol/tests/session.rs (test_bad_signed_pre_key_signature).
 // The Rust test tries all 512 single-bit flips in the signature; here we
 // flip one bit (byte 0 MSB) and verify rejection, then confirm the good
 // bundle is still accepted.
@@ -84,7 +84,7 @@ func TestSession_BadSignedPreKeySignature(t *testing.T) {
 // TestSession_OptionalOneTimePrekey verifies that a session can be established
 // using a bundle that has no one-time PreKey (only signed PreKey + Kyber key).
 //
-// Mirrors rust/protocol/tests/session.rs:696 (test_optional_one_time_prekey).
+// Mirrors rust/protocol/tests/session.rs (test_optional_one_time_prekey).
 func TestSession_OptionalOneTimePrekey(t *testing.T) {
 	serializer := newSerializer()
 	alice := newUser("Alice", 1, serializer)
@@ -144,7 +144,7 @@ func TestSession_OptionalOneTimePrekey(t *testing.T) {
 // TestSession_ZeroPreKeyID verifies that a bundle with prekey ID 0 is valid
 // and that a session can be established with it.
 //
-// Mirrors rust/protocol/tests/session.rs:2005 (test_zero_is_a_valid_prekey_id).
+// Mirrors rust/protocol/tests/session.rs (test_zero_is_a_valid_prekey_id).
 func TestSession_ZeroPreKeyID(t *testing.T) {
 	serializer := newSerializer()
 	alice := newUser("Alice", 1, serializer)
@@ -212,7 +212,7 @@ func TestSession_ZeroPreKeyID(t *testing.T) {
 // without consuming the prekey, and that the original valid ciphertext is still
 // decryptable afterward.
 //
-// Mirrors rust/protocol/tests/session.rs:596 (test_bad_message_bundle).
+// Mirrors rust/protocol/tests/session.rs (test_bad_message_bundle).
 func TestSession_BadMessageBundle(t *testing.T) {
 	serializer := newSerializer()
 	alice := newUser("Alice", 1, serializer)
@@ -274,7 +274,7 @@ func TestSession_BadMessageBundle(t *testing.T) {
 // TestSession_DuplicateMessageRejected verifies that decrypting the same
 // PreKeySignalMessage twice returns an error on the second attempt.
 //
-// Mirrors rust/protocol/tests/session.rs:3194 (test_duplicate_message_error_returned).
+// Mirrors rust/protocol/tests/session.rs (test_duplicate_message_error_returned).
 // In Rust, the duplicate check applies to any message type; here we exercise it
 // via PreKeySignalMessage since Alice's first outbound message after ProcessBundle
 // is always a PreKeySignalMessage (the session is unacknowledged).

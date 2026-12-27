@@ -4,7 +4,7 @@ package session_test
 
 // chain_jump_test.go — ports test_chain_jump_over_limit from the Rust upstream.
 //
-// Rust source: rust/protocol/tests/session.rs:245
+// Rust source: rust/protocol/tests/session.rs, test_chain_jump_over_limit
 // Rust commit: 98915c44
 //
 // Scenario:
@@ -16,7 +16,7 @@ package session_test
 //   exceeds the maxFutureMessages cap of 25,000. The decrypt must return
 //   session.ErrTooFarIntoFuture.
 //
-// Constant (rust/protocol/src/consts.rs:8):
+// Constant (rust/protocol/src/consts.rs):
 //   pub const MAX_FORWARD_JUMPS: usize = 25_000;
 //
 // The Go equivalent is maxFutureMessages = 25000 in pkg/session/SessionCipher.go.
@@ -35,11 +35,11 @@ import (
 )
 
 // maxForwardJumps mirrors the Rust constant MAX_FORWARD_JUMPS = 25_000
-// (rust/protocol/src/consts.rs:8) and Go's maxFutureMessages in SessionCipher.go.
+// (rust/protocol/src/consts.rs) and Go's maxFutureMessages in SessionCipher.go.
 const maxForwardJumps = 25_000
 
 // TestRust_ChainJumpOverLimit ports test_chain_jump_over_limit
-// (rust/protocol/tests/session.rs:245).
+// (rust/protocol/tests/session.rs).
 //
 // Alice sends MAX_FORWARD_JUMPS+1 messages that Bob never decrypts, then sends
 // one more. Bob's attempt to decrypt that final message must fail with
@@ -49,7 +49,7 @@ func TestRust_ChainJumpOverLimit(t *testing.T) {
 	serializer := serialize.NewJSONSerializer()
 
 	// Addresses mirror the Rust test literals.
-	// Rust source: rust/protocol/tests/session.rs:261-263
+	// Rust source: the address literals of test_chain_jump_over_limit
 	alice := newTestUser(t, "+14151111111", 1, serializer)
 	bob := newTestUser(t, "+14151111112", 1, serializer)
 

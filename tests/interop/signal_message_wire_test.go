@@ -1,6 +1,6 @@
 // Conformance test: SignalMessage wire-format parity vs Rust libsignal.
 //
-// Rust source: rust/protocol/src/protocol.rs:79 SignalMessage::new (libsignal v0.92.2)
+// Rust source: rust/protocol/src/protocol.rs SignalMessage::new (libsignal v0.92.2)
 //
 // Loads the Rust-emitted wire/signal_message.json fixture and verifies:
 //  1. NewSignalMessageFromBytes parses the serialized bytes without error.

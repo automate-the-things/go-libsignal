@@ -14,13 +14,13 @@ package session_test
 // from rust/protocol/tests/session.rs and rust/protocol/tests/groups.rs that
 // are not already covered by the existing Go session/groups test suites.
 //
-// Ported Rust tests (by file:line):
-//   test_repeat_bundle_message  (session.rs:461) → TestRust_RepeatBundleMessage
-//   test_bad_message_bundle     (session.rs:595) → TestRust_BadMessageBundle
-//   group_no_send_session       (groups.rs:18)   → TestRust_GroupNoSendSession
-//   group_no_recv_session       (groups.rs:43)   → TestRust_GroupNoRecvSession
-//   group_basic_encrypt_decrypt (groups.rs:90)   → TestRust_GroupBasicEncryptDecrypt
-//   group multi-sender scenario (groups.rs:146+) → TestRust_GroupMultipleSenders
+// Ported Rust tests (by file and test name):
+//   test_repeat_bundle_message  (session.rs) → TestRust_RepeatBundleMessage
+//   test_bad_message_bundle     (session.rs) → TestRust_BadMessageBundle
+//   group_no_send_session       (groups.rs)  → TestRust_GroupNoSendSession
+//   group_no_recv_session       (groups.rs)  → TestRust_GroupNoRecvSession
+//   group_basic_encrypt_decrypt (groups.rs)  → TestRust_GroupBasicEncryptDecrypt
+//   group multi-sender scenario (groups.rs)  → TestRust_GroupMultipleSenders
 //
 // Rust constants used verbatim:
 //   original_message = "L'homme est condamné à être libre"
@@ -39,11 +39,11 @@ import (
 
 // rustOriginalMessage is the verbatim message constant used in the Rust
 // session integration tests.
-// Rust source: rust/protocol/tests/session.rs:507
+// Rust source: rust/protocol/tests/session.rs (the ORIGINAL_MESSAGE text)
 const rustOriginalMessage = "L'homme est condamné à être libre"
 
 // rustDistributionID is the fixed UUID bytes used in the Rust group tests.
-// Rust source: rust/protocol/tests/groups.rs:97
+// Rust source: rust/protocol/tests/groups.rs (the fixed distribution ID)
 // UUID: d1d1d1d1-7000-11eb-b32a-33b8a8a487a6
 var rustDistributionID = [16]byte{
 	0xd1, 0xd1, 0xd1, 0xd1,
@@ -79,7 +79,7 @@ func (s *rustGroupSenderKeyStore) LoadSenderKey(name *protocol.SenderKeyName) (*
 // ---- Session integration tests ----
 
 // TestRust_RepeatBundleMessage ports test_repeat_bundle_message
-// (rust/protocol/tests/session.rs:461).
+// (rust/protocol/tests/session.rs).
 //
 // Alice generates two PreKey messages (msg1, msg2) from the SAME pre-key
 // session state before Bob has replied to either. Bob decrypts msg1,
@@ -185,7 +185,7 @@ func TestRust_RepeatBundleMessage(t *testing.T) {
 }
 
 // TestRust_BadMessageBundle ports test_bad_message_bundle
-// (rust/protocol/tests/session.rs:595).
+// (rust/protocol/tests/session.rs).
 //
 // Alice sends a PreKey message. The wire bytes are corrupted (one bit flip
 // near the end). Bob must reject the corrupted form. The original uncorrupted
@@ -237,7 +237,7 @@ func TestRust_BadMessageBundle(t *testing.T) {
 		// decrypt therefore leaves Bob's stored session and pre-keys untouched,
 		// so no manual reset is needed before retrying the original message.
 		// Mirrors Rust process_prekey_signal_message, which rolls back on
-		// failure (rust/protocol/src/session.rs:595).
+		// failure (rust/protocol/src/session.rs).
 		bobCipher := session.NewCipher(bob.sessionBuilder, alice.address)
 		if _, _, decErr := bobCipher.DecryptPreKeyMessage(bob.sessionBuilder, corruptedMsg); decErr == nil {
 			t.Fatal("corrupted prekey message should have been rejected at decrypt")
@@ -267,7 +267,7 @@ func TestRust_BadMessageBundle(t *testing.T) {
 
 // ---- Group cipher integration tests ----
 
-// TestRust_GroupNoSendSession ports group_no_send_session (groups.rs:18).
+// TestRust_GroupNoSendSession ports group_no_send_session (groups.rs).
 //
 // Encrypting without creating a sender key session must return an error.
 // Uses the fixed Rust distribution UUID as the group identity.
@@ -288,7 +288,7 @@ func TestRust_GroupNoSendSession(t *testing.T) {
 	}
 }
 
-// TestRust_GroupNoRecvSession ports group_no_recv_session (groups.rs:43).
+// TestRust_GroupNoRecvSession ports group_no_recv_session (groups.rs).
 //
 // Decrypting without having processed the SKDM must fail with an error
 // (the record is nil / not found in the store).
@@ -338,7 +338,7 @@ func TestRust_GroupNoRecvSession(t *testing.T) {
 }
 
 // TestRust_GroupBasicEncryptDecrypt ports group_basic_encrypt_decrypt
-// (groups.rs:90).
+// (groups.rs).
 //
 // Full group cipher round-trip using the Rust test literals:
 //
@@ -399,7 +399,7 @@ func TestRust_GroupBasicEncryptDecrypt(t *testing.T) {
 }
 
 // TestRust_GroupMultipleSenders ports the multi-sender group scenario from
-// groups.rs (the sealed_sender and large_messages tests, ~line 146+).
+// groups.rs (the sealed_sender and large_messages tests).
 //
 // Alice creates a SKDM. Both Bob and Carol process it independently.
 // Alice encrypts once. Both Bob and Carol must be able to decrypt the
