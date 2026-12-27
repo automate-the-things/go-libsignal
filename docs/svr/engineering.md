@@ -28,7 +28,7 @@ The caller calls `Zeroize()` when done. No servers, or zero tries, returns `ErrB
 | 2 | `restore1.Restore2(responses1, handshakeHashes)` | `*Restore2Result` with `Requests` and `TriesRemaining` |
 | 3 | `restore2.Restore(responses2)` | the output key, a `*secret.Secret` |
 
-`Restore1` and `Restore2Result` each have `Zeroize()`. The number of responses must match the number of servers, or the call returns `ErrNumServers`.
+`Restore1` and `Restore2Result` each have `Zeroize()`. The number of responses, and of handshake hashes in `Restore2`, must match the number of servers, or the call returns `ErrNumServers`.
 
 `Restore2` counts remaining tries from responses that used a try, which are those with status OK or ERROR. If a status is not OK, it returns `ErrRestoreFailed` with the remaining tries, or `ErrBadResponseStatus` when no response reports tries. It selects the lowest version that every server has, and returns `ErrNoUsableVersion` when there is none.
 
@@ -94,7 +94,7 @@ An empty PIN returns `ErrEmptyPIN`. An empty master secret returns `ErrBadData`.
 
 - The uniform input, the authentication secret, the encryption secret and the KDF input are kept in guarded memory and destroyed after use.
 - The OPRF key, its shares, the zero shares and the commitment scalars are zeroized. `zeroScalar` uses `runtime.KeepAlive`, so the compiler cannot remove the write.
-- `bytesXORingTo` zeroizes its temporary buffers. The encryption shares also exist in the serialized requests, which are not zeroized until `Zeroize()`.
+- `bytesXORingTo` zeroizes its temporary buffers. The shares of a backup also exist in the serialized requests. `OPRFBackup4.Zeroize()` destroys only `Output`, so the caller must overwrite `Requests` after it sends them.
 - During a restore the encryption shares are joined in an ordinary buffer, and the result moves to guarded memory.
 
 ## Protocol errors
@@ -103,11 +103,11 @@ An empty PIN returns `ErrEmptyPIN`. An empty master secret returns `ErrBadData`.
 
 | Sentinel | Condition |
 |---|---|
-| `ErrBadData` | invalid protobuf data or argument |
-| `ErrBadResponse` | an unexpected or missing response |
+| `ErrBadData` | an argument is not valid, a response of a backup or a query is not the expected message, or a response of a rotation does not parse |
+| `ErrBadResponse` | a response of a restore does not parse or has unexpected content, or a response of a rotation is not the expected message |
 | `ErrBadResponseStatus` | a response status is not OK |
 | `ErrRestoreFailed` | the restore failed; the error holds the remaining tries |
-| `ErrNumServers` | the number of responses does not match the number of servers |
+| `ErrNumServers` | the number of responses or handshake hashes does not match the number of servers |
 | `ErrNoUsableVersion` | no version is common to all servers |
 | `ErrEmptyPIN` | the PIN or password is empty |
 | `ErrHKDFExpansion` | HKDF failed |
@@ -136,7 +136,7 @@ The caller implements two interfaces:
 - `SvrBConnector.Connect(ctx)` returns one `SvrBConnectionResult` for each server, with either a transport or an error. The results must be in the order of `serverIDs`, because the client matches requests to transports by position.
 - `SvrBTransport` has `SendBytes`, `ReceiveBytes`, `HandshakeHash` and `Close`. It encrypts and decrypts through the Noise session of the attested connection. `HandshakeHash` returns the hash of that handshake.
 
-Each operation opens new connections, sends one request to each server in parallel, and closes the connections. Errors from closing are ignored. `BackupConnectionDelay` (50 ms) is a suggested delay between connection attempts for the connector; the client does not apply it.
+Each operation except `Prepare` opens new connections, sends its request to all servers in parallel, and closes the connections. `Restore` does this with two requests for each server, one after the other, on the same connections. Errors from closing are ignored. `BackupConnectionDelay` (50 ms) is a suggested delay between connection attempts for the connector; the client does not apply it.
 
 ### Client errors
 
@@ -148,12 +148,12 @@ Every method returns an `*SvrBError`, except `Prepare`, which returns the error 
 | `SvrBErrorAllConnectionAttemptsFailed` | the connector returned an error |
 | `SvrBErrorAttestation` | the attestation failed |
 | `SvrBErrorService` | a send or receive failed |
-| `SvrBErrorProtocol` | a response is missing or invalid, or the restore failed with no tries left |
+| `SvrBErrorProtocol` | a response is missing or invalid, a status is not OK and no other kind applies, the restore failed with no tries left, or the password of `Restore` is empty |
 | `SvrBErrorRateLimited` | the server limits requests; `RetryAfter` is set |
 | `SvrBErrorRestoreFailed` | the restore failed and tries are left; `TriesRemaining` is set |
-| `SvrBErrorDataMissing` | the server has no backup |
+| `SvrBErrorDataMissing` | a server has no backup. `Restore` returns `SvrBErrorRestoreFailed` or `SvrBErrorProtocol` instead when another server reports its remaining tries |
 | `SvrBErrorDecryption`, `SvrBErrorMetadataInvalid`, `SvrBErrorPreviousBackupDataInvalid` | defined for callers; the client does not return them |
 
-`SvrBErrorAttestation` and `SvrBErrorRateLimited` occur only when the connector sets `Err` of the `SvrBConnectionResult` directly to an `*SvrError`. Any other error, and an `*SvrError` that is wrapped, becomes `SvrBErrorConnect`.
+The connector can also cause `SvrBErrorService`, `SvrBErrorProtocol` and `SvrBErrorAllConnectionAttemptsFailed` with an `*SvrError` of the matching kind. `SvrBErrorAttestation` and `SvrBErrorRateLimited` occur only when the connector sets `Err` of the `SvrBConnectionResult` directly to an `*SvrError`. Any other error, and an `*SvrError` that is wrapped, becomes `SvrBErrorConnect`.
 
 When several servers fail, the client returns the first error in server order. The kinds have an order of severity in `prioritizeError`, which the client does not use. From highest to lowest it is: previous backup data invalid, metadata invalid, decryption, attestation, protocol, rate limited, service, connect, all connection attempts failed, restore failed, data missing.
