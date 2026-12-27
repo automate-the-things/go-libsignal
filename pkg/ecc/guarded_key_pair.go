@@ -1,14 +1,11 @@
 package ecc
 
 import (
-	"crypto/rand"
 	"fmt"
-	"io"
 
 	"github.com/jeremyhahn/go-libsignal/pkg/crypto/keyops"
 	crypto "github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
 	"github.com/jeremyhahn/go-libsignal/pkg/util/crypto/secret"
-	"golang.org/x/crypto/curve25519"
 )
 
 // GuardedECKeyPair holds an EC public key and a locked-memory-protected private key.
@@ -69,11 +66,7 @@ func (g *GuardedECKeyPair) ZeroizePrivateKey() {
 // GenerateGuardedKeyPair generates a random Curve25519 key pair with the
 // private key stored in locked memory.
 //
-// Uses the same clamping logic as GenerateKeyPair:
-//
-//	private[0] &= 248
-//	private[31] &= 127
-//	private[31] |= 64
+// The key is generated and clamped in the same way as in GenerateKeyPair.
 func GenerateGuardedKeyPair() (kp *GuardedECKeyPair, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -82,22 +75,10 @@ func GenerateGuardedKeyPair() (kp *GuardedECKeyPair, err error) {
 		}
 	}()
 
-	// Generate 32 bytes of random data for the private key.
-	var private [32]byte
-	_, readErr := io.ReadFull(rand.Reader, private[:])
-	if readErr != nil {
+	var private, public [32]byte
+	if readErr := fillCurve25519KeyPair(&private, &public); readErr != nil {
 		return nil, &ErrGeneratingKeyMaterial{Err: readErr}
 	}
-
-	// Apply Curve25519 clamping (same as Curve.go:GenerateKeyPair).
-	// http://cr.yp.to/ecdh.html
-	private[0] &= 248
-	private[31] &= 127
-	private[31] |= 64
-
-	// Derive the public key before moving private key into guarded memory.
-	var public [32]byte
-	curve25519.ScalarBaseMult(&public, &private)
 
 	// Move the private key into guarded memory (zeroizes the source array).
 	guardedPriv, allocErr := secret.NewSecret32(private)

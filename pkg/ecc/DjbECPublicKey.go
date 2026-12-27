@@ -24,7 +24,7 @@ func NewDjbECPublicKey(publicKey [32]byte) *DjbECPublicKey {
 	return &key
 }
 
-// DjbECPublicKey implements the ECPublicKey interface and uses Curve25519.
+// DjbECPublicKey implements the ECPublicKeyable interface and uses Curve25519.
 type DjbECPublicKey struct {
 	publicKey [32]byte
 }
