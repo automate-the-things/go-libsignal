@@ -130,12 +130,11 @@ func (s *memSessionStore) DeleteAllSessions() error {
 }
 
 type memKyberPreKeyStore struct {
-	store  map[uint32]*record.KyberPreKey
-	marked map[uint32]bool
+	store map[uint32]*record.KyberPreKey
 }
 
 func newMemKyberPreKeyStore() *memKyberPreKeyStore {
-	return &memKyberPreKeyStore{store: make(map[uint32]*record.KyberPreKey), marked: make(map[uint32]bool)}
+	return &memKyberPreKeyStore{store: make(map[uint32]*record.KyberPreKey)}
 }
 func (s *memKyberPreKeyStore) LoadKyberPreKey(id uint32) (*record.KyberPreKey, error) {
 	return s.store[id], nil
@@ -144,8 +143,7 @@ func (s *memKyberPreKeyStore) StoreKyberPreKey(id uint32, r *record.KyberPreKey)
 	s.store[id] = r
 	return nil
 }
-func (s *memKyberPreKeyStore) MarkKyberPreKeyUsed(id uint32, _ uint32, _ ecc.ECPublicKeyable) error {
-	s.marked[id] = true
+func (s *memKyberPreKeyStore) MarkKyberPreKeyUsed(_ uint32, _ uint32, _ ecc.ECPublicKeyable) error {
 	return nil
 }
 func (s *memKyberPreKeyStore) ContainsKyberPreKey(id uint32) (bool, error) {

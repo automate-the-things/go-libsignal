@@ -6,7 +6,7 @@
 //  3. Generate identity keys for Alice (sender) and Bob (recipient).
 //  4. Alice establishes a session with Bob via X3DH (ProcessBundle).
 //  5. Create a SenderCertificate for Alice, signed by the server key.
-//  6. Alice encrypts using SealedSenderEncrypt — Bob's identity is hidden from the server.
+//  6. Alice encrypts using SealedSenderEncrypt — Alice's (the sender's) identity is hidden from the server.
 //  7. Bob decrypts using SealedSenderDecryptWithKyber and recovers the plaintext + sender UUID.
 //
 // Run: GOWORK=off go run ./examples/sealed-sender/
@@ -57,16 +57,6 @@ func (s *memIdentityStore) IsTrustedIdentity(addr *protocol.SignalAddress, key *
 }
 func (s *memIdentityStore) GetIdentity(addr *protocol.SignalAddress) (*identity.Key, error) {
 	return s.trusted[addr.String()], nil
-}
-
-// GetIdentityKey implements the optional sessionIdentityStore interface used
-// internally by SealedSenderDecryptToUSMC to look up remote identity keys.
-func (s *memIdentityStore) GetIdentityKey(addr *protocol.SignalAddress) (ecc.ECPublicKeyable, error) {
-	k := s.trusted[addr.String()]
-	if k != nil {
-		return k.PublicKey(), nil
-	}
-	return nil, nil
 }
 
 type memPreKeyStore struct{ store map[uint32]*record.PreKey }
@@ -142,12 +132,11 @@ func (s *memSessionStore) DeleteAllSessions() error {
 }
 
 type memKyberPreKeyStore struct {
-	store  map[uint32]*record.KyberPreKey
-	marked map[uint32]bool
+	store map[uint32]*record.KyberPreKey
 }
 
 func newMemKyberPreKeyStore() *memKyberPreKeyStore {
-	return &memKyberPreKeyStore{store: make(map[uint32]*record.KyberPreKey), marked: make(map[uint32]bool)}
+	return &memKyberPreKeyStore{store: make(map[uint32]*record.KyberPreKey)}
 }
 func (s *memKyberPreKeyStore) LoadKyberPreKey(id uint32) (*record.KyberPreKey, error) {
 	return s.store[id], nil
@@ -156,8 +145,7 @@ func (s *memKyberPreKeyStore) StoreKyberPreKey(id uint32, r *record.KyberPreKey)
 	s.store[id] = r
 	return nil
 }
-func (s *memKyberPreKeyStore) MarkKyberPreKeyUsed(id uint32, _ uint32, _ ecc.ECPublicKeyable) error {
-	s.marked[id] = true
+func (s *memKyberPreKeyStore) MarkKyberPreKeyUsed(_ uint32, _ uint32, _ ecc.ECPublicKeyable) error {
 	return nil
 }
 func (s *memKyberPreKeyStore) ContainsKyberPreKey(id uint32) (bool, error) {
