@@ -27,8 +27,6 @@ import (
 	"encoding"
 	"hash"
 
-	_ "crypto/sha512" // registers crypto.SHA512
-
 	utilcrypto "github.com/jeremyhahn/go-libsignal/pkg/util/crypto"
 )
 
@@ -36,7 +34,8 @@ const (
 	// DigestLength is the MAC output length for the default SHA-256 hash (32 bytes).
 	DigestLength = sha256.Size
 
-	// MinChunkSize is the minimum allowed chunk size (64 KB).
+	// MinChunkSize is the recommended minimum chunk size (64 KB). It is not
+	// enforced; only sizes <= 0 are rejected.
 	MinChunkSize = 64 * 1024
 
 	// MaxChunkSize is the maximum allowed chunk size (2 MB).
@@ -137,19 +136,17 @@ func (h *clonableHMAC) cloneAndFinalize() []byte {
 		panic("incrementalmac: failed to unmarshal inner hash state: " + err.Error())
 	}
 
-	innerDigest := clone.Sum(nil)
-
-	// Outer pass: H(opad || innerDigest).
-	out := h.params.newHash()
-	out.Write(h.outer)
-	out.Write(innerDigest)
-	return out.Sum(nil)
+	return h.outerPass(clone.Sum(nil))
 }
 
-// sum finalizes the inner hash and completes the outer pass.
-// This consumes the inner hash state.
+// sum returns the HMAC digest of all data written so far. The inner hash
+// state is not modified.
 func (h *clonableHMAC) sum() []byte {
-	innerDigest := h.inner.Sum(nil)
+	return h.outerPass(h.inner.Sum(nil))
+}
+
+// outerPass computes H(opad || innerDigest).
+func (h *clonableHMAC) outerPass(innerDigest []byte) []byte {
 	out := h.params.newHash()
 	out.Write(h.outer)
 	out.Write(innerDigest)
@@ -209,24 +206,31 @@ func (inc *Incremental) Update(data []byte) (int, error) {
 		return 0, ErrAlreadyFinalized
 	}
 	produced := 0
-	for len(data) > 0 {
-		n := inc.unused
-		if len(data) < n {
-			n = len(data)
-		}
+	err := inc.feed(data, func() error {
+		inc.macs = append(inc.macs, inc.hmac.cloneAndFinalize())
+		produced++
+		return nil
+	})
+	return produced, err
+}
 
+// feed writes data to the HMAC and calls onChunk each time a chunk is
+// complete. An error from onChunk stops processing at that boundary.
+func (inc *Incremental) feed(data []byte, onChunk func() error) error {
+	for len(data) > 0 {
+		n := min(inc.unused, len(data))
 		inc.hmac.Write(data[:n])
 		data = data[n:]
 		inc.unused -= n
 
 		if inc.unused == 0 {
-			digest := inc.hmac.cloneAndFinalize()
-			inc.macs = append(inc.macs, digest)
-			produced++
+			if err := onChunk(); err != nil {
+				return err
+			}
 			inc.unused = inc.chunkSize
 		}
 	}
-	return produced, nil
+	return nil
 }
 
 // Finalize completes the MAC computation. It always produces one final MAC
@@ -309,9 +313,6 @@ func NewValidatingWithHash(key []byte, chunkSize int, macs [][]byte, h gocrypto.
 // since that indicates a structural error that prevents further
 // validation.
 //
-// Only bytes from chunks with matching MACs contribute to the
-// validated byte count.
-//
 // Deprecated: Use UpdateValidated which also returns the count of validated
 // bytes, matching Rust's Validating::update -> Result<usize, MacError>.
 func (v *Validating) Update(data []byte) error {
@@ -329,29 +330,21 @@ func (v *Validating) Update(data []byte) error {
 // ErrMACMismatch is returned (with validated=0) if any chunk MAC mismatches.
 func (v *Validating) UpdateValidated(data []byte) (validated int, err error) {
 	var mismatch bool
-	for len(data) > 0 {
-		n := v.inc.unused
-		if len(data) < n {
-			n = len(data)
+	err = v.inc.feed(data, func() error {
+		if v.idx >= len(v.macs) {
+			return ErrTooFewMACs
 		}
-
-		v.inc.hmac.Write(data[:n])
-		data = data[n:]
-		v.inc.unused -= n
-
-		if v.inc.unused == 0 {
-			if v.idx >= len(v.macs) {
-				return 0, ErrTooFewMACs
-			}
-			digest := v.inc.hmac.cloneAndFinalize()
-			if subtle.ConstantTimeCompare(digest, v.macs[v.idx]) != 1 {
-				mismatch = true
-			} else {
-				validated += v.inc.chunkSize
-			}
-			v.idx++
-			v.inc.unused = v.inc.chunkSize
+		digest := v.inc.hmac.cloneAndFinalize()
+		if subtle.ConstantTimeCompare(digest, v.macs[v.idx]) != 1 {
+			mismatch = true
+		} else {
+			validated += v.inc.chunkSize
 		}
+		v.idx++
+		return nil
+	})
+	if err != nil {
+		return 0, err
 	}
 	if mismatch {
 		return 0, ErrMACMismatch
@@ -367,9 +360,6 @@ func (v *Validating) UpdateValidated(data []byte) (validated int, err error) {
 //
 // Returns ErrMACMismatch if the final MAC does not match.
 // Returns ErrTooFewMACs or ErrUnconsumedMACs for structural errors.
-//
-// Deprecated: Use UpdateValidated/FinalizeValidated together for full parity
-// with Rust's byte-count return semantics.
 func (v *Validating) FinalizeValidated() (pending int, err error) {
 	remaining := len(v.macs) - v.idx
 	if remaining != 1 {
