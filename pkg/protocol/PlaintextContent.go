@@ -31,8 +31,9 @@ func NewPlaintextContent(body []byte) *PlaintextContent {
 }
 
 // NewPlaintextContentFromBytes parses a previously serialized PlaintextContent.
-// The bytes must begin with the 0xC0 identifier byte; otherwise an
-// UnrecognizedMessageVersionError is returned, matching Rust's TryFrom.
+// The bytes must begin with the 0xC0 identifier byte; otherwise an error
+// matching ErrUnrecognizedVersion is returned, matching Rust's TryFrom. Empty
+// input returns a ContentTooShortError. The bytes are copied.
 func NewPlaintextContentFromBytes(serialized []byte) (*PlaintextContent, error) {
 	if len(serialized) < 1 {
 		return nil, &ContentTooShortError{MessageType: "plaintext content"}
@@ -48,6 +49,7 @@ func NewPlaintextContentFromBytes(serialized []byte) (*PlaintextContent, error) 
 // Body returns the bytes after the identifier byte, including the trailing
 // 0x80 padding-boundary. Mirrors Rust's PlaintextContent::body which is fed
 // directly into extract_decryption_error_message_from_serialized_content.
+// The slice shares the internal buffer and must not be modified.
 func (p *PlaintextContent) Body() []byte {
 	if len(p.serialized) < 1 {
 		return nil
@@ -55,7 +57,8 @@ func (p *PlaintextContent) Body() []byte {
 	return p.serialized[1:]
 }
 
-// Serialize returns the full serialized form including the version byte.
+// Serialize returns the full serialized form including the identifier byte.
+// The slice shares the internal buffer and must not be modified.
 func (p *PlaintextContent) Serialize() ([]byte, error) {
 	return p.serialized, nil
 }

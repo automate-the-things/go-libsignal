@@ -57,7 +57,8 @@ func NewSenderKeyMessageFromBytes(serialized []byte,
 }
 
 // NewSenderKeyMessageFromStruct returns a Signal Ciphertext message from the
-// given serializable structure.
+// given serializable structure. A version other than SenderKeyCurrentVersion
+// or a nil CipherText returns an error.
 func NewSenderKeyMessageFromStruct(structure *SenderKeyMessageStructure,
 	serializer SenderKeyMessageSerializer) (*SenderKeyMessage, error) {
 
@@ -99,6 +100,7 @@ func NewSenderKeyMessage(distributionID [16]byte, keyID uint32, iteration uint32
 
 // NewSenderKeyMessageWithVersion returns a SenderKeyMessage with the specified version.
 // This matches the Rust reference which reads message_version from the SenderKeyState.
+// A nil signatureKey returns an error matching ErrIncompleteMessage.
 func NewSenderKeyMessageWithVersion(version uint32, distributionID [16]byte, keyID uint32, iteration uint32, ciphertext []byte,
 	signatureKey ecc.ECPrivateKeyable, serializer SenderKeyMessageSerializer) (*SenderKeyMessage, error) {
 
