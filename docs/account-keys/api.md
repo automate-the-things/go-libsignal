@@ -75,7 +75,7 @@ func (k *BackupKey) Bytes() [BackupKeyLength]byte
 func (k *BackupKey) Zeroize()
 ```
 
-`NewBackupKey` copies the data into guarded memory, and panics if it cannot get this memory. `Bytes` returns a copy. Call it only on a key that you created and did not `Zeroize`.
+`NewBackupKey` copies the data into guarded memory, and panics if it cannot get this memory. `Bytes` returns a copy. Call it only on a key that you created and did not `Zeroize`: on an empty or zeroized key it returns 32 zero bytes without an error.
 
 ## Backup ID and derived keys
 
@@ -98,7 +98,7 @@ func (k *BackupKey) DeriveLocalBackupMetadataKey() (*secret.Secret, error)
 
 `DeriveBackupId` needs the 16 bytes of the ACI. `DeriveECKey` takes the binary service ID of the ACI and does not check its length.
 
-A derivation with an empty key, or after `Zeroize`, returns an error.
+A derivation with an empty key returns `*ErrInvalidBackupKey`. A derivation after `Zeroize` returns an error that matches `secret.ErrSecretDestroyed` with `errors.Is`.
 
 ## Media keys
 
@@ -144,7 +144,7 @@ func (t *BackupForwardSecrecyToken) Bytes() [BackupForwardSecrecyTokenLength]byt
 func (t *BackupForwardSecrecyToken) Zeroize()
 ```
 
-A `BackupForwardSecrecyToken` is held in ordinary memory. `NewBackupForwardSecrecyToken` copies its argument, and `Bytes` returns a copy. Call `Zeroize` on the token and wipe every copy after use.
+A `BackupForwardSecrecyToken` is held in ordinary memory. `NewBackupForwardSecrecyToken` copies its argument, and `Bytes` returns a copy. Call `Zeroize` on the token and wipe every copy after use. `BackupForwardSecrecyPassword` and `BackupId` are also held in ordinary memory, and their `Bytes` also returns a copy.
 
 ## Errors
 
