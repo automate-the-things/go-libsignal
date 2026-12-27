@@ -183,7 +183,7 @@ func SerializeAciAndAccessKeys(pairs []AciAndAccessKey) []byte {
 // DeserializeLookupResponseEntries decodes a packed byte slice from a CDSI
 // server response into individual response entries.
 // It returns an error if the byte slice length is not a multiple of
-// LookupResponseEntrySerializedLen, or if any entry has a zero E164.
+// LookupResponseEntrySerializedLen. An entry with a zero E164 is skipped.
 func DeserializeLookupResponseEntries(data []byte) ([]CdsiLookupResponseEntry, error) {
 	if len(data)%LookupResponseEntrySerializedLen != 0 {
 		return nil, &CdsiSerializeError{
