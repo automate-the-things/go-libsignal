@@ -95,3 +95,136 @@ func TestErrorDefaultKind(t *testing.T) {
 		t.Errorf("Error() = %q, want 'unknown'", msg)
 	}
 }
+
+// TestSentinelErrorsIs verifies that ErrNumServers, ErrRestoreFailed, and
+// ErrBadResponseStatus act as correct errors.Is sentinels for dynamically
+// constructed errors of the same kind.
+func TestSentinelErrorsIs(t *testing.T) {
+	t.Run("ErrNumServers matches newNumServersError", func(t *testing.T) {
+		err := newNumServersError(3, 2)
+		if !isErrKind(err, ErrNumServers) {
+			t.Error("expected errors.Is to match ErrNumServers")
+		}
+	})
+
+	t.Run("ErrRestoreFailed matches newRestoreFailedError", func(t *testing.T) {
+		err := newRestoreFailedError(7)
+		if !isErrKind(err, ErrRestoreFailed) {
+			t.Error("expected errors.Is to match ErrRestoreFailed")
+		}
+		// Verify tries-remaining is accessible.
+		if err.TriesRemaining() != 7 {
+			t.Errorf("TriesRemaining() = %d, want 7", err.TriesRemaining())
+		}
+	})
+
+	t.Run("ErrBadResponseStatus matches newBadResponseStatusError", func(t *testing.T) {
+		err := newBadResponseStatusError(StatusMissing)
+		if !isErrKind(err, ErrBadResponseStatus) {
+			t.Error("expected errors.Is to match ErrBadResponseStatus")
+		}
+		// Verify status is accessible.
+		if err.Status() != StatusMissing {
+			t.Errorf("Status() = %v, want MISSING", err.Status())
+		}
+	})
+
+	t.Run("sentinels do not cross-match", func(t *testing.T) {
+		if isErrKind(ErrNumServers, ErrRestoreFailed) {
+			t.Error("ErrNumServers should not match ErrRestoreFailed")
+		}
+		if isErrKind(ErrRestoreFailed, ErrBadResponseStatus) {
+			t.Error("ErrRestoreFailed should not match ErrBadResponseStatus")
+		}
+	})
+}
+
+// isErrKind is a helper that calls err.Is(target) via the Error.Is method.
+func isErrKind(err, target *Error) bool {
+	return err.Is(target)
+}
+
+func TestError_StatusAndTriesRemaining(t *testing.T) {
+	e := newBadResponseStatusError(StatusMissing)
+	if e.Status() != StatusMissing {
+		t.Errorf("Status() = %v, want %v", e.Status(), StatusMissing)
+	}
+
+	e2 := newRestoreFailedError(7)
+	if e2.TriesRemaining() != 7 {
+		t.Errorf("TriesRemaining() = %d, want 7", e2.TriesRemaining())
+	}
+}
+
+// TestErrorMessages_AllKinds_WithCause checks the Error.Error() message of every
+// known kind when the error carries a cause.
+func TestErrorMessages_AllKinds_WithCause(t *testing.T) {
+	inner := errors.New("inner cause")
+	tests := []struct {
+		name    string
+		err     *Error
+		wantSub string
+	}{
+		{
+			name:    "cipher create with cause",
+			err:     &Error{kind: errCipherCreate, cause: inner},
+			wantSub: "create cipher: inner cause",
+		},
+		{
+			name:    "decryption with cause",
+			err:     &Error{kind: errDecryption, cause: inner},
+			wantSub: "decryption failed: inner cause",
+		},
+		{
+			name:    "secret size",
+			err:     &Error{kind: errSecretSize, detail: "got 10, want 32"},
+			wantSub: "wrong size",
+		},
+		{
+			name:    "cipher create without cause",
+			err:     &Error{kind: errCipherCreate},
+			wantSub: "create cipher",
+		},
+		{
+			name:    "decryption without cause",
+			err:     &Error{kind: errDecryption},
+			wantSub: "decryption failed",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			msg := tc.err.Error()
+			if !containsStr(msg, tc.wantSub) {
+				t.Errorf("Error() = %q, expected substring %q", msg, tc.wantSub)
+			}
+		})
+	}
+}
+
+// TestError_Unwrap verifies Error.Unwrap returns the cause.
+func TestError_Unwrap(t *testing.T) {
+	inner := errors.New("root cause")
+	e := &Error{kind: errBadData, cause: inner}
+
+	if e.Unwrap() != inner {
+		t.Error("Unwrap() should return the inner cause")
+	}
+
+	e2 := &Error{kind: errBadData}
+	if e2.Unwrap() != nil {
+		t.Error("Unwrap() should return nil when no cause")
+	}
+}
+
+// containsStr is a simple case-sensitive substring check.
+func containsStr(s, sub string) bool {
+	if len(sub) == 0 {
+		return true
+	}
+	for i := 0; i <= len(s)-len(sub); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
+}

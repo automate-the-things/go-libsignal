@@ -57,3 +57,14 @@ func TestRemove4Requests(t *testing.T) {
 		}
 	})
 }
+
+func TestRemove4_RequestsN_Zero(t *testing.T) {
+	r := Remove4{}
+	reqs, err := r.RequestsN(0)
+	if err != nil {
+		t.Fatalf("RequestsN(0) error = %v", err)
+	}
+	if len(reqs) != 0 {
+		t.Errorf("got %d requests, want 0", len(reqs))
+	}
+}

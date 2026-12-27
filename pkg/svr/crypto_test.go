@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/jeremyhahn/go-libsignal/pkg/util/crypto/secret/secrettest"
+
 	"github.com/gtank/ristretto255"
 )
 
@@ -207,4 +209,103 @@ func TestKDF32And64(t *testing.T) {
 			t.Fatal("different info should produce different keys")
 		}
 	})
+}
+
+func TestBytesXORingTo_SingleElement(t *testing.T) {
+	target := []byte{0xDE, 0xAD, 0xBE, 0xEF}
+	shares := bytesXORingTo(1, target)
+	if len(shares) != 1 {
+		t.Fatalf("got %d shares, want 1", len(shares))
+	}
+	if !bytes.Equal(shares[0], target) {
+		t.Error("single share should equal target")
+	}
+}
+
+func TestKDF_NilInput2(t *testing.T) {
+	info := []byte("test")
+	// A 32-byte input1 matches what production hands kdf; a four-byte one is
+	// below the 112-bit HKDF key floor the FIPS 140-3 gate enforces.
+	input1 := bytes.Repeat([]byte{0x33}, 32)
+
+	a := kdf32(info, input1, nil)
+	b := kdf32(info, input1, nil)
+	if a != b {
+		t.Fatal("kdf32 with nil input2 should be deterministic")
+	}
+}
+
+func TestRandomScalar_NonZero(t *testing.T) {
+	s := randomScalar()
+	if s.Equal(ristretto255.NewScalar()) == 1 {
+		t.Error("random scalar should not be zero (extremely unlikely)")
+	}
+}
+
+func TestScalarsSummingTo_SingleElement(t *testing.T) {
+	target := randomScalar()
+	shares := scalarsSummingTo(1, target)
+	if len(shares) != 1 {
+		t.Fatalf("got %d shares, want 1", len(shares))
+	}
+	if shares[0].Equal(target) != 1 {
+		t.Error("single share should equal target")
+	}
+}
+
+func TestAuthCommitments_Deterministic(t *testing.T) {
+	serverIDs := []uint64{1, 2}
+	input := passwordToUniformInput(testPassword("password"))
+	kOprf := randomScalar()
+	ap := authPt(&input, kOprf)
+
+	c1 := authCommitments(serverIDs, &input, ap)
+	c2 := authCommitments(serverIDs, &input, ap)
+
+	for i := range c1 {
+		if c1[i].scalar.Equal(c2[i].scalar) != 1 {
+			t.Fatalf("scalar %d mismatch", i)
+		}
+		if c1[i].point.Equal(c2[i].point) != 1 {
+			t.Fatalf("point %d mismatch", i)
+		}
+	}
+}
+
+func TestAuthSecret_Deterministic(t *testing.T) {
+	input := passwordToUniformInput(testPassword("pass"))
+	pt := ristretto255.NewIdentityElement().ScalarBaseMult(randomScalar())
+
+	a := authSecret(&input, pt)
+	defer a.Destroy()
+	b := authSecret(&input, pt)
+	defer b.Destroy()
+	if !secrettest.Same(t, a, b) {
+		t.Error("authSecret should be deterministic")
+	}
+}
+
+func TestInputHashPt_Deterministic(t *testing.T) {
+	input := passwordToUniformInput(testPassword("test"))
+	pt1 := inputHashPt(&input)
+	pt2 := inputHashPt(&input)
+	if pt1.Equal(pt2) != 1 {
+		t.Error("inputHashPt should be deterministic")
+	}
+}
+
+func TestUint64ToBeBytes_Zero(t *testing.T) {
+	got := uint64ToBeBytes(0)
+	want := [8]byte{}
+	if got != want {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestUint64ToBeBytes_MaxValue(t *testing.T) {
+	got := uint64ToBeBytes(0xFFFFFFFFFFFFFFFF)
+	want := [8]byte{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}
+	if got != want {
+		t.Errorf("got %v, want %v", got, want)
+	}
 }

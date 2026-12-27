@@ -567,3 +567,193 @@ func makeBytes(n int, v byte) []byte {
 	}
 	return b
 }
+
+func TestRestoreFull_EmptyServerIDs(t *testing.T) {
+	_, err := RestoreFull(nil, testPassword("pass"), nil, nil, nil)
+	if err == nil {
+		t.Fatal("expected error for empty server IDs")
+	}
+}
+
+func TestRestoreFull_Restore2Error(t *testing.T) {
+	serverIDs := []uint64{1}
+	password := testPassword("pass")
+
+	// Create restore1 responses with ERROR status
+	resp := &svrpb.Response4{
+		Inner: &svrpb.Response4_Restore1_{
+			Restore1: &svrpb.Response4_Restore1{
+				Status:         svrpb.Response4_ERROR,
+				TriesRemaining: 2,
+			},
+		},
+	}
+	b, _ := proto.Marshal(resp)
+
+	_, err := RestoreFull(
+		serverIDs, password,
+		[][]byte{b},
+		[][]byte{make([]byte, 32)},
+		func(requests [][]byte) ([][]byte, error) {
+			return nil, errors.New("should not be called")
+		},
+	)
+	if err == nil {
+		t.Fatal("expected error for ERROR status in Restore2")
+	}
+}
+
+func TestRestoreFull_SendRequestsError(t *testing.T) {
+	serverIDs := []uint64{1}
+	password := testPassword("pass")
+
+	backup, err := NewOPRFBackup4(serverIDs, password, 10)
+	if err != nil {
+		t.Fatalf("NewOPRFBackup4 failed: %v", err)
+	}
+
+	server := newTestServer()
+	server.create(backup.Requests[0])
+
+	r1, _ := NewRestore1(serverIDs, password)
+	restore1Resp := [][]byte{server.restore1(r1.Requests[0])}
+	hashes := [][]byte{make([]byte, 32)}
+
+	sendErr := errors.New("send failed")
+	_, err = RestoreFull(
+		serverIDs, password,
+		restore1Resp,
+		hashes,
+		func(requests [][]byte) ([][]byte, error) {
+			return nil, sendErr
+		},
+	)
+	if err == nil {
+		t.Fatal("expected error when sendRequests fails")
+	}
+	if !errors.Is(err, sendErr) {
+		t.Errorf("expected sendErr, got %v", err)
+	}
+}
+
+func TestRestoreFull_Restore2PhaseError(t *testing.T) {
+	serverIDs := []uint64{1}
+	password := testPassword("pass")
+
+	backup, err := NewOPRFBackup4(serverIDs, password, 10)
+	if err != nil {
+		t.Fatalf("NewOPRFBackup4 failed: %v", err)
+	}
+
+	server := newTestServer()
+	server.create(backup.Requests[0])
+
+	r1, _ := NewRestore1(serverIDs, password)
+	restore1Resp := [][]byte{server.restore1(r1.Requests[0])}
+	hashes := [][]byte{make([]byte, 32)}
+
+	_, err = RestoreFull(
+		serverIDs, password,
+		restore1Resp,
+		hashes,
+		func(requests [][]byte) ([][]byte, error) {
+			// Return a response with wrong inner type
+			resp := &svrpb.Response4{
+				Inner: &svrpb.Response4_Query_{
+					Query: &svrpb.Response4_Query{},
+				},
+			}
+			b, _ := proto.Marshal(resp)
+			return [][]byte{b}, nil
+		},
+	)
+	if err == nil {
+		t.Fatal("expected error for wrong response type in phase 2")
+	}
+}
+
+func TestRestore1_Restore2_BadElementInAuth(t *testing.T) {
+	r1, _ := NewRestore1([]uint64{1}, testPassword("pass"))
+
+	resp := &svrpb.Response4{
+		Inner: &svrpb.Response4_Restore1_{
+			Restore1: &svrpb.Response4_Restore1{
+				Status:         svrpb.Response4_OK,
+				TriesRemaining: 5,
+				Auth: []*svrpb.Response4_Restore1_Auth{
+					{Version: 1, Element: []byte{0xFF, 0xFF}}, // invalid element
+				},
+			},
+		},
+	}
+	b, _ := proto.Marshal(resp)
+	_, err := r1.Restore2([][]byte{b}, [][]byte{make([]byte, 32)})
+	if !errors.Is(err, ErrBadResponse) {
+		t.Fatalf("expected ErrBadResponse, got %v", err)
+	}
+}
+
+func TestAuthsWithVersion_MissingVersion(t *testing.T) {
+	r1, _ := NewRestore1([]uint64{1, 2}, testPassword("pass"))
+
+	// First response has version 5, second has version 6 only.
+	// authsWithVersion(5, ...) should fail because server 2 lacks version 5.
+	responses := []*svrpb.Response4_Restore1{
+		{
+			Auth: []*svrpb.Response4_Restore1_Auth{
+				{Version: 5, Element: ristretto255.NewIdentityElement().Bytes()},
+			},
+		},
+		{
+			Auth: []*svrpb.Response4_Restore1_Auth{
+				{Version: 6, Element: ristretto255.NewIdentityElement().Bytes()},
+			},
+		},
+	}
+
+	_, err := r1.authsWithVersion(5, responses)
+	if !errors.Is(err, ErrNoUsableVersion) {
+		t.Fatalf("expected ErrNoUsableVersion, got %v", err)
+	}
+}
+
+func TestRestore1_Restore2_BadProtobuf(t *testing.T) {
+	r1, _ := NewRestore1([]uint64{1}, testPassword("pass"))
+	_, err := r1.Restore2([][]byte{{0xFF, 0xFF}}, [][]byte{make([]byte, 32)})
+	if !errors.Is(err, ErrBadResponse) {
+		t.Fatalf("expected ErrBadResponse, got %v", err)
+	}
+}
+
+func TestRestore1_Restore2_WrongInnerType(t *testing.T) {
+	r1, _ := NewRestore1([]uint64{1}, testPassword("pass"))
+
+	resp := &svrpb.Response4{
+		Inner: &svrpb.Response4_Query_{
+			Query: &svrpb.Response4_Query{},
+		},
+	}
+	b, _ := proto.Marshal(resp)
+	_, err := r1.Restore2([][]byte{b}, [][]byte{make([]byte, 32)})
+	if !errors.Is(err, ErrBadResponse) {
+		t.Fatalf("expected ErrBadResponse, got %v", err)
+	}
+}
+
+func TestRestore1_Restore2_MissingStatus(t *testing.T) {
+	r1, _ := NewRestore1([]uint64{1}, testPassword("pass"))
+
+	resp := &svrpb.Response4{
+		Inner: &svrpb.Response4_Restore1_{
+			Restore1: &svrpb.Response4_Restore1{
+				Status:         svrpb.Response4_MISSING,
+				TriesRemaining: 0,
+			},
+		},
+	}
+	b, _ := proto.Marshal(resp)
+	_, err := r1.Restore2([][]byte{b}, [][]byte{make([]byte, 32)})
+	if err == nil {
+		t.Fatal("expected error for MISSING status")
+	}
+}

@@ -127,3 +127,95 @@ func makeCreateResponse(status svrpb.Response4_Status, tries uint32) []byte {
 	}
 	return b
 }
+
+func TestFinalizeBackup4_BadProtobuf(t *testing.T) {
+	_, err := FinalizeBackup4([][]byte{{0xFF, 0xFF}})
+	if !errors.Is(err, ErrBadData) {
+		t.Fatalf("expected ErrBadData, got %v", err)
+	}
+}
+
+func TestFinalizeBackup4_WrongInnerType(t *testing.T) {
+	resp := &svrpb.Response4{
+		Inner: &svrpb.Response4_Query_{
+			Query: &svrpb.Response4_Query{},
+		},
+	}
+	b, _ := proto.Marshal(resp)
+	_, err := FinalizeBackup4([][]byte{b})
+	if !errors.Is(err, ErrBadData) {
+		t.Fatalf("expected ErrBadData, got %v", err)
+	}
+}
+
+func TestFinalizeBackup4_ErrorStatus(t *testing.T) {
+	resp := &svrpb.Response4{
+		Inner: &svrpb.Response4_Create_{
+			Create: &svrpb.Response4_Create{
+				Status:         svrpb.Response4_ERROR,
+				TriesRemaining: 5,
+			},
+		},
+	}
+	b, _ := proto.Marshal(resp)
+	_, err := FinalizeBackup4([][]byte{b})
+	if err == nil {
+		t.Fatal("expected error for ERROR status")
+	}
+}
+
+func TestFinalizeBackup4_EmptyResponses(t *testing.T) {
+	_, err := FinalizeBackup4(nil)
+	if !errors.Is(err, ErrBadData) {
+		t.Fatalf("expected ErrBadData, got %v", err)
+	}
+}
+
+func TestFinalizeBackup4_Success(t *testing.T) {
+	resp := &svrpb.Response4{
+		Inner: &svrpb.Response4_Create_{
+			Create: &svrpb.Response4_Create{
+				Status:         svrpb.Response4_OK,
+				TriesRemaining: 10,
+			},
+		},
+	}
+	b, _ := proto.Marshal(resp)
+	tries, err := FinalizeBackup4([][]byte{b})
+	if err != nil {
+		t.Fatalf("FinalizeBackup4 failed: %v", err)
+	}
+	if tries != 10 {
+		t.Errorf("tries = %d, want 10", tries)
+	}
+}
+
+// TestOPRFBackup4_Zeroize_WithNilOutput verifies Zeroize does not panic when Output is nil.
+func TestOPRFBackup4_Zeroize_WithNilOutput(t *testing.T) {
+	b := &OPRFBackup4{
+		Requests: [][]byte{{}},
+		Output:   nil,
+	}
+	// Should not panic.
+	b.Zeroize()
+}
+
+// TestOPRFBackup4_Zeroize_WithValidOutput verifies Zeroize destroys the Output secret.
+func TestOPRFBackup4_Zeroize_WithValidOutput(t *testing.T) {
+	backup, err := NewOPRFBackup4([]uint64{1}, testPassword("password"), 5)
+	if err != nil {
+		t.Fatalf("NewOPRFBackup4 failed: %v", err)
+	}
+	if backup.Output == nil {
+		t.Fatal("expected non-nil Output")
+	}
+
+	// Zeroize should destroy the output.
+	backup.Zeroize()
+	if !backup.Output.IsDestroyed() {
+		t.Error("Output should be destroyed after Zeroize()")
+	}
+
+	// Second Zeroize should not panic.
+	backup.Zeroize()
+}

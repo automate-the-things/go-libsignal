@@ -143,3 +143,41 @@ func makeQueryResponse(status svrpb.Response4_Status, tries uint32) []byte {
 	}
 	return b
 }
+
+func TestCheckStatus_OK(t *testing.T) {
+	err := checkStatus(svrpb.Response4_OK)
+	if err != nil {
+		t.Fatalf("expected nil for OK status, got %v", err)
+	}
+}
+
+func TestCheckStatus_NonOK(t *testing.T) {
+	statuses := []svrpb.Response4_Status{
+		svrpb.Response4_ERROR,
+		svrpb.Response4_MISSING,
+		svrpb.Response4_INVALID_REQUEST,
+		svrpb.Response4_RESTORE1_MISSING,
+		svrpb.Response4_VERSION_MISMATCH,
+	}
+	for _, s := range statuses {
+		err := checkStatus(s)
+		if err == nil {
+			t.Errorf("expected error for status %v", s)
+		}
+		var svrErr *Error
+		if !errors.As(err, &svrErr) {
+			t.Errorf("expected *Error for status %v, got %T", s, err)
+		}
+	}
+}
+
+func TestQuery4_RequestsN_Zero(t *testing.T) {
+	q := Query4{}
+	reqs, err := q.RequestsN(0)
+	if err != nil {
+		t.Fatalf("RequestsN(0) error = %v", err)
+	}
+	if len(reqs) != 0 {
+		t.Errorf("got %d requests, want 0", len(reqs))
+	}
+}
