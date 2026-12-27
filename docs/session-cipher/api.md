@@ -1,6 +1,6 @@
 # Session cipher: API
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 This is the Go API of `session.Cipher` in `pkg/session`, and of the ratchet keys below it. The behavior is in [engineering.md](engineering.md). For a smaller API, see the [session facade](../session-facade/api.md).
@@ -22,7 +22,7 @@ func (d *Cipher) SetIdentityStore(s store.IdentityKey)
 - `NewCipherWithIdentityAndLocalAddress` uses the given identity store instead of the one from the builder.
 - `NewCipherFromSessionWithLocalAddress` takes the stores and serializers directly and sets no identity store. Call `SetIdentityStore` to enable the identity trust checks.
 
-Address binding is active when both addresses are canonical service IDs and both device IDs are from 1 to 127. Each `SignalMessage` then carries the sender and recipient addresses. Decryption fails with `protocol.ErrAddressMismatch` when they do not match. Messages without addresses are still accepted.
+Address binding is active when both addresses are canonical service IDs and both device IDs are from 1 to 127. Each `SignalMessage` then carries the sender and recipient addresses. If a message carries addresses, decryption fails with `protocol.ErrAddressMismatch` when they do not match those of the cipher, or when the addresses of the cipher do not meet these conditions. Messages without addresses are still accepted. A cipher without a local address does not compare the addresses in a message.
 
 `NewCipher`, `NewCipherWithIdentity` and `NewCipherFromSession` are deprecated, because they set no local address.
 
@@ -62,7 +62,7 @@ func (d *Cipher) DecryptWithState(sessionState *record.State, ciphertextMessage 
 func (d *Cipher) DecryptWithKey(ciphertextMessage *protocol.SignalMessage, key *message.Keys) ([]byte, error)
 ```
 
-These methods do not check identity trust and do not store the record. The caller does both.
+These methods do not check identity trust and do not store the record. The caller does both. On success, the methods that take a record or a state change it in memory. The caller must call `Zeroize()` on the returned message keys.
 
 - `DecryptWithRecord` tries the current state first, and then the previous states.
 - `DecryptWithRecordPreKey` is for the inner message of a `PreKeySignalMessage`. It tries only the current state.

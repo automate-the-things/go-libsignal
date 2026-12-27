@@ -1,6 +1,6 @@
 # Session cipher: engineering
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The overview is in [architecture.md](architecture.md). The Go API is in [api.md](api.md).
@@ -38,9 +38,9 @@ The methods of the cipher are entry points to the same procedure:
 
 ### One state
 
-`DecryptWithState` decrypts with one session state. It works on a clone:
+`DecryptWithState` decrypts with one session state. It first checks that the state has a sender chain and that the version of the message is the session version. Then it works on a clone:
 
-1. Look for a stored skipped message key for the sender's ratchet key and counter. If there is one, use it. If it has seed material, SPQR is active and the message carries PQR data, advance SPQR with `spqr.Recv()` and derive the keys again with the PQR salt.
+1. Look for a stored skipped message key for the sender's ratchet key and counter. If there is one, use it. If it has seed material, SPQR is active and the message carries PQR data, advance SPQR with `spqr.Recv()` and derive the keys again with the PQR salt. Continue with step 6.
 2. If the state has no receiver chain for the sender's ratchet key, perform a [DH ratchet step](#dh-ratchet).
 3. If SPQR is active and the message carries PQR data, advance it with `spqr.Recv()`. This happens before the MAC is verified, because the message keys depend on the PQR salt.
 4. If the chain is behind the counter of the message, move it forward and store each skipped key.
@@ -155,7 +155,7 @@ Lifecycle:
 
 ## Errors
 
-Errors that `pkg/session` creates are of type `session.Error`. Match them with `errors.Is` and these sentinels. Errors from the stores and from other packages, such as `ratchet`, `kem`, `spqr` and `protocol`, are returned unchanged, with one exception: the methods that decrypt with a record return only `ErrDuplicateMessage` and `protocol.ErrAddressMismatch` from the decryption of a state, and replace all other errors with `ErrNoValidSessions`. These methods are `Decrypt`, `DecryptAndGetKey`, `DecryptPreKeyMessage`, `DecryptWithRecord` and `DecryptWithRecordPreKey`. The errors of pre-key processing are in [session setup: engineering](../session-setup/engineering.md#errors).
+Errors that `pkg/session` creates are of type `*session.Error`. Match them with `errors.Is` and these sentinels. Errors from the stores and from other packages, such as `ratchet`, `kem`, `spqr` and `protocol`, are returned unchanged, with one exception: the methods that decrypt with a record return only `ErrDuplicateMessage` and `protocol.ErrAddressMismatch` from the decryption of a state, and replace all other errors with `ErrNoValidSessions`. These methods are `Decrypt`, `DecryptAndGetKey`, `DecryptPreKeyMessage`, `DecryptWithRecord` and `DecryptWithRecordPreKey`. The errors of pre-key processing are in [session setup: engineering](../session-setup/engineering.md#errors).
 
 | Sentinel | Condition |
 |---|---|
