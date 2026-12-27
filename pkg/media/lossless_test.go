@@ -1975,3 +1975,98 @@ func TestReadPrefixCode_SimplePath_Table(t *testing.T) {
 		})
 	}
 }
+
+// TestHuffmanDecodeShortCodeAtBoundary verifies that
+// huffmanTree.decode correctly handles the case where the stream ends with
+// exactly 1 bit remaining, which is sufficient to decode a 1-bit code but
+// not the full maxCodeLen (2) bits: decode must not read maxCodeLen bits
+// unconditionally and return ErrLosslessTruncated.
+//
+// Rust oracle: bitstream.rs CanonicalHuffmanTree::read_symbol.
+func TestHuffmanDecodeShortCodeAtBoundary(t *testing.T) {
+	// Build a tree with 3 symbols, maxCodeLen=2:
+	//   sym 0: length 1, code 0b0  (table[0] and table[2])
+	//   sym 1: length 2, code 0b01 (table[1])
+	//   sym 2: length 2, code 0b11 (table[3])
+	codeLengths := []symLen{
+		{sym: 0, length: 1},
+		{sym: 1, length: 2},
+		{sym: 2, length: 2},
+	}
+	tree, err := buildHuffmanTree(codeLengths)
+	if err != nil {
+		t.Fatalf("buildHuffmanTree: %v", err)
+	}
+
+	// Single byte 0x00; position bitPos at bit 7 so only 1 bit remains.
+	// That bit (bit 7 of 0x00) = 0, which is the 1-bit code for symbol 0.
+	r := newLeBitReader([]byte{0x00})
+	r.bitPos = 7
+
+	sym, decErr := tree.decode(r)
+	if decErr != nil {
+		t.Fatalf("decode with 1 bit remaining: unexpected error %v", decErr)
+	}
+	if sym != 0 {
+		t.Errorf("expected symbol 0, got %d", sym)
+	}
+	// bitPos must advance by 1 (the code length), ending at 8 (past end of stream).
+	if r.bitPos != 8 {
+		t.Errorf("bitPos after decode = %d, want 8", r.bitPos)
+	}
+}
+
+// TestHuffmanDecodeTruncatedZeroBitsRemaining verifies that
+// decode returns ErrLosslessTruncated when no bits remain (bitPos == 8*len).
+func TestHuffmanDecodeTruncatedZeroBitsRemaining(t *testing.T) {
+	codeLengths := []symLen{
+		{sym: 0, length: 1},
+		{sym: 1, length: 2},
+		{sym: 2, length: 2},
+	}
+	tree, err := buildHuffmanTree(codeLengths)
+	if err != nil {
+		t.Fatalf("buildHuffmanTree: %v", err)
+	}
+
+	// Position bitPos at the end of the single byte — 0 bits remaining.
+	r := newLeBitReader([]byte{0x00})
+	r.bitPos = 8
+
+	_, decErr := tree.decode(r)
+	if _, ok := decErr.(*ErrLosslessTruncated); !ok {
+		t.Errorf("expected *ErrLosslessTruncated with 0 bits remaining, got %T: %v", decErr, decErr)
+	}
+}
+
+// TestHuffmanDecodeCodeLenExceedsAvailable
+// verifies that if the available bits form a 1-bit prefix that resolves to a
+// codeLen=2 symbol (which is impossible with a valid tree, but guards the
+// codeLen > available check), or more practically that when available=1 and
+// the only matching entry has codeLen=2, we get ErrLosslessTruncated.
+//
+// To trigger this: build a tree where all symbols have codeLen=2 (maxCodeLen=2),
+// then position bitPos so only 1 bit is available.  The 1-bit zero-extended
+// lookup finds entry.codeLen=2 > available=1 → truncated.
+func TestHuffmanDecodeCodeLenExceedsAvailable(t *testing.T) {
+	// 4-symbol tree, all code length 2.
+	codeLengths := []symLen{
+		{sym: 0, length: 2},
+		{sym: 1, length: 2},
+		{sym: 2, length: 2},
+		{sym: 3, length: 2},
+	}
+	tree, err := buildHuffmanTree(codeLengths)
+	if err != nil {
+		t.Fatalf("buildHuffmanTree: %v", err)
+	}
+
+	// 1 bit remaining — not enough for any 2-bit code.
+	r := newLeBitReader([]byte{0x00})
+	r.bitPos = 7
+
+	_, decErr := tree.decode(r)
+	if _, ok := decErr.(*ErrLosslessTruncated); !ok {
+		t.Errorf("expected *ErrLosslessTruncated when codeLen > available bits, got %T: %v", decErr, decErr)
+	}
+}

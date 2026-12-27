@@ -1282,3 +1282,49 @@ func TestSanitize_JPEG_SanitizedField(t *testing.T) {
 		t.Error("Sanitized JPEG should not contain APP1 (EXIF) marker")
 	}
 }
+
+// TestVP8XDimAbove16383Accepted verifies that a WebP with
+// VP8X canvas dimensions between 16384 and 65536 (actual) is accepted when the
+// pixel count does not overflow uint32.
+//
+// webpsan 0.5.3 oracle: only pixel-count overflow is rejected; there is no
+// per-dimension cap.
+func TestVP8XDimAbove16383Accepted(t *testing.T) {
+	// storedW = storedH = 16384 → actual = 16385.
+	// 16385 * 16385 = 268,370,225 << 0xFFFFFFFF → must be accepted.
+	const stored = uint32(16384)
+	vp8xPayload := make([]byte, 10)
+	vp8xPayload[4] = byte(stored & 0xFF)
+	vp8xPayload[5] = byte((stored >> 8) & 0xFF)
+	// storedH = 0 (actual = 1) to keep pixel count very small.
+	vp8xPayload[7] = 0x00
+	vp8xPayload[8] = 0x00
+
+	var chunks bytes.Buffer
+	writeChunk(&chunks, "VP8X", vp8xPayload)
+	writeVP8Chunk(&chunks)
+
+	data := buildWebPPayload(&chunks)
+	err := SanitizeWebP(data)
+	if err != nil {
+		t.Errorf("expected WebP with storedW=16384 to be accepted, got: %v", err)
+	}
+}
+
+// TestVP8XPixelOverflowStillRejected verifies that the
+// pixel-count overflow check still fires even without the dimension cap.
+// storedW = storedH = 0xFFFF → actual = 65536 → 65536² = 4294967296 > 0xFFFFFFFF.
+func TestVP8XPixelOverflowStillRejected(t *testing.T) {
+	const stored = uint32(0xFFFF) // actual = 65536
+	vp8xPayload := make([]byte, 10)
+	vp8xPayload[4] = byte(stored & 0xFF)
+	vp8xPayload[5] = byte((stored >> 8) & 0xFF)
+	vp8xPayload[7] = byte(stored & 0xFF)
+	vp8xPayload[8] = byte((stored >> 8) & 0xFF)
+
+	var chunks bytes.Buffer
+	writeChunk(&chunks, "VP8X", vp8xPayload)
+	writeVP8Chunk(&chunks)
+
+	assertWebPRejected(t, buildWebPPayload(&chunks))
+}
