@@ -67,3 +67,19 @@ func TestForSGX_PostQuantumAndPreQuantumBothFailOnBadData(t *testing.T) {
 		t.Fatal("both should fail with invalid attestation data")
 	}
 }
+
+// --- ForSGX: input validation ---
+
+func TestForSGX_WrongMREnclaveSize(t *testing.T) {
+	_, err := ForSGX(make([]byte, 16), []byte("ev"), []byte("end"), nil, time.Now(), PreQuantum)
+	if err == nil {
+		t.Fatal("expected error for wrong mrenclave size")
+	}
+}
+
+func TestForSGX_InvalidEvidence(t *testing.T) {
+	_, err := ForSGX(make([]byte, MREnclaveSize), []byte("ev"), []byte("end"), nil, time.Now(), PreQuantum)
+	if err == nil {
+		t.Fatal("expected error for invalid evidence")
+	}
+}

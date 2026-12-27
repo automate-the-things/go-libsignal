@@ -234,3 +234,23 @@ func TestDecodeSVRClientHandshakeStart_MaxVarint(t *testing.T) {
 		t.Errorf("evidence = %v, want %v", ev, payload)
 	}
 }
+
+// --- SVR2NewHandshake ---
+
+func TestSvr2NewHandshakeWithConstants_InvalidEvidence(t *testing.T) {
+	mrenclave := make([]byte, MREnclaveSize)
+	config := &RaftConfig{MinVotingReplicas: 4}
+
+	var msg []byte
+	msg = append(msg, buildProtobufBytesField(2, []byte("ev"))...)
+	msg = append(msg, buildProtobufBytesField(3, []byte("end"))...)
+
+	_, err := svr2NewHandshakeWithConstants(
+		mrenclave, msg, time.Now(),
+		[]string{"INTEL-SA-00615"},
+		config, PreQuantum,
+	)
+	if err == nil {
+		t.Fatal("expected error for invalid evidence")
+	}
+}

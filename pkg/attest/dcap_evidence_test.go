@@ -666,3 +666,158 @@ func buildMinimalClaims() []byte {
 
 	return buf
 }
+
+// ---------------------------------------------------------------------------
+// parseQuoteBody version/signType branches
+// ---------------------------------------------------------------------------
+
+func TestParseQuoteBody_WrongVersion_Additional(t *testing.T) {
+	data := make([]byte, sgxQuoteBodySize)
+	binary.LittleEndian.PutUint16(data[0:2], 99) // version != 3
+	binary.LittleEndian.PutUint16(data[2:4], ecdsaP256)
+	_, err := parseQuoteBody(data)
+	if err == nil {
+		t.Fatal("expected error for wrong quote version")
+	}
+}
+
+func TestParseQuoteBody_WrongSignType(t *testing.T) {
+	data := make([]byte, sgxQuoteBodySize)
+	binary.LittleEndian.PutUint16(data[0:2], quoteV3)
+	binary.LittleEndian.PutUint16(data[2:4], 99) // signType != ecdsaP256
+	_, err := parseQuoteBody(data)
+	if err == nil {
+		t.Fatal("expected error for wrong sign type")
+	}
+}
+
+// --- parseQuoteBody: unsupported version/sign type ---
+
+func TestParseQuoteBody_UnsupportedVersion(t *testing.T) {
+	data := make([]byte, sgxQuoteBodySize)
+	binary.LittleEndian.PutUint16(data[0:2], 2)
+	binary.LittleEndian.PutUint16(data[2:4], ecdsaP256)
+	_, err := parseQuoteBody(data)
+	if err == nil {
+		t.Fatal("expected error for unsupported version")
+	}
+}
+
+func TestParseQuoteBody_UnsupportedSignType(t *testing.T) {
+	data := make([]byte, sgxQuoteBodySize)
+	binary.LittleEndian.PutUint16(data[0:2], quoteV3)
+	binary.LittleEndian.PutUint16(data[2:4], 99)
+	_, err := parseQuoteBody(data)
+	if err == nil {
+		t.Fatal("expected error for unsupported sign type")
+	}
+}
+
+// --- parseReportBody: valid with all fields ---
+
+func TestParseReportBody_Valid(t *testing.T) {
+	data := make([]byte, sgxReportBodySize)
+	data[0] = 0x42
+	binary.LittleEndian.PutUint32(data[16:20], 0x1234)
+	data[64] = 0xAB
+	data[128] = 0xCD
+	binary.LittleEndian.PutUint16(data[256:258], 42)
+	binary.LittleEndian.PutUint16(data[258:260], 7)
+
+	rb, err := parseReportBody(data)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if rb.cpusvn[0] != 0x42 {
+		t.Errorf("cpusvn[0] = %x, want 0x42", rb.cpusvn[0])
+	}
+	if rb.miscselect != 0x1234 {
+		t.Errorf("miscselect = %x, want 0x1234", rb.miscselect)
+	}
+	if rb.mrenclave[0] != 0xAB {
+		t.Errorf("mrenclave[0] = %x, want 0xAB", rb.mrenclave[0])
+	}
+	if rb.mrsigner[0] != 0xCD {
+		t.Errorf("mrsigner[0] = %x, want 0xCD", rb.mrsigner[0])
+	}
+	if rb.isvprodid != 42 {
+		t.Errorf("isvprodid = %d, want 42", rb.isvprodid)
+	}
+	if rb.isvsvn != 7 {
+		t.Errorf("isvsvn = %d, want 7", rb.isvsvn)
+	}
+}
+
+// --- Full parseQuoteSupport with valid PEM cert ---
+
+func TestParseQuoteSupport_ValidStructure(t *testing.T) {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "test"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	cb, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	pemCert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cb})
+
+	headerSize := 64 + 64 + sgxReportBodySize + 64 + 2
+	data := make([]byte, headerSize)
+	certKeyType := make([]byte, 2)
+	binary.LittleEndian.PutUint16(certKeyType, pckCertChainKeyType)
+	data = append(data, certKeyType...)
+	certDataSize := make([]byte, 4)
+	binary.LittleEndian.PutUint32(certDataSize, uint32(len(pemCert)))
+	data = append(data, certDataSize...)
+	data = append(data, pemCert...)
+
+	support, consumed, err := parseQuoteSupport(data)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if support == nil {
+		t.Fatal("support should not be nil")
+	}
+	if consumed == 0 {
+		t.Error("consumed should be > 0")
+	}
+	if len(support.pckCertChain) != 1 {
+		t.Errorf("pckCertChain length = %d, want 1", len(support.pckCertChain))
+	}
+}
+
+// --- parseEvidence: underflow paths ---
+
+func TestParseEvidence_SigLengthUnderflow(t *testing.T) {
+	data := make([]byte, sgxQuoteBodySize)
+	binary.LittleEndian.PutUint16(data[0:2], quoteV3)
+	binary.LittleEndian.PutUint16(data[2:4], ecdsaP256)
+	_, err := parseEvidence(data)
+	if err == nil {
+		t.Fatal("expected error for missing sig length")
+	}
+}
+
+func TestParseEvidence_SigDataUnderflow(t *testing.T) {
+	data := make([]byte, sgxQuoteBodySize+4)
+	binary.LittleEndian.PutUint16(data[0:2], quoteV3)
+	binary.LittleEndian.PutUint16(data[2:4], ecdsaP256)
+	binary.LittleEndian.PutUint32(data[sgxQuoteBodySize:], 0xFFFFFFFF)
+	_, err := parseEvidence(data)
+	if err == nil {
+		t.Fatal("expected error for sig data underflow")
+	}
+}
+
+// --- sgxReportBody.hasFlag ---
+
+func TestReportBody_HasFlag_Debug(t *testing.T) {
+	rb := &sgxReportBody{}
+	binary.LittleEndian.PutUint64(rb.sgxAttributes[:8], sgxFlagDebug)
+	if !rb.hasFlag(sgxFlagDebug) {
+		t.Error("expected hasFlag(debug) to be true")
+	}
+}

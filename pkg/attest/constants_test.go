@@ -146,3 +146,52 @@ func TestRaftConfigsNotNil(t *testing.T) {
 		}
 	}
 }
+
+// --- mustDecodeHex ---
+
+func TestMustDecodeHex_OddLengthPanics(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected panic for odd length hex string")
+		}
+	}()
+	mustDecodeHex("abc")
+}
+
+func TestMustDecodeHex_InvalidCharPanics(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected panic for invalid hex character")
+		}
+	}()
+	mustDecodeHex("zz")
+}
+
+func TestMustDecodeHex_Valid(t *testing.T) {
+	got := mustDecodeHex("abcd01ff")
+	want := []byte{0xAB, 0xCD, 0x01, 0xFF}
+	if len(got) != len(want) {
+		t.Fatalf("length = %d, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("byte %d: got %02x, want %02x", i, got[i], want[i])
+		}
+	}
+}
+
+// --- GetSWAdvisories ---
+
+func TestGetSWAdvisories_Known(t *testing.T) {
+	advisories := GetSWAdvisories(EnclaveIDSVR2_2025Q3Prod)
+	if len(advisories) == 0 {
+		t.Error("expected non-empty advisories for known mrenclave")
+	}
+}
+
+func TestGetSWAdvisories_Unknown(t *testing.T) {
+	advisories := GetSWAdvisories(make([]byte, 32))
+	if len(advisories) != len(DefaultSWAdvisories) {
+		t.Errorf("expected default advisories length %d, got %d", len(DefaultSWAdvisories), len(advisories))
+	}
+}

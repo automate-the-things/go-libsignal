@@ -1224,3 +1224,460 @@ func TestParseEndorsements_WithQEIdentityFields(t *testing.T) {
 		t.Errorf("qeIdentity.version = %d, want 2", endorsements.qeIdentity.version)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// extractUint16FieldSafe overflow path
+// ---------------------------------------------------------------------------
+
+func TestExtractUint16FieldSafe_Overflow(t *testing.T) {
+	_, err := extractUint16FieldSafe(`{"isvsvn": 70000}`, "isvsvn")
+	if err == nil {
+		t.Fatal("expected error for overflow value")
+	}
+	var overflowErr *Uint16OverflowError
+	if !errors.As(err, &overflowErr) {
+		t.Fatalf("expected *Uint16OverflowError, got %T", err)
+	}
+	if overflowErr.Field != "isvsvn" {
+		t.Fatalf("expected field=isvsvn, got %q", overflowErr.Field)
+	}
+}
+
+func TestExtractUint16FieldSafe_NotFound(t *testing.T) {
+	val, err := extractUint16FieldSafe(`{"other": 5}`, "isvsvn")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if val != 0 {
+		t.Fatalf("expected 0 for missing field, got %d", val)
+	}
+}
+
+func TestExtractUint16FieldSafe_NotANumber(t *testing.T) {
+	val, err := extractUint16FieldSafe(`{"isvsvn": "text"}`, "isvsvn")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if val != 0 {
+		t.Fatalf("expected 0 for non-numeric value, got %d", val)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// parseEndorsements edge cases
+// ---------------------------------------------------------------------------
+
+func TestParseEndorsements_TooShort_Additional(t *testing.T) {
+	_, err := parseEndorsements([]byte{0x01, 0x02})
+	if err == nil {
+		t.Fatal("expected error for short data")
+	}
+	var parseErr *EndorsementParseError
+	if !errors.As(err, &parseErr) {
+		t.Fatalf("expected *EndorsementParseError, got %T", err)
+	}
+}
+
+func TestParseEndorsements_UnsupportedHeaderVersion(t *testing.T) {
+	data := make([]byte, 16)
+	binary.LittleEndian.PutUint32(data[0:4], 99) // version != 1
+	_, err := parseEndorsements(data)
+	if err == nil {
+		t.Fatal("expected error for unsupported header version")
+	}
+}
+
+func TestParseEndorsements_UnsupportedEnclaveType(t *testing.T) {
+	data := make([]byte, 16)
+	binary.LittleEndian.PutUint32(data[0:4], 1)  // version = 1
+	binary.LittleEndian.PutUint32(data[4:8], 99) // enclaveType != 2
+	_, err := parseEndorsements(data)
+	if err == nil {
+		t.Fatal("expected error for unsupported enclave type")
+	}
+}
+
+func TestParseEndorsements_TooFewFields(t *testing.T) {
+	data := make([]byte, 16)
+	binary.LittleEndian.PutUint32(data[0:4], 1)   // version = 1
+	binary.LittleEndian.PutUint32(data[4:8], 2)   // enclaveType = 2
+	binary.LittleEndian.PutUint32(data[12:16], 2) // numElements = 2 (< sgxEndorsementFieldCount)
+	_, err := parseEndorsements(data)
+	if err == nil {
+		t.Fatal("expected error for too few fields")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// parseEnclaveIdentityJSON edge cases
+// ---------------------------------------------------------------------------
+
+func TestParseEnclaveIdentityJSON_InvalidJSON(t *testing.T) {
+	_, err := parseEnclaveIdentityJSON([]byte("not json"))
+	if err == nil {
+		t.Fatal("expected error for invalid JSON")
+	}
+	var parseErr *EnclaveIdentityParseError
+	if !errors.As(err, &parseErr) {
+		t.Fatalf("expected *EnclaveIdentityParseError, got %T", err)
+	}
+}
+
+func TestParseEnclaveIdentityJSON_WrongVersion(t *testing.T) {
+	// Valid JSON but wrong enclave identity version
+	jsonData := []byte(`{"id": "QE", "version": 1, "issueDate": "2024-01-01T00:00:00Z", "nextUpdate": "2025-01-01T00:00:00Z"}`)
+	_, err := parseEnclaveIdentityJSON(jsonData)
+	if err == nil {
+		t.Fatal("expected error for version != 2")
+	}
+	var versionErr *EnclaveIdentityVersionError
+	if !errors.As(err, &versionErr) {
+		t.Fatalf("expected *EnclaveIdentityVersionError, got %T", err)
+	}
+}
+
+func TestParseEnclaveIdentityJSON_WithWrapper(t *testing.T) {
+	// Wrapped format: {"enclaveIdentity": {...}, "signature": "..."}
+	// The inner version is wrong (not 2) so we test path execution.
+	jsonData := []byte(`{"enclaveIdentity": {"id": "QE", "version": 1}}`)
+	_, err := parseEnclaveIdentityJSON(jsonData)
+	// Should get an error because version != 2
+	if err == nil {
+		t.Fatal("expected error for version != 2 in wrapped format")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// extractRawJSONValue edge cases
+// ---------------------------------------------------------------------------
+
+func TestExtractRawJSONValue_InvalidJSON(t *testing.T) {
+	result := extractRawJSONValue("not json", "field")
+	if result != "" {
+		t.Fatalf("expected empty string for invalid JSON, got %q", result)
+	}
+}
+
+func TestExtractRawJSONValue_MissingField(t *testing.T) {
+	result := extractRawJSONValue(`{"other": "value"}`, "missing")
+	if result != "" {
+		t.Fatalf("expected empty string for missing field, got %q", result)
+	}
+}
+
+func TestExtractRawJSONValue_Valid(t *testing.T) {
+	result := extractRawJSONValue(`{"tcbInfo": {"version": 3}}`, "tcbInfo")
+	if result == "" {
+		t.Fatal("expected non-empty result for existing field")
+	}
+}
+
+// --- validateOffsets: non-increasing ---
+
+func TestValidateOffsets_NonIncreasing(t *testing.T) {
+	offsets := []int{0, 10, 5, 20, 30, 40, 50, 60, 70}
+	err := validateOffsets(offsets, make([]byte, 100))
+	if err == nil {
+		t.Fatal("expected error for non-increasing offsets")
+	}
+}
+
+// --- hexNibble ---
+
+func TestHexNibble_AllRanges(t *testing.T) {
+	tests := []struct {
+		input byte
+		want  byte
+	}{
+		{'0', 0}, {'5', 5}, {'9', 9},
+		{'a', 10}, {'c', 12}, {'f', 15},
+		{'A', 10}, {'C', 12}, {'F', 15},
+	}
+	for _, tt := range tests {
+		got, err := hexNibble(tt.input)
+		if err != nil {
+			t.Errorf("hexNibble(%c): unexpected error: %v", tt.input, err)
+		}
+		if got != tt.want {
+			t.Errorf("hexNibble(%c) = %d, want %d", tt.input, got, tt.want)
+		}
+	}
+}
+
+func TestHexNibble_Invalid(t *testing.T) {
+	invalid := []byte{'g', 'G', 'z', ' ', '@', '['}
+	for _, b := range invalid {
+		_, err := hexNibble(b)
+		if err == nil {
+			t.Errorf("expected error for hexNibble(%c)", b)
+		}
+	}
+}
+
+// --- validAt: cert-based and time-based checks ---
+
+// TestSgxEndorsements_ValidAt_EmptyIsValid checks that empty endorsements
+// (nil CRLs) fail validAt rather than pass silently.
+func TestSgxEndorsements_ValidAt_EmptyIsValid(t *testing.T) {
+	e := &sgxEndorsements{}
+	if e.validAt(time.Now()) {
+		t.Error("validAt must return false for endorsements without CRLs (regression for Finding 1)")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// verifySignedJSON: content field not found
+// ---------------------------------------------------------------------------
+
+func TestVerifySignedJSON_SignatureFieldNotFound(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("failed to generate key: %v", err)
+	}
+	certTemplate := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "Test"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+	}
+	certDER, err := x509.CreateCertificate(rand.Reader, certTemplate, certTemplate, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("failed to create cert: %v", err)
+	}
+	cert, err := x509.ParseCertificate(certDER)
+	if err != nil {
+		t.Fatalf("failed to parse cert: %v", err)
+	}
+
+	// JSON without "signature" field
+	jsonData := []byte(`{"tcbInfo": {"version": 3}}`)
+	err = verifySignedJSON(jsonData, cert, "tcbInfo")
+	if err == nil {
+		t.Fatal("expected error when signature field is missing")
+	}
+	var sigErr *EndorsementSignatureError
+	if !errors.As(err, &sigErr) {
+		t.Fatalf("expected *EndorsementSignatureError, got %T", err)
+	}
+}
+
+func TestVerifySignedJSON_ContentFieldNotFound(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("failed to generate key: %v", err)
+	}
+	certTemplate := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "Test"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+	}
+	certDER, err := x509.CreateCertificate(rand.Reader, certTemplate, certTemplate, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("failed to create cert: %v", err)
+	}
+	cert, err := x509.ParseCertificate(certDER)
+	if err != nil {
+		t.Fatalf("failed to parse cert: %v", err)
+	}
+
+	// JSON with signature but content field absent
+	jsonData := []byte(`{"signature": "deadbeef"}`)
+	err = verifySignedJSON(jsonData, cert, "tcbInfo")
+	if err == nil {
+		t.Fatal("expected error when content field is missing")
+	}
+}
+
+func TestVerifySignedJSON_InvalidSignatureHex(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("failed to generate key: %v", err)
+	}
+	certTemplate := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "Test"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+	}
+	certDER, err := x509.CreateCertificate(rand.Reader, certTemplate, certTemplate, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("failed to create cert: %v", err)
+	}
+	cert, err := x509.ParseCertificate(certDER)
+	if err != nil {
+		t.Fatalf("failed to parse cert: %v", err)
+	}
+
+	// JSON with invalid hex signature
+	jsonData := []byte(`{"tcbInfo": {"version": 3}, "signature": "ZZZZ"}`)
+	err = verifySignedJSON(jsonData, cert, "tcbInfo")
+	if err == nil {
+		t.Fatal("expected error for invalid hex signature")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// validAt: CRL expiry branches
+// ---------------------------------------------------------------------------
+
+func TestSGXEndorsements_ValidAt_ExpiredPCKCRL(t *testing.T) {
+	// Create a CRL that has already expired
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("failed to generate key: %v", err)
+	}
+	certTemplate := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "CA"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCRLSign | x509.KeyUsageCertSign,
+	}
+	certDER, err := x509.CreateCertificate(rand.Reader, certTemplate, certTemplate, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("failed to create cert: %v", err)
+	}
+	cert, err := x509.ParseCertificate(certDER)
+	if err != nil {
+		t.Fatalf("failed to parse cert: %v", err)
+	}
+
+	// CRL that expired yesterday
+	crlTemplate := x509.RevocationList{
+		Number:     big.NewInt(1),
+		ThisUpdate: time.Now().Add(-48 * time.Hour),
+		NextUpdate: time.Now().Add(-24 * time.Hour), // already expired
+	}
+	crlDER, err := x509.CreateRevocationList(rand.Reader, &crlTemplate, cert, key)
+	if err != nil {
+		t.Fatalf("failed to create CRL: %v", err)
+	}
+	crl, err := x509.ParseRevocationList(crlDER)
+	if err != nil {
+		t.Fatalf("failed to parse CRL: %v", err)
+	}
+
+	endorsements := &sgxEndorsements{
+		pckCertCRL: crl,
+	}
+	if endorsements.validAt(time.Now()) {
+		t.Fatal("should not be valid when PCK cert CRL has expired")
+	}
+}
+
+func TestSGXEndorsements_ValidAt_ExpiredRootCRL(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("failed to generate key: %v", err)
+	}
+	certTemplate := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "Root CA"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCRLSign | x509.KeyUsageCertSign,
+	}
+	certDER, err := x509.CreateCertificate(rand.Reader, certTemplate, certTemplate, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("failed to create cert: %v", err)
+	}
+	cert, err := x509.ParseCertificate(certDER)
+	if err != nil {
+		t.Fatalf("failed to parse cert: %v", err)
+	}
+
+	crlTemplate := x509.RevocationList{
+		Number:     big.NewInt(1),
+		ThisUpdate: time.Now().Add(-48 * time.Hour),
+		NextUpdate: time.Now().Add(-24 * time.Hour),
+	}
+	crlDER, err := x509.CreateRevocationList(rand.Reader, &crlTemplate, cert, key)
+	if err != nil {
+		t.Fatalf("failed to create CRL: %v", err)
+	}
+	crl, err := x509.ParseRevocationList(crlDER)
+	if err != nil {
+		t.Fatalf("failed to parse CRL: %v", err)
+	}
+
+	endorsements := &sgxEndorsements{
+		pckProcCACRL: crl,
+	}
+	if endorsements.validAt(time.Now()) {
+		t.Fatal("should not be valid when root CRL has expired")
+	}
+}
+
+func TestSGXEndorsements_ValidAt_ExpiredTCBInfoNextUpdate(t *testing.T) {
+	endorsements := &sgxEndorsements{
+		tcbInfoNextUpdate: time.Now().Add(-time.Hour), // already passed
+	}
+	if endorsements.validAt(time.Now()) {
+		t.Fatal("should not be valid when tcbInfo nextUpdate has passed")
+	}
+}
+
+func TestSGXEndorsements_ValidAt_ExpiredQEIDNextUpdate(t *testing.T) {
+	endorsements := &sgxEndorsements{
+		qeIDNextUpdate: time.Now().Add(-time.Hour), // already passed
+	}
+	if endorsements.validAt(time.Now()) {
+		t.Fatal("should not be valid when QE identity nextUpdate has passed")
+	}
+}
+
+// TestSGXEndorsements_ValidAt_AllValid checks that endorsements without CRLs
+// fail validAt (fail-closed), not pass silently. An empty sgxEndorsements has
+// nil pckCertCRL and pckProcCACRL.
+func TestSGXEndorsements_ValidAt_AllValid(t *testing.T) {
+	endorsements := &sgxEndorsements{}
+	if endorsements.validAt(time.Now()) {
+		t.Fatal("empty endorsements must NOT be valid (regression for Finding 1: nil CRLs bypass revocation)")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// parseEndorsements: not enough data for offsets
+// ---------------------------------------------------------------------------
+
+func TestParseEndorsements_NotEnoughDataForOffsets_Additional(t *testing.T) {
+	// version=1, enclaveType=2, bufferSize=0, numElements=100 (too many for data)
+	data := make([]byte, 16)
+	putUint32LE(data[0:4], 1)     // version
+	putUint32LE(data[4:8], 2)     // enclaveType
+	putUint32LE(data[8:12], 0)    // bufferSize
+	putUint32LE(data[12:16], 100) // numElements (too many, no room for offsets)
+	_, err := parseEndorsements(data)
+	if err == nil {
+		t.Fatal("expected error when not enough data for offsets")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// parseEnclaveIdentityJSON: invalid inner enclaveIdentity JSON
+// ---------------------------------------------------------------------------
+
+func TestParseEnclaveIdentityJSON_InvalidInnerJSON(t *testing.T) {
+	// The outer JSON is valid but "enclaveIdentity" value is invalid JSON
+	jsonData := []byte(`{"enclaveIdentity": "not-an-object"}`)
+	_, err := parseEnclaveIdentityJSON(jsonData)
+	if err == nil {
+		t.Fatal("expected error for invalid inner JSON")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Helper
+// ---------------------------------------------------------------------------
+
+func putUint32LE(b []byte, v uint32) {
+	b[0] = byte(v)
+	b[1] = byte(v >> 8)
+	b[2] = byte(v >> 16)
+	b[3] = byte(v >> 24)
+}

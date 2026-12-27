@@ -152,3 +152,14 @@ func TestCDS2ExtractMetrics_InvalidProtobuf(t *testing.T) {
 		t.Fatal("expected error for invalid protobuf")
 	}
 }
+
+// --- CDS2NewHandshake: empty evidence ---
+
+func TestCDS2NewHandshake_EmptyEvidence(t *testing.T) {
+	mrenclave := make([]byte, MREnclaveSize)
+	msg := buildProtobufBytesField(1, []byte("just_pubkey"))
+	_, err := CDS2NewHandshake(mrenclave, msg, time.Now())
+	if err == nil {
+		t.Fatal("expected error for missing evidence")
+	}
+}
