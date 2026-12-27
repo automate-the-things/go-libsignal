@@ -51,7 +51,7 @@ or to the documented standalone-crate equivalent:
 
 ### Toolchain
 
-- **Go 1.27.4 or later.** `go.mod` requires 1.27.4, and the CI workflows
+- **Go 1.27.5 or later.** `go.mod` requires 1.27.5, and the CI workflows
   build with that version. When you change it, change `go.mod` and the
   workflows together.
 - **Set `GOWORK=off`** when you run `go` directly. This repository has no

@@ -911,11 +911,11 @@ GOSEC_EXCLUDE := G115
 # gosec is built from the committed tool module in $(GOSEC_MODULE), never taken
 # from PATH or `go install ...@latest`. Stock gosec v2.29.0 is built against
 # x/tools v0.49.0, whose export-data reader fails every package under Go 1.27.2;
-# the tool module ($(TOOLS_MODULE), see above) raises x/tools to v0.51.0. A source
+# the tool module ($(TOOLS_MODULE), see above) raises x/tools to v0.52.0. A source
 # build carries no version stamp, so the pin is verified from the build info
 # embedded in the binary.
 GOSEC_VERSION := v2.29.0
-GOSEC_XTOOLS_VERSION := v0.51.0
+GOSEC_XTOOLS_VERSION := v0.52.0
 GOSEC_MODULE := $(TOOLS_MODULE)
 GOSEC_BIN := $(TOOLS_BIN)/gosec
 GOSEC_PINNED = ( [ -x $(GOSEC_BIN) ] && \

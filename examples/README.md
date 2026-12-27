@@ -8,7 +8,7 @@ Each example is a single self-contained `main.go` that uses freshly generated ke
 
 ## Prerequisites
 
-- Go 1.27.4 or later, as `go.mod` requires.
+- Go 1.27.5 or later, as `go.mod` requires.
 - Run the commands from the repository root.
 
 The commands set `GOWORK=off` so that Go does not use a `go.work` file from a
