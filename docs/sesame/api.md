@@ -157,6 +157,8 @@ type DecryptFunc func(session *SessionWrapper, ciphertext []byte) ([]byte, error
 
 Use `ReceiveNewSession` for a message that sets up a session. Do not call it for the local device.
 
+After the `DecryptFunc` succeeds, the manager stores the record that holds the wrapper. The callback must therefore change `session.Session()` in place, for example with a cipher over the `recordStore` above. A callback that decrypts with a copy of the session loses the change. On error, the manager stores nothing, and the callback must leave the session unchanged. See [receive](engineering.md#receive).
+
 ## Maintain
 
 ```go
