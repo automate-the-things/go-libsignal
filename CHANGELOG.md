@@ -43,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `examples/group-messaging` store releases a record `StoreSenderKey`
   received and did not hand out, such as that first record, at the next load
   for the name or in its new `close`, once even when it receives it twice.
+  `Create` also releases the signing key it generated when generating the
+  sender key then fails, and wipes its heap copy of the sender key once the
+  new record holds it.
 
 ### Security
 

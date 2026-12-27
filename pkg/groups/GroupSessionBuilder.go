@@ -69,6 +69,14 @@ var distributionChainKey = func(msg *protocol.SenderKeyDistributionMessage) []by
 	return msg.ChainKey()
 }
 
+// generateSenderSigningKey and generateSenderKey make the keys Create puts in
+// a new record. They are variables so tests can make a generation fail and
+// observe what Create releases.
+var (
+	generateSenderSigningKey = keyhelper.GenerateSenderSigningKey
+	generateSenderKey        = keyhelper.GenerateSenderKey
+)
+
 // Create will create a new group session for the given name.
 // The distributionID identifies the SenderKey distribution for routing.
 // The returned message holds the chain key seed in locked memory, which the
@@ -83,14 +91,20 @@ func (b *SessionBuilder) Create(distributionID [16]byte, senderKeyName *protocol
 
 	// If the record is empty, generate new keys.
 	if senderKeyRecord == nil || senderKeyRecord.IsEmpty() {
-		signingKey, err := keyhelper.GenerateSenderSigningKey()
+		signingKey, err := generateSenderSigningKey()
 		if err != nil {
 			return nil, err
 		}
-		senderKey, err := keyhelper.GenerateSenderKey()
+		senderKey, err := generateSenderKey()
 		if err != nil {
+			// No record holds the signing key yet: it is this call's to
+			// release.
+			signingKey.ZeroizePrivateKey()
 			return nil, err
 		}
+		// The chain key state copies the seed into locked memory, so wipe
+		// this heap copy once the state is built.
+		defer crypto.Zeroize(senderKey)
 		senderKeyRecord = record.NewSenderKey(b.serializer.SenderKeyRecord, b.serializer.SenderKeyState)
 		senderKeyRecord.SetSenderKeyState(
 			protocol.SenderKeyCurrentVersion,
