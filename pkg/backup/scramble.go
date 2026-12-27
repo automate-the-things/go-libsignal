@@ -50,7 +50,8 @@ func (e *ScramblerError) Unwrap() error {
 // It replaces sensitive data (phone numbers, UUIDs, strings, byte slices)
 // with deterministic replacements that preserve structural properties.
 //
-// The Scrambler uses a seeded PRNG for deterministic output and maintains
+// The Scrambler uses a seeded, non-cryptographic PRNG for deterministic
+// output, so its "random" values are predictable from the seed, and maintains
 // maps of original-to-replacement values for consistent replacement across
 // the entire backup.
 type Scrambler struct {
@@ -131,8 +132,8 @@ func (s *Scrambler) ReplaceE164(e164 uint64) uint64 {
 // UUID) across a backup. Empty fields and nil UUIDs are left unchanged.
 //
 // If the input is 17 bytes (non-ACI ServiceId), the first byte (type prefix)
-// is preserved. If the input is 16 bytes, a random v4 UUID replaces it.
-// For other lengths, the replacement is truncated or padded to preserve the
+// is preserved. If the input is 16 bytes, a pseudorandom v4 UUID replaces it.
+// For other lengths, the replacement is truncated or padded with 0xff to preserve the
 // original length, including any structural mistakes.
 func (s *Scrambler) ReplaceServiceID(field []byte) []byte {
 	if len(field) == 0 {
@@ -186,7 +187,8 @@ func (s *Scrambler) NextUsername() string {
 	return fmt.Sprintf("user.%02d", s.usernames)
 }
 
-// RandomizeBytes replaces each byte in data with a random byte.
+// RandomizeBytes replaces each byte in data with a pseudorandom byte from the
+// scrambler's PRNG.
 func (s *Scrambler) RandomizeBytes(data []byte) {
 	for i := range data {
 		data[i] = byte(s.nextUint64())
@@ -207,17 +209,18 @@ func (s *Scrambler) RandomizeString(str string) string {
 	return string(result)
 }
 
-// RandomizeUint64 returns a random uint64 replacement value.
+// RandomizeUint64 returns a pseudorandom uint64 replacement value.
 func (s *Scrambler) RandomizeUint64() uint64 {
 	return s.nextUint64()
 }
 
-// RandomizeUint32 returns a random uint32 replacement value.
+// RandomizeUint32 returns a pseudorandom uint32 replacement value.
 func (s *Scrambler) RandomizeUint32() uint32 {
 	return s.nextUint32()
 }
 
-// RandomUUID generates a random v4 UUID as a 16-byte slice.
+// RandomUUID generates a pseudorandom v4 UUID as a 16-byte slice from the
+// scrambler's PRNG.
 // The UUID has the version nibble set to 4 and the variant bits set
 // to RFC 4122 (10xx).
 func (s *Scrambler) RandomUUID() []byte {
