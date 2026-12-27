@@ -5,8 +5,9 @@
 //  1. Generate identity key pairs and pre-key bundles for Alice and Bob.
 //  2. Alice builds a session by processing Bob's pre-key bundle (X3DH).
 //  3. Alice encrypts "Hello, Bob!" producing a PreKeySignalMessage.
-//  4. Bob processes the PreKeySignalMessage to establish his side of the session.
-//  5. Bob decrypts and recovers the plaintext.
+//  4. Bob decrypts the PreKeySignalMessage with DecryptPreKeyMessage, which
+//     stores his side of the session and consumes the pre-keys only after the
+//     message decrypts.
 //
 // Run: GOWORK=off go run ./examples/simple-session/
 package main
@@ -293,26 +294,19 @@ func main() {
 		log.Fatalf("deserialize PreKeySignalMessage: %v", err)
 	}
 
-	// Bob's builder processes the PreKeySignalMessage to establish the session.
+	// Bob's builder sets up the session from the PreKeySignalMessage.
 	bobBuilder := session.NewBuilderWithKyber(
 		bobSessionStore, bobPreKeyStore, bobSignedPreKeyStore,
 		bobIdentityStore, bobKyberStore, aliceAddress, ser,
 	)
-	deferred, err := bobBuilder.Process(preKeyMsg)
-	if err != nil {
-		log.Fatalf("Bob Process: %v", err)
-	}
-	if deferred != nil {
-		if err := deferred.Complete(); err != nil {
-			log.Fatalf("Bob deferred.Complete: %v", err)
-		}
-	}
 
-	// Bob decrypts, likewise bound to his own address.
+	// Bob decrypts, likewise bound to his own address. DecryptPreKeyMessage
+	// stores the session and consumes the pre-keys only after the message
+	// decrypts, so a message that fails to decrypt leaves them in place.
 	bobCipher := session.NewCipherWithLocalAddress(bobBuilder, bobAddress, aliceAddress)
-	plaintext, err := bobCipher.Decrypt(preKeyMsg.WhisperMessage())
+	plaintext, _, err := bobCipher.DecryptPreKeyMessage(bobBuilder, preKeyMsg)
 	if err != nil {
-		log.Fatalf("Bob Decrypt: %v", err)
+		log.Fatalf("Bob DecryptPreKeyMessage: %v", err)
 	}
 
 	fmt.Printf("Alice -> Bob: %s\n", plaintext)

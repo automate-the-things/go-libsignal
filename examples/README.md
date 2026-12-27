@@ -28,7 +28,8 @@ parent directory. This repository has no `go.work` file.
 
 Minimal Alice-to-Bob single-message exchange via PQXDH key agreement and Double Ratchet.
 Bob generates a pre-key bundle, Alice processes it to establish the session and encrypts
-"Hello, Bob!" as a `PreKeySignalMessage`. Bob decrypts it and prints the plaintext.
+"Hello, Bob!" as a `PreKeySignalMessage`. Bob decrypts it with `DecryptPreKeyMessage`, which
+consumes his pre-keys only after the message decrypts, and prints the plaintext.
 
 ```
 GOWORK=off go run ./examples/simple-session/
