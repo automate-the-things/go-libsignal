@@ -141,22 +141,4 @@ The caller destroys the returned secrets. The functions do not destroy their inp
 
 ## Errors
 
-All error types are structs, and the functions return pointers to them. Use `errors.As`.
-
-| Error | Meaning |
-|---|---|
-| `ErrInvalidInput` | A parameter is not valid |
-| `ErrVersionNegotiationFailed` | The other party has no SPQR, and `MinVersion` does not permit V0 |
-| `ErrPQRMessage` | The SPQR message is not valid |
-| `ErrUnknownEpoch` | There is no chain for this epoch |
-| `ErrOldEpoch` | The epoch for `ReceiveKey` is not more than the current one |
-| `ErrSendEpochDecreased`, `ErrSendKeyDestroyed` | The send epoch is too old |
-| `ErrMaxJump` | The counter is too far ahead |
-| `ErrKeyAlreadyRequested`, `ErrKeyTrimmed` | The key for this counter is gone |
-| `ErrCounterExhausted`, `ErrEpochOverflow` | A counter is at its maximum |
-| `ErrNoBraid` | No Braid is attached |
-| `ErrBraidSend`, `ErrBraidRecv`, `ErrEpochAdvance` | A step with the Braid failed. These wrap the error |
-| `ErrSerialize`, `ErrDeserialize` | `Serialize` or `Deserialize` failed |
-| `ErrProtoMarshalUnknownState`, `ErrProtoMissingField`, `ErrProtoEpochOutOfRange`, `ErrProtoInvalidState`, `ErrProtoChainUnderflow`, `ErrInvalidPrevEncoding` | `MarshalStateProto` or `UnmarshalStateProto` failed |
-
-The package also declares `ErrBraidTooLarge`, `ErrChainNotAvailable`, `ErrDecryptionFailed`, `ErrErroneousDataReceived`, `ErrMacVerifyFailed`, `ErrMaxSkippedKeys` and `ErrVersionMismatch`, but no function returns them.
+All error types are structs, and the functions return pointers to them. Use `errors.As`. The list is in [engineering.md](engineering.md#errors).
