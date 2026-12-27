@@ -25,7 +25,7 @@ Both types provide:
 
 Neither type has a method that returns the raw key bytes. `Secret` implements `json.Marshaler`, and that output contains the plaintext in base64, so protect and wipe it. The borrowed view is valid only while the callback runs. It must not escape or be retained: a value that must outlive the callback is copied inside it and wiped by the caller. The callback must not call back into the same secret. `WithBytes` and `WithArray` return the callback's error, or the enclave's error if the borrow fails; a destroyed secret returns `ErrSecretDestroyed` without calling the callback. A `Secret` with no material calls it with a nil slice. See [Protected memory](../protected-memory/engineering.md#rules-for-a-borrow) for the full contract.
 
-`secret.New` and `secret.NewRandom` return frozen, read-only secrets (write attempts segfault); `secret.NewEmpty` returns a writable buffer for in-place fill.
+`secret.New` and `secret.NewRandom` return frozen, read-only secrets (write attempts segfault); `secret.NewEmpty` returns a writable buffer for in-place fill, and `Clone` returns a writable copy.
 
 ### Move Semantics
 
@@ -101,7 +101,7 @@ The `pkg/crypto/keyops` package defines interfaces for cryptographic operations,
 | `keyops.KeyAgreement` | `Agreement`, `PublicKey`, `Destroy` | X25519 DH |
 | `keyops.PrivateKey` | combines Signer + KeyAgreement | EC private keys |
 | `keyops.Decapsulator` | `Decapsulate`, `Destroy` | KEM secret keys |
-| `keyops.Encapsulator` | `Encapsulate` | KEM public keys |
+| `keyops.Encapsulator` | `Encapsulate` | KEM public keys (no implementation in this library) |
 | `keyops.RSASigner` | extends `crypto.Signer` with `Destroy` | Device transfer certificates |
 
 Software implementations (`ecc.GuardedECPrivateKey`, `kem.GuardedSecretKey`) back the EC and decapsulation interfaces with go-enclave. Hardware implementations can implement the same interfaces, delegating to HSM or secure enclave APIs.
@@ -135,11 +135,11 @@ type ECCipherSnapshotable interface {
 }
 ```
 
-The EC cipher must implement this interface: the constructors return `*ErrInvalidInput` if it does not. For each decrypt, the Triple Ratchet takes a snapshot, attempts the decrypt, and restores on failure. This prevents a forged message from permanently advancing the receive chain.
+The EC cipher must implement this interface: the constructors return `*ErrInvalidInput` if it does not. For each message that parses, the Triple Ratchet takes a snapshot, attempts the decrypt, and restores on failure. If the restore also fails, `Decrypt` returns `*ErrStateCorrupted`. This prevents a forged message from permanently advancing the receive chain.
 
 ### Session-Level Deep Copy
 
-`record.Session.Copy()` creates a deep copy of the entire session record (current state plus all previous states) by cloning each state independently. The session and Sesame layers use it to modify a session without affecting the record that the store returned.
+`record.Session.Copy()` creates a deep copy of the entire session record (current state plus all previous states) by cloning each state independently. `session.Builder.Process` and the Sesame session wrapper use it to modify a session without affecting the original record. `session.Cipher.Encrypt` and `session.Builder.ProcessBundle` do not: they change the loaded record itself.
 
 ## Typed Errors
 
@@ -184,10 +184,10 @@ Most packages declare their errors in an `errors.go` file. Some use other files 
 The store interfaces (`pkg/state/store`) return records by pointer. They do not say whether the pointer is a copy, so a store should return a record that it does not share. The session layer works in three steps:
 
 1. **Load**: `store.Session.LoadSession(address)` returns a `*record.Session`
-2. **Clone/Mutate**: The session cipher clones the state before it decrypts. Session setup from a pre-key message works on a `Copy()` of the loaded record
+2. **Clone/Mutate**: The session cipher clones the state before it decrypts. Session setup from a pre-key message works on a `Copy()` of the loaded record. Encryption and session setup from a bundle change the loaded record in place
 3. **Store**: `store.Session.StoreSession(address, session)` persists the final state
 
-The library does not manage locking or transactions. Store implementations handle concurrent access (e.g., database-level locking or per-address mutexes).
+The library does not manage locking or transactions. A store must be safe for concurrent use if several goroutines use it. The application must also run one operation at a time for each address, because the library loads, changes and stores a session in separate calls.
 
 ## Session State Archival
 
@@ -198,7 +198,7 @@ Sessions maintain a current state and up to 40 previous states (`archivedStatesM
 3. The new state becomes current
 4. If `previousStates` exceeds 40, the oldest is dropped
 
-When a message arrives for a previous state, that state is promoted to current (`PromoteOldSession`). The previous entry is removed first to prevent duplicates, then the promotion follows the same archive flow.
+When a message decrypts with a previous state, that state is promoted to current (`PromoteOldSession`). The previous entry is removed first to prevent duplicates, then the promotion follows the same archive flow.
 
 ## Constant-Time Base Key Comparison
 
@@ -217,7 +217,7 @@ The Sparse Post-Quantum Ratchet uses a two-phase version negotiation:
 
 If the configured minimum version is V1, the first `Send` resolves the negotiation to V1 at once.
 
-Only a minimum version of V0 accepts a peer that does not support post-quantum ratcheting. `InitialState` sets the minimum to V1, and `pkg/session` uses it for new sessions, so a default session returns an error for an empty PQR message from such a peer.
+Only a minimum version of V0 accepts a peer that does not support post-quantum ratcheting. `InitialState` sets the minimum to V1, and `pkg/session` uses it for new sessions. While the negotiation is pending with a minimum of V1, `spqr.Recv` returns `*ErrVersionNegotiationFailed` for an empty PQR message.
 
 ## Bounded Deserialization
 
@@ -226,9 +226,9 @@ SPQR applies limits when it loads a serialized state:
 - It rejects a state with more than 2000 epoch links (`maxEpochLinks`) with `*ErrProtoChainUnderflow`.
 - It keeps at most 2000 skipped message keys (`maxSkippedKeys`) and drops the oldest ones above that.
 
-During use, garbage collection runs when the number of skipped keys exceeds `trimSize` = 2201 (110% of the maximum, plus 1).
+During use, `Decrypt` drops the oldest skipped key before it stores one above the limit, so the store never holds more than 2000. The cleanup that starts above `trimSize` = 2201 therefore does not run today. A message that is more than `maxJump` = 25000 ahead of the receive counter is rejected with `*ErrMaxJump`. For a session with the own identity, `InitialState` raises that limit to the largest `uint32`.
 
-`pkg/serialize` applies similar limits to sessions and sender key records: a state with too many receiver chains, message keys or sender key states is rejected.
+The protobuf serializer in `pkg/serialize` applies similar limits. It returns `*BoundsExceededError` for a session record with more than 40 previous sessions, a session state with more than 5 receiver chains, a receiver chain with more than 2000 message keys, or a sender key record with more than 5 states.
 
 ## Zeroization Strategy
 
