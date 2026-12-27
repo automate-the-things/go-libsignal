@@ -221,7 +221,7 @@ var register = map[string]map[string]int{
 	// 2.1, Double Ratchet section 5.2).
 	"pkg/ecc/Curve.go":               {"X25519": 2},
 	"pkg/ecc/guarded_private_key.go": {"X25519": 3},
-	"pkg/kdf/HKDF.go":                {"X25519": 2},
+	"pkg/kdf/hkdf.go":                {"X25519": 2},
 	"pkg/sealed/sealed_sender_v2.go": {"X25519": 4},
 
 	// RFC 9180 fixes DHKEM(X25519, HKDF-SHA256) for the
@@ -306,7 +306,7 @@ var register = map[string]map[string]int{
 
 // reachRegister is the second half of the allowlist, and the one that survives
 // indirection. registerViolations above pins direct uses file by file: exact
-// for a qualified call, blind to everything else. Once pkg/kdf/HKDF.go holds a
+// for a qualified call, blind to everything else. Once pkg/kdf/hkdf.go holds a
 // curve25519.X25519 call, a package that calls kdf.DeriveSecrets performs an
 // X25519 operation without adding a selector anywhere, and so does a caller of
 // a function-valued alias (`agree := curve25519.X25519`) invoked later. Neither
@@ -1334,22 +1334,22 @@ func agree(a, b []byte) ([]byte, error) { return curve25519.X25519(a, b) }
 func RootKey(a, b []byte) ([]byte, error)  { return agree(a, b) }
 func ChainKey(a, b []byte) ([]byte, error) { return agree(a, b) }
 `)
-	findings, err := scanFile("pkg/kdf/HKDF.go", src)
+	findings, err := scanFile("pkg/kdf/hkdf.go", src)
 	if err != nil {
 		t.Fatalf("scanFile: %v", err)
 	}
 
-	found := map[string]map[string]int{"pkg/kdf/HKDF.go": {}}
+	found := map[string]map[string]int{"pkg/kdf/hkdf.go": {}}
 	for _, f := range findings {
 		found[f.File][f.Primitive]++
 	}
 	// The import and the one qualified call: two occurrences, not four.
-	if got := found["pkg/kdf/HKDF.go"]["X25519"]; got != 2 {
+	if got := found["pkg/kdf/hkdf.go"]["X25519"]; got != 2 {
 		t.Fatalf("occurrences = %d, want 2 (the import and the single qualified call); if this "+
 			"changed, the limit this test documents has changed with it", got)
 	}
 	if msgs := registerViolations(found, map[string]map[string]int{
-		"pkg/kdf/HKDF.go": {"X25519": 2},
+		"pkg/kdf/hkdf.go": {"X25519": 2},
 	}); len(msgs) != 0 {
 		t.Fatalf("expected the local calls to go uncounted, which is the documented limit; "+
 			"got %v", msgs)

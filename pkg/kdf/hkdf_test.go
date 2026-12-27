@@ -242,7 +242,7 @@ func TestExtract_NilSalt(t *testing.T) {
 }
 
 // TestExpand_RFC5869_TC1 verifies Expand against RFC 5869 Test Case 1.
-// Finding #7 fix: mirrors Rust Hkdf::<Sha256>::from_prk(prk).expand(info, out).
+// It mirrors Rust Hkdf::<Sha256>::from_prk(prk).expand(info, out).
 // Rust source: rust/crypto/src/hpke/provider.rs:69-72
 func TestExpand_RFC5869_TC1(t *testing.T) {
 	// PRK from RFC 5869 Appendix A.1.
@@ -345,4 +345,44 @@ func TestHKDF_SignalVector3(t *testing.T) {
 		t.Fatalf("first 42 bytes should match v3 vector\ngot:  %x\nwant: %x",
 			okm[:42], expectedV3Prefix)
 	}
+}
+
+// TestKeyMaterialZeroize verifies that Zeroize overwrites all fields with zeros,
+// ensuring sensitive key material is not retained in memory after use.
+func TestKeyMaterialZeroize(t *testing.T) {
+	km := KeyMaterial{
+		CipherKey: []byte{0xAA, 0xBB, 0xCC, 0xDD},
+		MacKey:    []byte{0x11, 0x22, 0x33, 0x44},
+		IV:        []byte{0xFF, 0xEE, 0xDD, 0xCC},
+	}
+
+	km.Zeroize()
+
+	for i, b := range km.CipherKey {
+		if b != 0 {
+			t.Errorf("CipherKey[%d] = 0x%02X, want 0x00 after Zeroize", i, b)
+		}
+	}
+	for i, b := range km.MacKey {
+		if b != 0 {
+			t.Errorf("MacKey[%d] = 0x%02X, want 0x00 after Zeroize", i, b)
+		}
+	}
+	for i, b := range km.IV {
+		if b != 0 {
+			t.Errorf("IV[%d] = 0x%02X, want 0x00 after Zeroize", i, b)
+		}
+	}
+}
+
+// TestKeyMaterialZeroizeEmptyFields verifies Zeroize is safe when fields are nil or empty.
+func TestKeyMaterialZeroizeEmptyFields(t *testing.T) {
+	km := KeyMaterial{
+		CipherKey: nil,
+		MacKey:    []byte{},
+		IV:        nil,
+	}
+
+	// Must not panic.
+	km.Zeroize()
 }
