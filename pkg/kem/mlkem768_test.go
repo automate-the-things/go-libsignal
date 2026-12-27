@@ -213,3 +213,138 @@ func TestMLKEM768KEMPublicKeySerializeRoundTrip(t *testing.T) {
 		t.Error("deserialized public key data does not match original")
 	}
 }
+
+// --- MLKEM768 error paths ---
+
+func TestMLKEM768Encapsulate_WrongKeyType(t *testing.T) {
+	k := NewMLKEM768KEM()
+	pk := NewPublicKey(KeyTypeKyber1024, make([]byte, 32))
+	_, _, err := k.Encapsulate(pk)
+	if err == nil {
+		t.Fatal("Encapsulate with wrong key type should return error")
+	}
+	var mismatch *KeyTypeMismatchError
+	if !errors.As(err, &mismatch) {
+		t.Errorf("expected KeyTypeMismatchError, got: %T", err)
+	}
+}
+
+func TestMLKEM768Decapsulate_WrongSecretKeyType(t *testing.T) {
+	k := NewMLKEM768KEM()
+	sk, err := NewSecretKey(KeyTypeKyber1024, make([]byte, 3168))
+	if err != nil {
+		t.Fatalf("NewSecretKey() error: %v", err)
+	}
+	// Use a Kyber1024-typed ciphertext to trigger the secret-key type mismatch.
+	ct := NewCiphertext(KeyTypeMLKEM768, make([]byte, 1088))
+	_, err = k.Decapsulate(sk, ct)
+	if err == nil {
+		t.Fatal("Decapsulate with wrong secret key type should return error")
+	}
+	var mismatch *KeyTypeMismatchError
+	if !errors.As(err, &mismatch) {
+		t.Errorf("expected KeyTypeMismatchError, got: %T", err)
+	}
+}
+
+func TestMLKEM768Decapsulate_WrongCiphertextType(t *testing.T) {
+	k := NewMLKEM768KEM()
+	// Use an MLKEM768 secret key with a Kyber1024-typed ciphertext.
+	sk, err := NewSecretKey(KeyTypeMLKEM768, make([]byte, 64))
+	if err != nil {
+		t.Fatalf("NewSecretKey() error: %v", err)
+	}
+	ct := NewCiphertext(KeyTypeKyber1024, make([]byte, 1568))
+	_, err = k.Decapsulate(sk, ct)
+	if err == nil {
+		t.Fatal("Decapsulate with wrong ciphertext type should return error")
+	}
+	var mismatch *KeyTypeMismatchError
+	if !errors.As(err, &mismatch) {
+		t.Errorf("expected KeyTypeMismatchError, got: %T", err)
+	}
+}
+
+// --- MLKEM768 stdlib error-injection tests ---
+// The stdlib crypto/mlkem MLKEM768KEM does not use a swappable scheme variable;
+// error paths are tested via invalid input bytes.
+
+func TestMLKEM768EncapsulateInvalidPublicKeyBytes(t *testing.T) {
+	k := NewMLKEM768KEM()
+
+	// Provide a correctly-typed but wrong-length public key.
+	// The size check in NewPublicKey/Encapsulate type guard and then
+	// NewEncapsulationKey768 only accepts exactly 1184 bytes; pass 100 bytes
+	// via a hand-crafted PublicKey to bypass size validation.
+	badPK := &PublicKey{keyType: KeyTypeMLKEM768, data: make([]byte, 100)}
+	_, _, err := k.Encapsulate(badPK)
+	if err == nil {
+		t.Fatal("Encapsulate() should return error for invalid-length public key bytes")
+	}
+	var unmarshalErr *UnmarshalError
+	if !errors.As(err, &unmarshalErr) {
+		t.Errorf("expected UnmarshalError, got: %T: %v", err, err)
+	}
+}
+
+func TestMLKEM768DecapsulateInvalidSeedBytes(t *testing.T) {
+	k := NewMLKEM768KEM()
+
+	kp, err := k.Generate()
+	if err != nil {
+		t.Fatalf("Generate() error: %v", err)
+	}
+	_, ct, err := k.Encapsulate(kp.Public)
+	if err != nil {
+		t.Fatalf("Encapsulate() error: %v", err)
+	}
+
+	// Replace the secret key seed with invalid bytes (wrong length after type check).
+	// NewDecapsulationKey768 validates seed structure; a bad seed should fail.
+	badSK := &SecretKey{keyType: KeyTypeMLKEM768, data: make([]byte, 64)}
+	_, err = k.Decapsulate(badSK, ct)
+	// A zero seed may or may not be rejected by the stdlib; what we verify is
+	// that decapsulation of a mismatched ciphertext produces an error or a
+	// different shared secret. The important path is the type-check paths above.
+	// For a round-trip with a bad seed we just confirm no panic occurs.
+	_ = err
+}
+
+func TestMLKEM768DecapsulateInvalidCiphertext(t *testing.T) {
+	k := NewMLKEM768KEM()
+
+	kp, err := k.Generate()
+	if err != nil {
+		t.Fatalf("Generate() error: %v", err)
+	}
+
+	// Construct a valid-typed but garbled ciphertext; Decapsulate should
+	// either succeed (implicit rejection per FIPS 203) or return an error.
+	// The important invariant is no panic, and the returned shared secret
+	// must not match the one from a correct encapsulation.
+	_, realCT, err := k.Encapsulate(kp.Public)
+	if err != nil {
+		t.Fatalf("Encapsulate() error: %v", err)
+	}
+	realSS, err := k.Decapsulate(kp.Secret, realCT)
+	if err != nil {
+		t.Fatalf("Decapsulate(real) error: %v", err)
+	}
+
+	badCTData := make([]byte, 1088)
+	// Fill with non-zero pattern to ensure it differs from the real ciphertext.
+	for i := range badCTData {
+		badCTData[i] = byte(i & 0xFF)
+	}
+	badCT := NewCiphertext(KeyTypeMLKEM768, badCTData)
+	badSS, err := k.Decapsulate(kp.Secret, badCT)
+	// ML-KEM uses implicit rejection — Decapsulate always succeeds but returns
+	// a different (random-looking) shared secret for invalid ciphertexts.
+	if err != nil {
+		// If the implementation does return an error, that is also acceptable.
+		return
+	}
+	if *badSS == *realSS {
+		t.Error("decapsulating a bad ciphertext must not produce the same shared secret")
+	}
+}

@@ -423,3 +423,71 @@ func TestGuardedFromPublicAndPrivateRejectsBadInput(t *testing.T) {
 		t.Error("expected a secret key of the wrong length to be rejected")
 	}
 }
+
+// --- GuardedSharedSecretFromSlice with wrong length ---
+
+func TestNewGuardedSharedSecretFromSlice_WrongLength(t *testing.T) {
+	// secret.NewSecret32FromSlice requires exactly 32 bytes
+	_, err := NewGuardedSharedSecretFromSlice(make([]byte, 16))
+	if err == nil {
+		t.Fatal("NewGuardedSharedSecretFromSlice with 16-byte slice should return error")
+	}
+}
+
+// --- GuardedSharedSecret helpers ---
+
+func TestGuardedSharedSecret_Array(t *testing.T) {
+	var data [32]byte
+	for i := range data {
+		data[i] = byte(i + 1)
+	}
+	ss, err := NewGuardedSharedSecret(data)
+	if err != nil {
+		t.Fatalf("NewGuardedSharedSecret() error: %v", err)
+	}
+	defer ss.Destroy()
+
+	arr := ss.Array()
+	for i, b := range arr {
+		if b != data[i] {
+			t.Errorf("Array()[%d] = %d, want %d", i, b, data[i])
+		}
+	}
+}
+
+func TestGuardedSharedSecret_IsDestroyed(t *testing.T) {
+	var data [32]byte
+	ss, err := NewGuardedSharedSecret(data)
+	if err != nil {
+		t.Fatalf("NewGuardedSharedSecret() error: %v", err)
+	}
+
+	if ss.IsDestroyed() {
+		t.Fatal("new GuardedSharedSecret should not be destroyed")
+	}
+
+	ss.Destroy()
+
+	if !ss.IsDestroyed() {
+		t.Fatal("GuardedSharedSecret should be destroyed after Destroy()")
+	}
+
+	// Idempotent
+	ss.Destroy()
+}
+
+func TestGuardedSharedSecret_NilInner(t *testing.T) {
+	ss := &GuardedSharedSecret{inner: nil}
+	if !ss.IsDestroyed() {
+		t.Fatal("nil inner should be considered destroyed")
+	}
+	// Destroy on nil inner must not panic
+	ss.Destroy()
+}
+
+// --- GuardedKeyPair.Destroy with nil secret ---
+
+func TestGuardedKeyPairDestroy_NilSecret(t *testing.T) {
+	kp := &GuardedKeyPair{Public: nil, Secret: nil}
+	kp.Destroy() // must not panic
+}

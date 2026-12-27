@@ -436,3 +436,66 @@ func TestGuardedSecretKeyDecapsulateGuardedDestroyed(t *testing.T) {
 		t.Errorf("expected GuardedKeyDestroyedError, got: %v", err)
 	}
 }
+
+// --- GuardedSecretKey.Clone on destroyed key ---
+
+func TestGuardedSecretKeyClone_Destroyed(t *testing.T) {
+	g := NewGuardedKyber1024()
+	kp, err := g.Generate()
+	if err != nil {
+		t.Fatalf("Generate() error: %v", err)
+	}
+	kp.Secret.Destroy()
+
+	_, err = kp.Secret.Clone()
+	if err == nil {
+		t.Fatal("Clone on destroyed key should return error")
+	}
+	var destroyed *GuardedKeyDestroyedError
+	if !errors.As(err, &destroyed) {
+		t.Errorf("expected GuardedKeyDestroyedError, got: %T", err)
+	}
+}
+
+// --- GuardedSecretKey.DecapsulateGuarded unsupported key type ---
+
+func TestDecapsulateGuarded_UnsupportedKeyType(t *testing.T) {
+	// Build a GuardedSecretKey with KeyTypeMLKEM1024 (unsupported by DecapsulateGuarded
+	// which only dispatches Kyber-1024 round-3 for PQXDH). The dispatch default branch
+	// must return UnsupportedKeyTypeError. Use a valid-length 64-byte FIPS 203 seed
+	// so the wrapper allocation succeeds.
+	skData := make([]byte, 64)
+	for i := range skData {
+		skData[i] = byte(i)
+	}
+	weirdSK, err := NewGuardedSecretKey(KeyTypeMLKEM1024, skData)
+	if err != nil {
+		t.Fatalf("NewGuardedSecretKey: %v", err)
+	}
+	defer weirdSK.Destroy()
+
+	// Construct a 1568-byte Kyber-1024-sized ciphertext bytestream so deserialization
+	// reaches the dispatch switch.
+	g1024 := NewGuardedKyber1024()
+	kp1024, err := g1024.Generate()
+	if err != nil {
+		t.Fatalf("kyber1024 Generate: %v", err)
+	}
+	defer kp1024.Destroy()
+	_, ct1024, err := g1024.Encapsulate(kp1024.Public)
+	if err != nil {
+		t.Fatalf("kyber1024 Encapsulate: %v", err)
+	}
+	// Re-tag the ciphertext as MLKEM1024 so it matches weirdSK's type and reaches
+	// the switch (the dispatcher's only check is keyType, not algorithm match).
+	taggedCT := NewCiphertext(KeyTypeMLKEM1024, ct1024.Data())
+
+	_, err = weirdSK.DecapsulateGuarded(taggedCT.Serialize())
+	if err == nil {
+		t.Fatal("DecapsulateGuarded with unsupported key type should return error")
+	}
+	var unsupported *UnsupportedKeyTypeError
+	if !errors.As(err, &unsupported) {
+		t.Errorf("expected UnsupportedKeyTypeError, got: %T: %v", err, err)
+	}
+}

@@ -761,3 +761,99 @@ func TestKEMErrorMessages(t *testing.T) {
 		})
 	}
 }
+
+// --- SecretKey.Zeroize ---
+
+func TestSecretKeyZeroize(t *testing.T) {
+	// Use Kyber-1024 (3168 bytes) — Kyber-768 has no backend and is rejected.
+	data := make([]byte, 3168)
+	for i := range data {
+		data[i] = byte(i & 0xFF)
+	}
+	sk, err := NewSecretKey(KeyTypeKyber1024, data)
+	if err != nil {
+		t.Fatalf("NewSecretKey() error: %v", err)
+	}
+
+	// Before zeroize, data should be non-zero.
+	rawData := sk.Data()
+	allZero := true
+	for _, b := range rawData {
+		if b != 0 {
+			allZero = false
+			break
+		}
+	}
+	if allZero {
+		t.Fatal("SecretKey data should not be all zeros before Zeroize")
+	}
+
+	sk.Zeroize()
+
+	// After zeroize, internal data should be zeroed.
+	zeroedData := sk.Data()
+	for i, b := range zeroedData {
+		if b != 0 {
+			t.Errorf("byte at index %d = 0x%02x, want 0x00 after Zeroize", i, b)
+			break
+		}
+	}
+}
+
+// --- expectedSecretKeySize default branch ---
+
+func TestExpectedSecretKeySize_InvalidType(t *testing.T) {
+	result := expectedSecretKeySize(KeyType(0xFF))
+	if result != -1 {
+		t.Errorf("expectedSecretKeySize(0xFF) = %d, want -1", result)
+	}
+}
+
+// --- NewSecretKey error paths ---
+
+func TestNewSecretKey_InvalidKeyType(t *testing.T) {
+	_, err := NewSecretKey(KeyType(0xFF), make([]byte, 32))
+	if !errors.Is(err, ErrInvalidKeyType) {
+		t.Errorf("NewSecretKey with invalid type: want ErrInvalidKeyType, got %v", err)
+	}
+}
+
+func TestNewSecretKey_WrongLength(t *testing.T) {
+	// Kyber-1024 expects 3168 bytes; pass wrong length to exercise BadKeyLengthError.
+	_, err := NewSecretKey(KeyTypeKyber1024, make([]byte, 100))
+	if err == nil {
+		t.Fatal("NewSecretKey should fail with wrong length")
+	}
+	var badLen *BadKeyLengthError
+	if !errors.As(err, &badLen) {
+		t.Errorf("expected BadKeyLengthError, got %T: %v", err, err)
+	}
+}
+
+// TestNewSecretKey_Kyber768Unsupported verifies that Round-3 Kyber-768 (0x07)
+// is explicitly rejected with ErrKeyTypeKyber768Unsupported.
+func TestNewSecretKey_Kyber768Unsupported(t *testing.T) {
+	_, err := NewSecretKey(KeyTypeKyber768, make([]byte, 2400))
+	if err == nil {
+		t.Fatal("NewSecretKey with Kyber768 should return error")
+	}
+	if !errors.Is(err, ErrKeyTypeKyber768Unsupported) {
+		t.Errorf("expected ErrKeyTypeKyber768Unsupported, got %T: %v", err, err)
+	}
+}
+
+// TestDeserializePublicKeyNilInput ensures nil input is handled.
+func TestDeserializePublicKeyNilInput(t *testing.T) {
+	_, err := DeserializePublicKey(nil)
+	if err == nil {
+		t.Fatal("expected error for nil input")
+	}
+}
+
+// TestDeserializeCiphertextNilInput ensures nil input is handled.
+func TestDeserializeCiphertextNilInput(t *testing.T) {
+	_, err := DeserializeCiphertext(nil)
+	if err == nil {
+		t.Fatal("expected error for nil input")
+	}
+}
