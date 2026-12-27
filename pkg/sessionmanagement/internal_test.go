@@ -104,14 +104,6 @@ type unknownCiphertextMessage struct{}
 func (u *unknownCiphertextMessage) Serialize() ([]byte, error) { return nil, errors.New("mock") }
 func (u *unknownCiphertextMessage) Type() uint32               { return 0xFF }
 
-// TestMessageKind_Nil verifies the nil guard in messageKind.
-func TestMessageKind_Nil(t *testing.T) {
-	kind := messageKind(nil)
-	if kind != "" {
-		t.Errorf("messageKind(nil) = %q, want %q", kind, "")
-	}
-}
-
 // TestMessageKind_Unknown verifies the default/unknown branch for an
 // unrecognized CiphertextMessage implementation.
 func TestMessageKind_Unknown(t *testing.T) {

@@ -233,11 +233,8 @@ func MessageDecryptPreKey(
 }
 
 // messageKind returns a human-readable label for a CiphertextMessage,
-// used in error reporting from MessageDecrypt.
+// used in error reporting from MessageDecrypt, which handles nil itself.
 func messageKind(m protocol.CiphertextMessage) string {
-	if m == nil {
-		return ""
-	}
 	switch m.(type) {
 	case *protocol.SenderKeyMessage:
 		return "SenderKeyMessage"
