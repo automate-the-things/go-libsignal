@@ -2,14 +2,16 @@ package bytehelper
 
 import "math"
 
-// SliceToArray will convert byte slice to a 32 byte array
+// SliceToArray will convert byte slice to a 32 byte array. Only the first 32
+// bytes are copied; a shorter slice leaves the rest zero.
 func SliceToArray(bytes []byte) [32]byte {
 	var byteArray [32]byte
 	copy(byteArray[:], bytes)
 	return byteArray
 }
 
-// SliceToArray64 will convert byte slice to a 64 byte array
+// SliceToArray64 will convert byte slice to a 64 byte array. Only the first 64
+// bytes are copied; a shorter slice leaves the rest zero.
 func SliceToArray64(bytes []byte) [64]byte {
 	var byteArray [64]byte
 	copy(byteArray[:], bytes)
@@ -26,17 +28,16 @@ func ArrayToSlice64(bytes [64]byte) []byte {
 	return bytes[:]
 }
 
-// Split will take the given byte array and split it into half,
-// with the first half being "firstLength" in size and the second
-// half "secondLength" in size.
+// Split copies the first firstLength bytes of input and the secondLength
+// bytes after them into two new slices. Bytes after the second part are
+// ignored. Returns *ErrNilInput for a nil input, *ErrNegativeLength for a
+// negative length, or *ErrInputTooSmall when input is too short.
 func Split(input []byte, firstLength, secondLength int) ([][]byte, error) {
 	return splitParts(input, firstLength, secondLength)
 }
 
-// SplitThree will take the given byte array and split it into thirds,
-// with the first third being "firstLength" in size, the second third
-// being "secondLength" in size, and the last third being "thirdLength"
-// in size.
+// SplitThree is Split with three parts of firstLength, secondLength and
+// thirdLength bytes, and the same errors.
 func SplitThree(input []byte, firstLength, secondLength, thirdLength int) ([][]byte, error) {
 	return splitParts(input, firstLength, secondLength, thirdLength)
 }
@@ -89,7 +90,8 @@ func Trim(input []byte, length int) []byte {
 	return result
 }
 
-// Bytes5ToInt64 converts five consecutive bytes starting at offset to an int64.
+// Bytes5ToInt64 converts five consecutive big-endian bytes starting at offset
+// to an int64.
 // Returns 0 if offset is negative or offset+5 exceeds len(bytes).
 func Bytes5ToInt64(bytes []byte, offset int) int64 {
 	if offset < 0 || offset+5 > len(bytes) {
