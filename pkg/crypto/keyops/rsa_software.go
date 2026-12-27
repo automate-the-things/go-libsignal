@@ -17,7 +17,8 @@ type SoftwareRSASigner struct {
 var _ RSASigner = (*SoftwareRSASigner)(nil)
 
 // NewSoftwareRSASigner creates an RSASigner from an existing RSA private key.
-// Returns ErrKeyDestroyed if key is nil.
+// The key is not copied: Destroy clears the caller's key as well.
+// Returns an error matching ErrKeyDestroyed if key is nil.
 func NewSoftwareRSASigner(key *rsa.PrivateKey) (RSASigner, error) {
 	if key == nil {
 		return nil, NewKeyDestroyedError("nil RSA private key")
@@ -34,8 +35,9 @@ func (s *SoftwareRSASigner) Public() crypto.PublicKey {
 	return &s.key.PublicKey
 }
 
-// Sign performs RSA signing using the underlying private key. Returns
-// ErrKeyDestroyed if the signer has been destroyed.
+// Sign performs RSA signing using the underlying private key. Returns an
+// error matching ErrKeyDestroyed if the signer has been destroyed, and one
+// matching ErrSignatureFailed if signing fails.
 func (s *SoftwareRSASigner) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
 	if s.destroyed {
 		return nil, NewKeyDestroyedError("RSA signer destroyed")
@@ -47,8 +49,9 @@ func (s *SoftwareRSASigner) Sign(rand io.Reader, digest []byte, opts crypto.Sign
 	return sig, nil
 }
 
-// Destroy zeroizes the private key material. This method is idempotent and
-// safe to call multiple times.
+// Destroy zeroizes the private exponent and primes, drops the precomputed
+// values and the key reference. This method is idempotent and safe to call
+// multiple times.
 func (s *SoftwareRSASigner) Destroy() {
 	if s.destroyed || s.key == nil {
 		return
