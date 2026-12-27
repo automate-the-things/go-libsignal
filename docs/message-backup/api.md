@@ -142,7 +142,7 @@ func ParsePurpose(s string) (Purpose, error)
 func (p Purpose) String() string
 ```
 
-`String` returns `DeviceTransfer` or `RemoteBackup`, and `Purpose(n)` for another value. `ParsePurpose` does not accept these texts.
+`String` returns `DeviceTransfer` or `RemoteBackup`, and `Purpose(n)` for another value. `ParsePurpose` does not accept these texts: it accepts `backup`, `remote_backup` and `remote-backup` for `PurposeRemoteBackup`, and `transfer`, `device_transfer` and `device-transfer` for `PurposeDeviceTransfer`.
 
 ## Unknown fields
 

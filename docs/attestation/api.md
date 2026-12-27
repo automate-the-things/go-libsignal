@@ -1,6 +1,6 @@
 # Enclave attestation: API
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 This is the Go API of `pkg/attest`. The behavior is in [engineering.md](engineering.md).
@@ -119,7 +119,9 @@ type Claims struct {
 }
 ```
 
-`ClaimsFromAttestationData` does not verify anything. It only joins its two arguments.
+`ClaimsFromCustomClaims` removes the `pk` and `config` entries from the map it is given, and `Custom` is that same map. It returns an `*EnclaveError` when `pk` is missing.
+
+`ClaimsFromAttestationData` does not verify anything. It only joins its two arguments, and returns an `*EnclaveError` when `groupConfig` is nil.
 
 ## Read metrics
 
@@ -128,7 +130,7 @@ func AttestationMetrics(evidenceBytes []byte, endorsementBytes []byte) (map[stri
 func CDS2ExtractMetrics(attestationMsg []byte) (map[string]int64, error)
 ```
 
-The values are not verified. Use them only for monitoring.
+The values are not verified. Use them only for monitoring. `AttestationMetrics` returns an empty map and a nil error when the evidence does not parse. `CDS2ExtractMetrics` returns an error when the message does not decode.
 
 ## Connect to an HSM enclave
 
@@ -166,6 +168,11 @@ if err != nil {
     return err
 }
 answer, sendCipher, recvCipher, hash, err := responder.ProcessMessage1(request)
+if err != nil {
+    return err
+}
+defer sendCipher.Destroy()
+defer recvCipher.Destroy()
 ```
 
 The type `NKhfsHandshake` is exported but has no exported fields or methods. These constants describe the handshake:

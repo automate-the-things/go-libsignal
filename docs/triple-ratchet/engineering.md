@@ -77,10 +77,10 @@ Both functions return `HybridKeys`. Every field is a `*secret.Secret`, and `Zero
 
 ## Decrypt
 
-1. Parse the composite message into header and ciphertext.
-2. Take a snapshot of all state that can change: PQ chains, Braid and EC state.
+1. Parse the composite message into header and ciphertext. A ciphertext shorter than the 32-byte MAC returns `*ErrInvalidCompositeMessage`.
+2. Take a snapshot of all state that can change: PQ keys and counters, Braid and EC state.
 3. Call `ecCipher.ReceiveKey(ecHeader)` for the EC message key.
-4. Give the Braid message to `braid.Receive()`. Once `braidHandshakeComplete` is set, a Braid error is returned as `*ErrBraidFailed`.
+4. Give the Braid message, if the header has one, to `braid.Receive()`. Once `braidHandshakeComplete` is set, a Braid error is returned as `*ErrBraidFailed`.
 5. If the Braid gives an `OutputKey`, advance the PQ epoch.
 6. Derive the PQ message key with `receivePQKey(pqCounter)`.
 7. Combine the keys with `KDFHybrid`, or with `KDFHybridECOnly` if there is no PQ key.
@@ -168,17 +168,17 @@ The ciphertext is `encrypted_payload || hmac_tag(32)`.
 
 ## Errors
 
-The errors are struct types, returned as pointers. Match them with `errors.As`.
+The errors are struct types, returned as pointers. Match them with `errors.As`. `ErrBraidFailed`, `ErrDecryptFailed`, `ErrECRatchetFailed`, `ErrHybridKDFFailed` and `ErrSPQRFailed` wrap their cause. `ErrStateCorrupted` wraps both the decryption error and the restore error.
 
 | Error | Condition |
 |---|---|
 | `ErrHybridKDFFailed` | The hybrid KDF did not give a valid output |
 | `ErrECRatchetFailed` | An EC Double Ratchet operation failed |
-| `ErrSPQRFailed` | An SPQR operation failed. Wraps the cause |
+| `ErrSPQRFailed` | An SPQR operation failed |
 | `ErrInvalidCompositeMessage` | The structure of the composite message is wrong |
 | `ErrMACVerificationFailed` | The HMAC tag does not match |
 | `ErrInvalidInput` | An input is not valid |
-| `ErrBraidFailed` | A Braid operation failed. Wraps the cause |
+| `ErrBraidFailed` | A Braid operation failed |
 | `ErrPQKeyOutOfRange` | The PQ counter jumps by more than `maxPQJump` |
 | `ErrPQKeyConsumed` | The PQ message key was already used, or it was dropped from the full store |
 | `ErrDecryptFailed` | AES-CBC decryption failed, or encryption failed in `Encrypt` |

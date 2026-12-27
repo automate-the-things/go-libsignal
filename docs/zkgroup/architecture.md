@@ -1,6 +1,6 @@
 # zkgroup: architecture
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 ## Problem
@@ -56,7 +56,7 @@ Auth and call link auth credentials have no blinded attribute, so they skip step
 - The server is trusted to issue honestly to the right user. It is not trusted with the attributes that are blinded or encrypted.
 - `ServerSecretParams` and `GenericServerSecretParams` belong to the server. Whoever holds them can issue and verify.
 - `GroupSecretParams` and `CallLinkSecretParams` belong to the members. Whoever holds them can read the encrypted identities.
-- All wire bytes are untrusted. The `Deserialize...` functions check lengths, points and version bytes. `DeserializeGroupSendEndorsementsResponse` does not check the points, the receive functions do. The `Deserialize...` functions do not verify proofs. The receive and verify functions do.
+- All wire bytes are untrusted. The `Deserialize...` functions check lengths and points, and the version byte or reserved byte if the format has one. `DeserializeGroupSendEndorsementsResponse` does not check the points, the receive functions do. The `Deserialize...` functions do not verify proofs. The receive and verify functions do.
 - Time comes from the caller. The library does not read the clock.
 
 ## What it does not do

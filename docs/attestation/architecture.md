@@ -1,6 +1,6 @@
 # Enclave attestation
 
-> **Status: NORMATIVE** · Scope: proof that a server runs expected code in a secure enclave, and the encrypted session with it · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: proof that a server runs expected code in a secure enclave, and the encrypted session with it · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 Some Signal services run inside a hardware enclave, so that the operator cannot read what they process. Before a client sends data to such a service, it checks the proof that the enclave gives, and it opens an encrypted session with a key that only this enclave holds. The package `pkg/attest` does both.
@@ -11,7 +11,7 @@ Some Signal services run inside a hardware enclave, so that the operator cannot 
 | Secure value recovery (SVR2, SVRB) | Intel SGX | `SVR2NewHandshake` | `pkg/net` ([secure value recovery](../svr/architecture.md)) |
 | HSM enclave | hardware security module | `NewHSMClientConnectionEstablishment` | callers of the library |
 
-The API, the constants and the error types are in [engineering.md](engineering.md).
+The API and the error types are in [api.md](api.md). The constants and the details of the checks are in [engineering.md](engineering.md).
 
 ## Flow for SGX
 

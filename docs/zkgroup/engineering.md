@@ -1,6 +1,6 @@
 # zkgroup: engineering
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The exported functions are in [api.md](api.md).
@@ -25,9 +25,9 @@ The credential key pairs in the table use the hard-coded `LegacySystemParams` fr
 
 `SigKeyPair` is a Schnorr key pair on Ristretto255. It signs with `poksho.Sign`, see [poksho](../poksho/engineering.md#signatures). `ServerSecretParams.Sign` derives the signature randomness with the label `Signal_ZKGroup_20200424_Random_ServerSecretParams_Sign`.
 
-`ServerPublicParams` has the public keys for all credential types and `EndorsementPublicKey`, a `*zkcredential.ServerRootPublicKey`.
+`ServerPublicParams` has the public key of each key pair in `ServerSecretParams`. `EndorsementPublicKey` is a `*zkcredential.ServerRootPublicKey`.
 
-`GenericServerSecretParams` is a separate parameter set for backup and call link credentials.
+`GenericServerSecretParams` is a separate parameter set for backup and call link credentials. Its public part is `GenericServerPublicParams`.
 
 ## Time rules
 
@@ -37,6 +37,9 @@ Use timestamps that are whole days (multiples of `SecondsPerDay`). Another value
 |---|---|
 | `CheckAuthCredentialRedemptionTime` | From 1 day before to 2 days after the redemption time, both included |
 | Backup auth and call link auth `Verify` | The same window |
+| `ReceiveAuthCredentialWithPniZkc`, `ReceiveCallLinkAuthCredential` | Day aligned |
+| Backup auth `Receive` | Day aligned, and equal to the expected redemption time |
+| Create call link `Receive` | Day aligned |
 | `ReceiveExpiringProfileKeyCredential` | Day aligned, with 1 to 7 whole days left |
 | `VerifyExpiringProfileKeyCredentialPresentation` | The expiration must be after the current time |
 | `ReceiveReceiptCredential` | Day aligned |
@@ -86,7 +89,7 @@ A profile key credential proves that a user has a certain profile key. It binds 
 3. The server verifies the request proof against the profile key commitment. It issues a `blindedExpiringProfileKeyCredential` with the values `(t, U, S1, S2)`.
 4. The client verifies the issuance proof and unblinds: `V = S2 - y * S1`.
 
-`GetProfileKeyVersion` returns 64 hexadecimal ASCII characters.
+`GetProfileKeyVersion` returns a `*ProfileKeyVersion`. Its field `ASCII` has 64 hexadecimal characters.
 
 ### Presentation versions
 
@@ -170,7 +173,7 @@ The room ID becomes a point through the label `20230413_Signal_CallLinkRoomId`. 
 Scalars from short values:
 
 - `scalarFromBytesModOrder` reads 32 little-endian bytes and reduces them modulo the order of the Ristretto255 scalar field.
-- `encodeRedemptionTime` puts a big-endian `uint32` in the first 4 of 32 bytes, then reduces.
+- `encodeRedemptionTime` puts a big-endian `uint32` in the first 4 of 32 bytes, then reduces. Only tests call it.
 - `encodeReceiptSerialBytes` puts the serial in the first 16 of 32 bytes, then reduces.
 
 ## Constants
@@ -198,7 +201,7 @@ Scalars from short values:
 ## Secrets in memory
 
 - `GroupSecretParams.Zeroize` clears the master key and the blob key. It does not clear the two encryption key pairs.
-- `SignatureKeyPair.Zeroize` clears the signing key.
+- `SignatureKeyPair.Zeroize` clears the signing key and sets both keys to nil. Do not use the pair after that.
 
 ## Errors
 
@@ -211,7 +214,7 @@ Scalars from short values:
 | `ErrUnknownPresentationVersion` | `ErrDeserializationFailure` | Unknown version byte, or a `presentationVersion` argument that is not version 3 or 4 |
 | `ErrInvalidCredentialLength` | `ErrDeserializationFailure` | Wrong length of an auth credential or a `UIDStruct` |
 | `ErrTrailingBytes` | `ErrDeserializationFailure` | Bytes left after the object |
-| `ErrDataTooShort` | nothing | Shorter than the minimum |
+| `ErrDataTooShort` | nothing | The bytes end too early, or a length field is larger than the bytes that follow it |
 | `ErrUnexpectedReservedByte` | nothing | The first byte is not `0x00` |
 | `ErrInvalidServiceIDKind` | nothing | An ACI was needed |
 | `ErrGeneratingSigningKey` | the cause | The signing key could not be generated |
