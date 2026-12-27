@@ -106,17 +106,17 @@ The caller must put an empty PQ message on the wire as it is, so that the peer c
 | No chain for the epoch | `ErrUnknownEpoch` |
 | The counter equals `recvCounter` | `ErrKeyAlreadyRequested` |
 | The counter is behind by more than `maxSkippedKeys` | `ErrKeyTrimmed` |
-| The counter is behind by less | `ErrKeyAlreadyRequested` |
+| The counter is behind by `maxSkippedKeys` or less | `ErrKeyAlreadyRequested` |
 | The counter is ahead by more than the limit | `ErrMaxJump` |
 | The counter is ahead within the limit | The keys in between are stored, and the requested key is returned |
 
-A counter that reaches `math.MaxUint32` gives `ErrCounterExhausted`.
+`ErrCounterExhausted` comes from `Encrypt`, when the send counter is already `math.MaxUint32`. `Decrypt` accepts the counter `math.MaxUint32`. No higher counter exists, so the chain gives no new keys after it.
 
 ## Skipped keys
 
 - The store holds at most `maxSkippedKeys` keys. When it is full, the oldest key is dropped to make room. The jump itself does not fail for this reason.
 - The insertion order is in a queue, so an eviction does not need a scan. After a state is read, the queue is built again, sorted by epoch and counter.
-- A cleanup for one epoch runs when the store holds more than `trimSize` keys. It removes keys with a counter below `recvCounter - maxSkippedKeys`. This matches the Rust reference, which does not scan on each message.
+- A cleanup for one epoch runs when the store holds more than `trimSize` keys. It removes keys with a counter below `recvCounter - maxSkippedKeys`. The store never holds more than `maxSkippedKeys` keys, which is less than `trimSize`, so this cleanup does not run today.
 
 ## Epochs
 
@@ -181,8 +181,9 @@ A reader applies these limits:
 
 | Condition | Result |
 |---|---|
-| The bytes are not a valid protobuf message | `ErrProtoInvalidState` |
-| A required part is missing | `ErrProtoMissingField` |
+| The bytes are not a valid protobuf message, or a field of the Braid state is not valid | `ErrProtoInvalidState` |
+| A Braid encoder has made more chunks than its message needs. `Serialize` writes such a state without an error. | `ErrProtoInvalidState` |
+| A required part of the Braid state is missing | `ErrProtoMissingField` |
 | More links than the current epoch allows, or more than `maxEpochLinks` | `ErrProtoChainUnderflow` |
 | `prev` is not a multiple of 36 bytes | `ErrInvalidPrevEncoding` |
 | A Braid epoch of 0 | `ErrProtoEpochOutOfRange` |
@@ -200,12 +201,12 @@ The errors are struct types, returned as pointers. Match them with `errors.As`.
 |---|---|
 | `ErrUnknownEpoch` | No chain for the epoch |
 | `ErrOldEpoch` | The new epoch is not higher than the current one |
-| `ErrKeyAlreadyRequested` | The key was already used |
+| `ErrKeyAlreadyRequested` | The key was already used, or it was dropped from the full store |
 | `ErrKeyTrimmed` | The key is too old and was removed |
 | `ErrMaxJump` | The counter jumps too far |
 | `ErrSendEpochDecreased` | The send epoch would go back |
 | `ErrSendKeyDestroyed` | The send key of the epoch was cleared |
-| `ErrCounterExhausted` | The counter is at its end |
+| `ErrCounterExhausted` | The send counter is at its end |
 | `ErrEpochOverflow` | The epoch is at its end |
 | `ErrVersionNegotiationFailed` | The peer's version is below the minimum |
 | `ErrInvalidInput` | An input is not valid |

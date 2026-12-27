@@ -101,7 +101,7 @@ An error in steps 3 to 9 restores the snapshot, both PQ and EC state, before `De
 - a deep copy of the `skippedPQKeys` map
 - the serialized EC state (`ecSnapshot`)
 
-It does not hold the insertion order of the skipped keys. The next eviction after a restore rebuilds that order.
+It does not hold the insertion order of the skipped keys. After a restore the order is empty, and only keys that are stored later are added to it. An eviction that finds no key in it rebuilds it from the store, sorted by epoch and counter.
 
 Every secret in the snapshot is an independent clone. To destroy the snapshot does not affect the live state.
 
@@ -117,11 +117,11 @@ Every secret in the snapshot is an independent clone. To destroy the snapshot do
 |---|---|
 | Epoch 0 and counter 0 | No PQ key. The message uses the EC key only |
 | A key that was skipped before | The key is taken out of `skippedPQKeys` and returned |
-| A counter behind the current position | `*ErrPQKeyConsumed` |
+| A counter equal to or behind the current position | `*ErrPQKeyConsumed` |
 | A counter ahead by more than `maxPQJump` | `*ErrPQKeyOutOfRange` |
 | A counter ahead within the limit | The keys in between are stored, and the requested key is returned |
 
-The store holds at most `maxSkippedPQKeys`. When it is full, the oldest key is dropped.
+The store holds at most `maxSkippedPQKeys`. When it is full, the oldest key in the insertion order is dropped. After a restore, this can be a key that was stored since the restore, while older keys stay.
 
 The lookup always uses the current epoch, because the composite header has no PQ epoch. A message from an earlier epoch cannot be decrypted after the epoch has advanced, even if its key is still kept.
 
@@ -180,7 +180,7 @@ The errors are struct types, returned as pointers. Match them with `errors.As`.
 | `ErrInvalidInput` | An input is not valid |
 | `ErrBraidFailed` | A Braid operation failed. Wraps the cause |
 | `ErrPQKeyOutOfRange` | The PQ counter jumps by more than `maxPQJump` |
-| `ErrPQKeyConsumed` | The PQ message key was already used |
+| `ErrPQKeyConsumed` | The PQ message key was already used, or it was dropped from the full store |
 | `ErrDecryptFailed` | AES-CBC decryption failed, or encryption failed in `Encrypt` |
 | `ErrStateCorrupted` | Decryption failed and the restore failed too. Discard the session |
 
