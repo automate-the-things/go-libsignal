@@ -68,7 +68,17 @@ func (s *memPreKeyStore) ContainsPreKey(id uint32) (bool, error) {
 	_, ok := s.store[id]
 	return ok, nil
 }
-func (s *memPreKeyStore) RemovePreKey(id uint32) error { delete(s.store, id); return nil }
+
+// RemovePreKey deletes a consumed one-time pre-key and releases its locked
+// private key.
+func (s *memPreKeyStore) RemovePreKey(id uint32) error {
+	r := s.store[id]
+	delete(s.store, id)
+	if r != nil {
+		r.KeyPair().ZeroizePrivateKey()
+	}
+	return nil
+}
 
 type memSignedPreKeyStore struct {
 	store map[uint32]*record.SignedPreKey
@@ -130,22 +140,34 @@ func (s *memSessionStore) DeleteAllSessions() error {
 }
 
 type memKyberPreKeyStore struct {
-	store  map[uint32]*record.KyberPreKey
-	marked map[uint32]bool
+	store map[uint32]*record.KyberPreKey
 }
 
 func newMemKyberPreKeyStore() *memKyberPreKeyStore {
-	return &memKyberPreKeyStore{store: make(map[uint32]*record.KyberPreKey), marked: make(map[uint32]bool)}
+	return &memKyberPreKeyStore{store: make(map[uint32]*record.KyberPreKey)}
 }
+
+// LoadKyberPreKey reports a missing key with store.ErrStoreNotFound.
 func (s *memKyberPreKeyStore) LoadKyberPreKey(id uint32) (*record.KyberPreKey, error) {
-	return s.store[id], nil
+	r, ok := s.store[id]
+	if !ok {
+		return nil, &store.ErrStoreNotFound{Op: "LoadKyberPreKey", ID: id}
+	}
+	return r, nil
 }
 func (s *memKyberPreKeyStore) StoreKyberPreKey(id uint32, r *record.KyberPreKey) error {
 	s.store[id] = r
 	return nil
 }
+
+// MarkKyberPreKeyUsed treats every key as one-time: it deletes the record and
+// releases its locked private key.
 func (s *memKyberPreKeyStore) MarkKyberPreKeyUsed(id uint32, _ uint32, _ ecc.ECPublicKeyable) error {
-	s.marked[id] = true
+	r := s.store[id]
+	delete(s.store, id)
+	if r != nil {
+		r.Destroy()
+	}
 	return nil
 }
 func (s *memKyberPreKeyStore) ContainsKyberPreKey(id uint32) (bool, error) {

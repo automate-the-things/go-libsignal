@@ -146,7 +146,9 @@ func (k *KyberPreKey) GuardedKeyPair() (*kem.GuardedKeyPair, error)
 func (k *KyberPreKey) Destroy()
 ```
 
-Each record has `ID` and `Serialize`. `SignedPreKey` and `KyberPreKey` also implement `GenericSignedPreKey`, which has `ID`, `Timestamp` in milliseconds, `SignatureBytes`, `SerializedPublicKey` and `Serialize`.
+Each record has `ID` and `Serialize`. `SignedPreKey` and `KyberPreKey` also implement `GenericSignedPreKey`, which has `ID`, `Timestamp`, `SignatureBytes`, `SerializedPublicKey` and `Serialize`.
+
+`Timestamp` returns the value given to the constructor, unchanged. The records do not convert or check it. `keyhelper.GenerateSignedPreKey` and `keyhelper.GenerateKyberPreKey` set it to `time.Now().Unix()`, which is seconds since the Unix epoch.
 
 `NewKyberPreKey` takes ownership of the key pair. The caller of `GuardedKeyPair` must call `Destroy()` on the result.
 
