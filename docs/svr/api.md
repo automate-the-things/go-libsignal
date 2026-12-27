@@ -142,6 +142,8 @@ type OPRFBackup4 struct {
 }
 ```
 
+Pass two or more server IDs, each for a server run by an independent operator. `NewOPRFBackup4` also accepts one ID, and that server then receives the whole OPRF key and the whole encryption secret. Do not send all the shares to one operator.
+
 `Requests` holds the secret shares of every server in ordinary memory. Call `crypto.Zeroize` on each request when you no longer need it, also after an error.
 
 ## Restore a backup
