@@ -78,9 +78,3 @@ func ReadBincodeU64Len(data []byte, off int, elemSize int, fieldName string) (in
 
 	return int(raw), nil
 }
-
-// readBincodeU64Len is the unexported shim for use within this package.
-// It delegates to ReadBincodeU64Len.
-func readBincodeU64Len(data []byte, off int, elemSize int, fieldName string) (int, error) {
-	return ReadBincodeU64Len(data, off, elemSize, fieldName)
-}

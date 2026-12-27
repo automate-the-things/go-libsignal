@@ -150,6 +150,15 @@ func endorsementProofStatement() *poksho.Statement {
 	return st
 }
 
+// weightedSum returns points[0] + sum(weights[i] * points[i+1]).
+func weightedSum(weights []*ristretto255.Scalar, points []*ristretto255.Element) *ristretto255.Element {
+	sum := new(ristretto255.Element).Set(points[0])
+	for i, w := range weights {
+		sum = sum.Add(sum, new(ristretto255.Element).ScalarMult(w, points[i+1]))
+	}
+	return sum
+}
+
 // IssueEndorsements creates endorsements for a list of hidden attribute points.
 func IssueEndorsements(
 	hiddenPoints []*ristretto255.Element,
@@ -169,11 +178,7 @@ func IssueEndorsements(
 	weights := generateWeightsForProof(privateKey.Public, hiddenPoints, R)
 
 	// Compute weighted sum of E
-	sumE := new(ristretto255.Element).Set(hiddenPoints[0])
-	for i, w := range weights {
-		wE := new(ristretto255.Element).ScalarMult(w, hiddenPoints[i+1])
-		sumE = sumE.Add(sumE, wE)
-	}
+	sumE := weightedSum(weights, hiddenPoints)
 
 	sumR := new(ristretto255.Element).ScalarMult(privateKey.skPrime, sumE)
 
@@ -267,17 +272,8 @@ func (er *EndorsementResponse) Receive(
 	weights := generateWeightsForProof(serverPublicKey, hiddenPoints, er.R)
 
 	// Compute weighted sums
-	sumR := new(ristretto255.Element).Set(Rpoints[0])
-	for i, w := range weights {
-		wR := new(ristretto255.Element).ScalarMult(w, Rpoints[i+1])
-		sumR = sumR.Add(sumR, wR)
-	}
-
-	sumE := new(ristretto255.Element).Set(hiddenPoints[0])
-	for i, w := range weights {
-		wE := new(ristretto255.Element).ScalarMult(w, hiddenPoints[i+1])
-		sumE = sumE.Add(sumE, wE)
-	}
+	sumR := weightedSum(weights, Rpoints)
+	sumE := weightedSum(weights, hiddenPoints)
 
 	// Verify proof using poksho Statement
 	statement := endorsementProofStatement()

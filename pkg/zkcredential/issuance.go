@@ -61,6 +61,23 @@ func (b *IssuanceProofBuilder) finalizePublicAttrs() {
 	b.attrPoints[0] = b.publicAttrs.Clone().MustGetPoint()
 }
 
+// gvMinusITerms lists the terms of G_V - I in the issuance statements. A
+// statement for n attribute points uses the first 2+n terms.
+var gvMinusITerms = [2 + NumSupportedAttrs][2]string{
+	{"x0", "G_x0"},
+	{"x1", "G_x1"},
+	{"y0", "G_y0"},
+	{"y1", "G_y1"},
+	{"y2", "G_y2"},
+	{"y3", "G_y3"},
+	{"y4", "G_y4"},
+	{"y5", "G_y5"},
+	{"y6", "G_y6"},
+}
+
+// gyNames lists the names of the G_y points in the proof statements.
+var gyNames = [NumSupportedAttrs]string{"G_y0", "G_y1", "G_y2", "G_y3", "G_y4", "G_y5", "G_y6"}
+
 // getPokshoStatement builds the poksho Statement for issuance proofs.
 // See Chase-Perrin-Zaverucha section 3.2.
 func (b *IssuanceProofBuilder) getPokshoStatement() *poksho.Statement {
@@ -68,18 +85,7 @@ func (b *IssuanceProofBuilder) getPokshoStatement() *poksho.Statement {
 	st.Add("C_W", [][2]string{{"w", "G_w"}, {"wprime", "G_wprime"}})
 
 	// G_V - I = x0 * G_x0 + x1 * G_x1 + sum(yi * G_yi, i = 0..n)
-	allTerms := [][2]string{
-		{"x0", "G_x0"},
-		{"x1", "G_x1"},
-		{"y0", "G_y0"},
-		{"y1", "G_y1"},
-		{"y2", "G_y2"},
-		{"y3", "G_y3"},
-		{"y4", "G_y4"},
-		{"y5", "G_y5"},
-		{"y6", "G_y6"},
-	}
-	st.Add("G_V-I", allTerms[:2+len(b.attrPoints)])
+	st.Add("G_V-I", gvMinusITerms[:2+len(b.attrPoints)])
 
 	// V = w * G_w + x0 * U + x1 * tU + sum(yi * Mi, i = 0..n)
 	vTerms := [][2]string{
@@ -135,7 +141,6 @@ func (b *IssuanceProofBuilder) preparePointArgs(
 	args.Add("G_x0", system.Gx0)
 	args.Add("G_x1", system.Gx1)
 
-	gyNames := [NumSupportedAttrs]string{"G_y0", "G_y1", "G_y2", "G_y3", "G_y4", "G_y5", "G_y6"}
 	for i := 0; i < totalAttrCount; i++ {
 		args.Add(gyNames[i], system.Gy[i])
 	}

@@ -43,32 +43,11 @@ type CredentialPrivateKey struct {
 	Y      [NumSupportedAttrs]*ristretto255.Scalar
 }
 
-// Generate creates a new CredentialPrivateKey from randomness.
+// generateCredentialPrivateKey creates a new CredentialPrivateKey from randomness.
 func generateCredentialPrivateKey(randomness [RandomnessLen]byte) *CredentialPrivateKey {
 	sho := NewShoHmacSha256Ext("Signal_ZKCredential_CredentialPrivateKey_generate_20230410")
 	sho.AbsorbAndRatchet(randomness[:])
-
-	system := GetSystemParams()
-	w := sho.MustGetScalar()
-	// W = w * G_w
-	Wpoint := new(ristretto255.Element).ScalarMult(w, system.Gw)
-	wprime := sho.MustGetScalar()
-	x0 := sho.MustGetScalar()
-	x1 := sho.MustGetScalar()
-
-	var y [NumSupportedAttrs]*ristretto255.Scalar
-	for i := range y {
-		y[i] = sho.MustGetScalar()
-	}
-
-	return &CredentialPrivateKey{
-		W:      w,
-		Wprime: wprime,
-		Wpoint: Wpoint,
-		X0:     x0,
-		X1:     x1,
-		Y:      y,
-	}
+	return generateCredentialPrivateKeyFromSHO(sho)
 }
 
 // Zeroize overwrites all private scalar fields with zeros.
@@ -144,26 +123,7 @@ func generateCredentialPrivateKeyFromSHO(sho *ShoExt) *CredentialPrivateKey {
 // is critical for keeping the SHO state aligned with the Rust reference
 // implementation during chained key generation.
 func generateCredentialPrivateKeyFromSHOWithStorage(sho *ShoExt, storageLen int) *CredentialPrivateKey {
-	system := GetSystemParams()
-	w := sho.MustGetScalar()
-	Wpoint := new(ristretto255.Element).ScalarMult(w, system.Gw)
-	wprime := sho.MustGetScalar()
-	x0 := sho.MustGetScalar()
-	x1 := sho.MustGetScalar()
-
-	var y [NumSupportedAttrs]*ristretto255.Scalar
-	for i := 0; i < storageLen; i++ {
-		y[i] = sho.MustGetScalar()
-	}
-
-	return &CredentialPrivateKey{
-		W:      w,
-		Wprime: wprime,
-		Wpoint: Wpoint,
-		X0:     x0,
-		X1:     x1,
-		Y:      y,
-	}
+	return drawCredentialPrivateKey(sho, storageLen, GetSystemParams().Gw)
 }
 
 // generateCredentialPrivateKeyFromSHOWithLegacyParams creates a new CredentialPrivateKey
@@ -171,8 +131,14 @@ func generateCredentialPrivateKeyFromSHOWithStorage(sho *ShoExt, storageLen int)
 // Rust reference implementation where legacy credential key pairs use the
 // hardcoded legacy SystemParams generator points.
 func generateCredentialPrivateKeyFromSHOWithLegacyParams(sho *ShoExt, storageLen int, legacy *LegacySystemParams) *CredentialPrivateKey {
+	return drawCredentialPrivateKey(sho, storageLen, legacy.Gw)
+}
+
+// drawCredentialPrivateKey draws the key scalars from sho, with exactly
+// storageLen y-scalars, and computes W = w * Gw.
+func drawCredentialPrivateKey(sho *ShoExt, storageLen int, Gw *ristretto255.Element) *CredentialPrivateKey {
 	w := sho.MustGetScalar()
-	Wpoint := new(ristretto255.Element).ScalarMult(w, legacy.Gw)
+	Wpoint := new(ristretto255.Element).ScalarMult(w, Gw)
 	wprime := sho.MustGetScalar()
 	x0 := sho.MustGetScalar()
 	x1 := sho.MustGetScalar()
@@ -197,36 +163,13 @@ func generateCredentialPrivateKeyFromSHOWithLegacyParams(sho *ShoExt, storageLen
 // the Rust reference implementation where legacy credential public keys are
 // computed using hardcoded generator points rather than SHO-derived ones.
 func legacyCredentialPublicKeyFromPrivate(priv *CredentialPrivateKey, numAttrs int, legacy *LegacySystemParams) *CredentialPublicKey {
-	// C_W = W + wprime * G_wprime  (using legacy G_wprime)
-	wprimeGwp := new(ristretto255.Element).ScalarMult(priv.Wprime, legacy.Gwprime)
-	CW := new(ristretto255.Element).Add(priv.Wpoint, wprimeGwp)
-
-	// I_i = G_V - x0*G_x0 - x1*G_x1 - sum(yn*G_yn, n=0..i)  (using legacy points)
-	x0Gx0 := new(ristretto255.Element).ScalarMult(priv.X0, legacy.Gx0)
-	x1Gx1 := new(ristretto255.Element).ScalarMult(priv.X1, legacy.Gx1)
-	Ii := new(ristretto255.Element).Subtract(legacy.GV, x0Gx0)
-	Ii = Ii.Subtract(Ii, x1Gx1)
-
-	// Subtract y0 * G_y0 first
-	y0Gy0 := new(ristretto255.Element).ScalarMult(priv.Y[0], legacy.Gy[0])
-	Ii = Ii.Subtract(Ii, y0Gy0)
-
-	var I [NumSupportedAttrs - 1]*ristretto255.Element
-	computeCount := numAttrs - 1
-	if computeCount > NumSupportedAttrs-1 {
-		computeCount = NumSupportedAttrs - 1
-	}
-	for n := 0; n < computeCount; n++ {
-		// Subtract y_{n+1} * G_y_{n+1}
-		yGy := new(ristretto255.Element).ScalarMult(priv.Y[n+1], legacy.Gy[n+1])
-		Ii = new(ristretto255.Element).Subtract(Ii, yGy)
-		I[n] = new(ristretto255.Element).Set(Ii)
-	}
-
-	return &CredentialPublicKey{
-		CW: CW,
-		I:  I,
-	}
+	return deriveCredentialPublicKey(priv, numAttrs, &publicKeyGenerators{
+		Gwprime: legacy.Gwprime,
+		Gx0:     legacy.Gx0,
+		Gx1:     legacy.Gx1,
+		GV:      legacy.GV,
+		Gy:      legacy.Gy[:],
+	})
 }
 
 // GenerateCredentialKeyPairFromSHO generates a new key pair by drawing
@@ -296,19 +239,39 @@ func CredentialPublicKeyFromPrivate(priv *CredentialPrivateKey) *CredentialPubli
 // the entries they need via GetI(totalAttrCount).
 func credentialPublicKeyFromPrivateWithAttrs(priv *CredentialPrivateKey, numAttrs int) *CredentialPublicKey {
 	system := GetSystemParams()
+	return deriveCredentialPublicKey(priv, numAttrs, &publicKeyGenerators{
+		Gwprime: system.Gwprime,
+		Gx0:     system.Gx0,
+		Gx1:     system.Gx1,
+		GV:      system.GV,
+		Gy:      system.Gy[:],
+	})
+}
 
+// publicKeyGenerators holds the generator points of a public key derivation.
+type publicKeyGenerators struct {
+	Gwprime *ristretto255.Element
+	Gx0     *ristretto255.Element
+	Gx1     *ristretto255.Element
+	GV      *ristretto255.Element
+	Gy      []*ristretto255.Element
+}
+
+// deriveCredentialPublicKey computes C_W and the first numAttrs-1 I values of
+// the public key for priv over the generators gens.
+func deriveCredentialPublicKey(priv *CredentialPrivateKey, numAttrs int, gens *publicKeyGenerators) *CredentialPublicKey {
 	// C_W = W + wprime * G_wprime
-	wprimeGwp := new(ristretto255.Element).ScalarMult(priv.Wprime, system.Gwprime)
+	wprimeGwp := new(ristretto255.Element).ScalarMult(priv.Wprime, gens.Gwprime)
 	CW := new(ristretto255.Element).Add(priv.Wpoint, wprimeGwp)
 
 	// I_i = G_V - x0*G_x0 - x1*G_x1 - sum(yn*G_yn, n=0..i)
-	x0Gx0 := new(ristretto255.Element).ScalarMult(priv.X0, system.Gx0)
-	x1Gx1 := new(ristretto255.Element).ScalarMult(priv.X1, system.Gx1)
-	Ii := new(ristretto255.Element).Subtract(system.GV, x0Gx0)
+	x0Gx0 := new(ristretto255.Element).ScalarMult(priv.X0, gens.Gx0)
+	x1Gx1 := new(ristretto255.Element).ScalarMult(priv.X1, gens.Gx1)
+	Ii := new(ristretto255.Element).Subtract(gens.GV, x0Gx0)
 	Ii = Ii.Subtract(Ii, x1Gx1)
 
 	// Subtract y0 * G_y0 first
-	y0Gy0 := new(ristretto255.Element).ScalarMult(priv.Y[0], system.Gy[0])
+	y0Gy0 := new(ristretto255.Element).ScalarMult(priv.Y[0], gens.Gy[0])
 	Ii = Ii.Subtract(Ii, y0Gy0)
 
 	var I [NumSupportedAttrs - 1]*ristretto255.Element
@@ -318,7 +281,7 @@ func credentialPublicKeyFromPrivateWithAttrs(priv *CredentialPrivateKey, numAttr
 	}
 	for n := 0; n < computeCount; n++ {
 		// Subtract y_{n+1} * G_y_{n+1}
-		yGy := new(ristretto255.Element).ScalarMult(priv.Y[n+1], system.Gy[n+1])
+		yGy := new(ristretto255.Element).ScalarMult(priv.Y[n+1], gens.Gy[n+1])
 		Ii = new(ristretto255.Element).Subtract(Ii, yGy)
 		I[n] = new(ristretto255.Element).Set(Ii)
 	}

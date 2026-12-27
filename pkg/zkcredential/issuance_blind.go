@@ -186,18 +186,7 @@ func (b *BlindedIssuanceProofBuilder) getPokshoStatement() *poksho.Statement {
 	st.Add("C_W", [][2]string{{"w", "G_w"}, {"wprime", "G_wprime"}})
 
 	// G_V - I = x0 * G_x0 + x1 * G_x1 + sum(yi * G_yi, i = 0..n)
-	allTerms := [][2]string{
-		{"x0", "G_x0"},
-		{"x1", "G_x1"},
-		{"y0", "G_y0"},
-		{"y1", "G_y1"},
-		{"y2", "G_y2"},
-		{"y3", "G_y3"},
-		{"y4", "G_y4"},
-		{"y5", "G_y5"},
-		{"y6", "G_y6"},
-	}
-	st.Add("G_V-I", allTerms[:2+totalAttrs])
+	st.Add("G_V-I", gvMinusITerms[:2+totalAttrs])
 
 	// S1 = rprime * G + sum(yi * D1_i, i = numUnblinded..total)
 	s1Terms := [][2]string{
@@ -386,6 +375,15 @@ func (b *BlindedIssuanceProofBuilder) Verify(
 	}, nil
 }
 
+// decodePoint decodes a canonical 32-byte point encoding.
+func decodePoint(data []byte) (*ristretto255.Element, error) {
+	p := ristretto255.NewIdentityElement()
+	if _, err := p.SetCanonicalBytes(data); err != nil {
+		return nil, ErrVerification
+	}
+	return p, nil
+}
+
 // EncodeBlindedCredential encodes a BlindedCredential to bytes.
 func EncodeBlindedCredential(c *BlindedCredential) []byte {
 	out := make([]byte, 0, 32+32+32+32)
@@ -405,17 +403,17 @@ func DecodeBlindedCredential(data []byte) (*BlindedCredential, error) {
 	if _, err := t.SetCanonicalBytes(data[0:32]); err != nil {
 		return nil, ErrVerification
 	}
-	u := ristretto255.NewIdentityElement()
-	if _, err := u.SetCanonicalBytes(data[32:64]); err != nil {
-		return nil, ErrVerification
+	u, err := decodePoint(data[32:64])
+	if err != nil {
+		return nil, err
 	}
-	s1 := ristretto255.NewIdentityElement()
-	if _, err := s1.SetCanonicalBytes(data[64:96]); err != nil {
-		return nil, ErrVerification
+	s1, err := decodePoint(data[64:96])
+	if err != nil {
+		return nil, err
 	}
-	s2 := ristretto255.NewIdentityElement()
-	if _, err := s2.SetCanonicalBytes(data[96:128]); err != nil {
-		return nil, ErrVerification
+	s2, err := decodePoint(data[96:128])
+	if err != nil {
+		return nil, err
 	}
 	return &BlindedCredential{T: t, U: u, S1: s1, S2: s2}, nil
 }
@@ -454,13 +452,13 @@ func DecodeBlindedPoint(data []byte) (*BlindedPoint, error) {
 	if len(data) < 64 {
 		return nil, ErrVerification
 	}
-	d1 := ristretto255.NewIdentityElement()
-	if _, err := d1.SetCanonicalBytes(data[0:32]); err != nil {
-		return nil, ErrVerification
+	d1, err := decodePoint(data[0:32])
+	if err != nil {
+		return nil, err
 	}
-	d2 := ristretto255.NewIdentityElement()
-	if _, err := d2.SetCanonicalBytes(data[32:64]); err != nil {
-		return nil, ErrVerification
+	d2, err := decodePoint(data[32:64])
+	if err != nil {
+		return nil, err
 	}
 	return &BlindedPoint{D1: d1, D2: d2}, nil
 }
@@ -470,9 +468,9 @@ func DecodeBlindingPublicKey(data []byte) (*BlindingPublicKey, error) {
 	if len(data) < 32 {
 		return nil, ErrVerification
 	}
-	ypoint := ristretto255.NewIdentityElement()
-	if _, err := ypoint.SetCanonicalBytes(data[0:32]); err != nil {
-		return nil, ErrVerification
+	ypoint, err := decodePoint(data[0:32])
+	if err != nil {
+		return nil, err
 	}
 	return &BlindingPublicKey{Ypoint: ypoint}, nil
 }
@@ -527,10 +525,10 @@ func DecodeBlindedIssuanceProofBincode(data []byte) (*BlindedIssuanceProof, int,
 		return nil, 0, err
 	}
 	off := credLen
-	// readBincodeU64Len guards against u64 values >= 2^63 (negative after int
+	// ReadBincodeU64Len guards against u64 values >= 2^63 (negative after int
 	// cast) and against lengths that claim more data than the input contains,
 	// matching Rust's reject_trailing_bytes + bounded-alloc behavior.
-	proofLen, err := readBincodeU64Len(data, off, 1, "poksho_proof")
+	proofLen, err := ReadBincodeU64Len(data, off, 1, "poksho_proof")
 	if err != nil {
 		return nil, 0, ErrVerification
 	}

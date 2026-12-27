@@ -201,7 +201,6 @@ func (c *presentationCore) prepareNonAttributePointArgs(
 		}
 	}
 
-	gyNames := [NumSupportedAttrs]string{"G_y0", "G_y1", "G_y2", "G_y3", "G_y4", "G_y5", "G_y6"}
 	for i := 0; i < len(c.attrPoints); i++ {
 		args.Add(gyNames[i], system.Gy[i])
 	}
@@ -606,10 +605,10 @@ func DecodePresentationProofBincode(data []byte) (*PresentationProof, int, error
 	if len(data) < off+8 {
 		return nil, 0, &ErrInvalidEncoding{Field: "Cy vec length", Err: &ErrTruncated{}}
 	}
-	// readBincodeU64Len guards against u64 values >= 2^63 (negative after int cast)
+	// ReadBincodeU64Len guards against u64 values >= 2^63 (negative after int cast)
 	// and against lengths that claim more data than the input contains, matching
 	// Rust's reject_trailing_bytes + bounded-alloc behavior.
-	cyLen, err := readBincodeU64Len(data, off, 32, "Cy")
+	cyLen, err := ReadBincodeU64Len(data, off, 32, "Cy")
 	if err != nil {
 		return nil, 0, err
 	}
@@ -630,7 +629,7 @@ func DecodePresentationProofBincode(data []byte) (*PresentationProof, int, error
 	if len(data) < off+8 {
 		return nil, 0, &ErrInvalidEncoding{Field: "poksho_proof vec length", Err: &ErrTruncated{}}
 	}
-	proofLen, err := readBincodeU64Len(data, off, 1, "poksho_proof")
+	proofLen, err := ReadBincodeU64Len(data, off, 1, "poksho_proof")
 	if err != nil {
 		return nil, 0, err
 	}
