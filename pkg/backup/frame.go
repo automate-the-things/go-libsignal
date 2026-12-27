@@ -64,7 +64,8 @@ func NewFrameEncryptor(key *MessageBackupKey) *FrameEncryptor {
 // EncryptFrames encrypts a sequence of raw protobuf frame bytes and writes
 // the complete encrypted backup to w. The output consists of:
 //   - A random 16-byte IV
-//   - AES-256-CBC encrypted gzip-compressed frames (varint-delimited)
+//   - AES-256-CBC encrypted gzip-compressed frames (varint-delimited),
+//     zero-padded to PaddedLength
 //   - A 32-byte HMAC-SHA256 over the IV and ciphertext
 //
 // Each frame in the frames slice should be the raw serialized protobuf bytes
@@ -158,12 +159,15 @@ func NewFrameDecryptor(key *MessageBackupKey) *FrameDecryptor {
 //   - AES-256-CBC encrypted gzip-compressed varint-delimited frames
 //   - A 32-byte HMAC-SHA256 over the IV and ciphertext only (not the magic or metadata)
 //
-// The format is detected by peeking the first 8 bytes. If they match
-// MagicNumber, the metadata is parsed and validated via ValidateMetadata
-// before the payload is decrypted using the standard CBC+HMAC path.
+// The whole stream is read into memory and the format is detected from its
+// first 8 bytes. If they match MagicNumber, the metadata is parsed and validated
+// via ValidateMetadata before the payload is decrypted using the standard
+// CBC+HMAC path; bytes close to MagicNumber give *ErrInvalidBackupMagic. A
+// wrong HMAC gives *HMACMismatchError.
 //
-// Reads are bounded to maxBackupSize bytes; larger streams are rejected with
-// ErrBackupTooLarge to prevent memory exhaustion from malicious input.
+// Reads are bounded to 100 GiB; larger streams are rejected with
+// *ErrBackupTooLarge, and decompressed frames past the same total with
+// *ErrDecompressedSizeExceeded.
 func (fd *FrameDecryptor) DecryptFrames(r io.Reader) (_ [][]byte, err error) {
 	data, err := readBounded(r, func(err error) error {
 		return &ErrReadingEncryptedData{Err: err}
@@ -574,9 +578,9 @@ func writeProtoLenField(buf *bytes.Buffer, fieldNum uint64, val []byte) {
 }
 
 // VerifyHMAC checks the HMAC of encrypted backup data without decrypting it.
-// The input r should contain the full encrypted backup (IV + ciphertext + HMAC).
-// Reads are bounded to maxBackupSize to prevent an unauthenticated reader from
-// triggering unbounded memory allocation (OOM DoS).
+// The input r should contain the full encrypted backup in the legacy format
+// (IV + ciphertext + HMAC); a modern-format header is not skipped. Reads are
+// bounded to 100 GiB; a larger stream gives *ErrBackupTooLarge.
 func VerifyHMAC(key *MessageBackupKey, r io.Reader) error {
 	data, err := readBounded(r, func(err error) error {
 		return &ErrReadingHMACData{Err: err}

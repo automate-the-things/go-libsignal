@@ -17,8 +17,8 @@ var chainKeySeed = []byte{0x02}
 
 // NewKey returns a new chain key with the given kdf, key, and index.
 // The key material is moved into locked memory and the source
-// slice is zeroized by go-enclave. Panics if the locked-memory allocation fails
-// (fatal condition).
+// slice is zeroized. Panics if key is nil or the locked-memory allocation
+// fails (fatal condition).
 func NewKey(kdf kdf.HKDF, key []byte, index uint32) *Key {
 	guardedKey, err := secret.New(key)
 	if err != nil {
@@ -99,7 +99,8 @@ func (c *Key) Current() *Key {
 }
 
 // Key returns a copy of the ChainKey's key material, made inside the enclave
-// borrow. The caller owns the copy and should zeroize it after use.
+// borrow. The caller owns the copy and should zeroize it after use. Panics if
+// the key has been destroyed.
 func (c *Key) Key() []byte {
 	var out []byte
 	if err := c.key.WithBytes(func(b []byte) error {
@@ -112,7 +113,8 @@ func (c *Key) Key() []byte {
 }
 
 // SetKey replaces the ChainKey's key material. The old key is destroyed and the
-// new key is moved into guarded memory. The source slice is zeroized by go-enclave.
+// new key is moved into guarded memory. The source slice is zeroized. Panics if
+// key is nil or the locked-memory allocation fails.
 func (c *Key) SetKey(key []byte) {
 	if c.key != nil {
 		c.key.Destroy()
@@ -136,7 +138,8 @@ func (c *Key) SetIndex(index uint32) {
 
 // NextKey uses the key derivation function to generate a new ChainKey.
 // The old chain key material is destroyed via go-enclave per Signal spec
-// Section 8.1 to ensure deleted keys are not recoverable.
+// Section 8.1 to ensure deleted keys are not recoverable, so c cannot derive
+// keys afterwards. Panics if c's key is empty or destroyed.
 func (c *Key) NextKey() *Key {
 	nextKey := c.BaseMaterial(chainKeySeed)
 	// nextKey is consumed by NewKey (moved into guarded memory), but we
@@ -148,7 +151,9 @@ func (c *Key) NextKey() *Key {
 
 // MessageKeys returns message keys, which includes the cipherkey, mac, iv, and index.
 // Intermediate key material is protected in guarded memory and zeroized after use
-// to limit exposure of sensitive data.
+// to limit exposure of sensitive data. The caller must Zeroize the returned
+// keys after use. Returns ErrEmptyChainKey or ErrDestroyedChainKey if c holds
+// no usable key.
 func (c *Key) MessageKeys() (*message.Keys, error) {
 	return c.MessageKeysWithSalt(nil)
 }
@@ -166,7 +171,8 @@ func (c *Key) MessageKeysWithSalt(pqrSalt []byte) (*message.Keys, error) {
 
 // MessageKeysWithSeed derives message keys and attaches the seed material to the
 // result, enabling later re-derivation with a different HKDF salt (e.g., SPQR).
-// This is used for skipped message keys in SPQR sessions.
+// This is used for skipped message keys in SPQR sessions. The caller must
+// Zeroize the returned keys, which also holds the seed copy.
 func (c *Key) MessageKeysWithSeed() (*message.Keys, error) {
 	inputKeyMaterial, err := c.baseMaterial(messageKeySeed)
 	if err != nil {
@@ -189,7 +195,9 @@ func (c *Key) MessageKeysWithSeed() (*message.Keys, error) {
 // DeriveMessageKeysFromSeed performs the HKDF derivation from raw seed material
 // with an optional PQR salt. This is used to re-derive skipped message keys when
 // the original message arrives with SPQR post-quantum ratchet data.
-// The inputKeyMaterial slice is consumed (moved into guarded memory).
+// The inputKeyMaterial slice is consumed (moved into guarded memory). Returns
+// ErrEmptySeed for an empty seed; panics if inputKeyMaterial is nil. The caller
+// must Zeroize the returned keys after use.
 func DeriveMessageKeysFromSeed(kdfFunc kdf.HKDF, inputKeyMaterial []byte, pqrSalt []byte, index uint32) (*message.Keys, error) {
 	return deriveMessageKeysFromSeed(kdfFunc, inputKeyMaterial, pqrSalt, index)
 }
@@ -254,6 +262,8 @@ func (c *Key) Zeroize() {
 }
 
 // BaseMaterial uses hmac to derive the base material used in the key derivation function for a new key.
+// The caller should zeroize the returned slice. Panics with ErrEmptyChainKey or
+// ErrDestroyedChainKey if c holds no usable key.
 func (c *Key) BaseMaterial(seed []byte) []byte {
 	sum, err := c.baseMaterial(seed)
 	if err != nil {

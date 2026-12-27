@@ -78,7 +78,7 @@ func (s *MemoryStore) ContainsUserRecord(userID string) bool {
 	return ok
 }
 
-// AllUserIDs returns the IDs of all stored users.
+// AllUserIDs returns the IDs of all stored users, in no particular order.
 func (s *MemoryStore) AllUserIDs() []string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

@@ -43,6 +43,7 @@ func GzipCompress(data []byte) ([]byte, error) {
 // PadGzippedBucketed pads gzipped data to the bucketed padded length.
 // The padding uses zero bytes appended to reach the target length
 // determined by PaddedLength. This obscures the exact size of the backup.
+// Data already at or past that length is returned as is, not copied.
 func PadGzippedBucketed(data []byte) []byte {
 	length := uint32(len(data))
 	targetLen := PaddedLength(length)

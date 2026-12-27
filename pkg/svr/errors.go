@@ -29,7 +29,8 @@ const (
 	errSecretSize
 )
 
-// ErrBadData indicates invalid protobuf data.
+// ErrBadData indicates invalid input or protobuf data. Errors of its kind also
+// carry failures to generate or protect key material.
 var ErrBadData = &Error{kind: errBadData}
 
 // ErrBadResponse indicates an unexpected or missing server response.

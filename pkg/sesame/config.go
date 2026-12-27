@@ -93,8 +93,8 @@ func DefaultConfig() *Config {
 }
 
 // Validate checks that the configuration satisfies the Sesame specification
-// constraint: MaxRecv > MaxSend + 2*MaxLatency. It also verifies that all
-// durations are positive.
+// constraint: MaxRecv > MaxSend + 2*MaxLatency. It also verifies that every
+// field is positive. A failed check returns an *InvalidConfigError.
 func (c *Config) Validate() error {
 	if c.MaxSend <= 0 {
 		return NewInvalidConfigError("MaxSend must be positive")

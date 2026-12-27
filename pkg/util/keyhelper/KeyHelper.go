@@ -33,8 +33,8 @@ func GenerateIdentityKeyPair() (*identity.KeyPair, error) {
 //
 // PreKey IDs follow the Java reference formula
 // id = ((start-1+i) % (medium.MaxValue-1)) + 1 (signed arithmetic), which
-// honors the start offset so successive batches do not collide and wraps at
-// medium.MaxValue. start=0 reproduces the historical zero-based sequence
+// honors the start offset so successive batches do not collide and wraps
+// back to 1 after medium.MaxValue-1. start=0 reproduces the historical zero-based sequence
 // [0, 1, ..., count-1]; start=K (K>=1) yields [K, K+1, ...].
 //
 // Java ref: libsignal-protocol-java KeyHelper.generatePreKeys.
@@ -57,7 +57,7 @@ func GeneratePreKeys(start int, count int, serializer record.PreKeySerializer) (
 
 // GenerateLastResortKey will generate the last resort PreKey. Clients should
 // do this only once, at install time, and durably store it for the length
-// of the install.
+// of the install. The returned PreKey has ID 0.
 func GenerateLastResortKey(serializer record.PreKeySerializer) (*record.PreKey, error) {
 	keyPair, err := ecc.GenerateKeyPair()
 	if err != nil {
@@ -87,6 +87,8 @@ func GenerateSignedPreKey(identityKeyPair *identity.KeyPair, signedPreKeyID uint
 // 16381–16383 are never emitted; 0 is the "unset" sentinel and the upper
 // three values are excluded for compatibility with the Java implementation.
 //
+// It panics if the random source fails.
+//
 // Java ref: libsignal-protocol-java KeyHelper.generateRegistrationId.
 func GenerateRegistrationID() uint32 {
 	return randomUint32("registration ID")%16380 + 1
@@ -104,10 +106,15 @@ func randomUint32(purpose string) uint32 {
 
 //---------- Group Stuff ----------------
 
+// GenerateSenderSigningKey generates the Curve25519 key pair that signs a
+// sender key chain's messages.
 func GenerateSenderSigningKey() (*ecc.ECKeyPair, error) {
 	return ecc.GenerateKeyPair()
 }
 
+// GenerateSenderKey returns 32 random bytes for a sender chain key, or
+// *ErrRandomGeneration if the random source fails. The caller should zeroize
+// the returned slice once it is no longer needed.
 func GenerateSenderKey() ([]byte, error) {
 	randBytes := make([]byte, 32)
 	if _, err := io.ReadFull(rand.Reader, randBytes); err != nil {
@@ -120,6 +127,7 @@ func GenerateSenderKey() ([]byte, error) {
 // Rust uses `(csprng.random::<u32>()) >> 1`, producing a 31-bit value
 // (~2 billion possible values). This is intentionally different from
 // GenerateRegistrationID (14-bit), which serves a distinct protocol concept.
+// It panics if the random source fails.
 func GenerateSenderKeyID() uint32 {
 	return randomUint32("sender key ID") >> 1
 }

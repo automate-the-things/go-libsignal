@@ -30,8 +30,8 @@ func (q Query4) RequestsN(n int) ([][]byte, error) {
 }
 
 // Finalize processes all server responses and returns the minimum tries
-// remaining. It returns an error if any response is malformed or has a non-OK
-// status.
+// remaining. It returns ErrBadData if there are no responses or one is
+// malformed, and an ErrBadResponseStatus error if one has a non-OK status.
 func (Query4) Finalize(responses [][]byte) (uint32, error) {
 	return minTriesRemaining(responses, (*svrpb.Response4).GetQuery)
 }

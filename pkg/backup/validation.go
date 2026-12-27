@@ -20,7 +20,8 @@ type Validator interface {
 	UnknownFields() []FoundUnknownField
 }
 
-// ValidationError represents an error found during backup validation.
+// ValidationError represents an error found during backup validation. A
+// negative FrameIndex means the error is not tied to a frame.
 type ValidationError struct {
 	FrameIndex int
 	Message    string
