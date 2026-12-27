@@ -176,7 +176,8 @@ func DetectMediaType(data []byte) MediaType {
 // MetadataStripped is set to true. For GIF, only structural validation is
 // performed and the data is returned unmodified with MetadataStripped false.
 //
-// Returns ErrUnsupportedMediaType if the media type is not one of the three
+// Returns ErrDataTooShort for input shorter than 3 bytes and
+// ErrUnsupportedMediaType if the media type is not one of the three
 // extension types. For MP4 and WebP, use pkg/media instead.
 func Sanitize(data []byte) (*SanitizeResult, error) {
 	if len(data) < 3 {
@@ -221,7 +222,10 @@ func Sanitize(data []byte) (*SanitizeResult, error) {
 
 // SanitizeJPEG strips EXIF and other metadata from JPEG data while preserving
 // the image data. It removes APP0 (JFIF), APP1 (EXIF/XMP), APP2 (ICC),
-// APP13 (IPTC/Photoshop), and COM (comment) markers.
+// APP13 (IPTC/Photoshop), and COM (comment) markers that precede the first
+// SOS marker; from SOS on, the data is copied unchanged. Returns
+// ErrInvalidJPEG if data does not start with a JPEG signature and a
+// *MediaValidationError for a malformed marker segment.
 func SanitizeJPEG(data []byte) ([]byte, error) {
 	if len(data) < 3 || !bytes.HasPrefix(data, jpegMagic) {
 		return nil, ErrInvalidJPEG
@@ -315,9 +319,11 @@ func SanitizeJPEG(data []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// SanitizePNG strips metadata chunks from PNG data while preserving critical
-// chunks (IHDR, PLTE, IDAT, IEND) and safe ancillary chunks.
-// Removes tEXt, zTXt, iTXt, eXIf, iCCP, and tIME chunks.
+// SanitizePNG strips metadata chunks from PNG data. It removes tEXt, zTXt,
+// iTXt, eXIf, iCCP, and tIME chunks and keeps every other chunk up to and
+// including IEND; chunk CRCs are not checked. Returns ErrInvalidPNG if data
+// does not start with the PNG signature and a *MediaValidationError for a
+// chunk that extends past the data.
 func SanitizePNG(data []byte) ([]byte, error) {
 	if len(data) < 8 || !bytes.HasPrefix(data, pngMagic) {
 		return nil, ErrInvalidPNG
@@ -368,7 +374,8 @@ func SanitizePNG(data []byte) ([]byte, error) {
 }
 
 // ValidateGIF performs basic structural validation of a GIF file.
-// It checks the GIF header signature, version, and minimum length.
+// It checks the GIF header signature, version, and minimum length (13 bytes,
+// the header and logical screen descriptor); the rest is not parsed.
 func ValidateGIF(data []byte) error {
 	if len(data) < 6 {
 		return ErrInvalidGIF
