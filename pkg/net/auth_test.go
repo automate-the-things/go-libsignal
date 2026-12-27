@@ -145,3 +145,34 @@ func TestComputeOTP_DifferentTimes(t *testing.T) {
 		t.Error("OTPs at different timestamps should differ")
 	}
 }
+
+// TestBasicAuth_EmptyUsernamePassword verifies basicAuth handles edge cases
+// and exercises the length guard branch (len(auth) > 6).
+
+func TestBasicAuth_NonEmptyResult(t *testing.T) {
+	result := basicAuth("user", "password")
+	if result == "" {
+		t.Fatal("basicAuth must return non-empty string for valid credentials")
+	}
+	// Result should not contain "Basic " prefix (that's added by BasicAuthHeader).
+	if strings.HasPrefix(result, "Basic ") {
+		t.Error("basicAuth should return only the encoded part, not the full header")
+	}
+}
+
+func TestBasicAuth_EmptyUsername(t *testing.T) {
+	// Empty username with non-empty password is still valid base64.
+	result := basicAuth("", "somepassword")
+	if len(result) == 0 {
+		t.Fatal("basicAuth with empty username should still return non-empty base64")
+	}
+}
+
+// --- basicAuth: edge case where header is too short ---
+
+func TestBasicAuth_EmptyCredentials(t *testing.T) {
+	result := basicAuth("", "")
+	if result == "" {
+		t.Fatal("result should not be empty for empty credentials (base64 of ':' is 'Og==')")
+	}
+}

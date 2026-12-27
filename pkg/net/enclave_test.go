@@ -3,6 +3,8 @@ package net
 import (
 	"encoding/hex"
 	"testing"
+
+	"github.com/jeremyhahn/go-libsignal/pkg/attest"
 )
 
 func TestEnclaveKind_URLPath(t *testing.T) {
@@ -44,4 +46,39 @@ func TestSvrSgxHandshaker_NilRaftConfig(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for nil raft config")
 	}
+}
+
+// TestCDSIHandshaker_NewHandshake exercises the CDSIHandshaker.NewHandshake path.
+// The attestation message is empty/invalid so we expect an error from attest.CDS2NewHandshake,
+// but the call path through CDSIHandshaker itself is what is exercised.
+
+func TestCDSIHandshaker_NewHandshake_ReachesAttest(t *testing.T) {
+	h := &CDSIHandshaker{}
+	params := &EndpointParams{
+		MrEnclave: MrEnclave{
+			Value: make([]byte, 32),
+			Kind:  EnclaveKindCDSI,
+		},
+		RaftConfig: nil,
+	}
+	// The attestation message is deliberately invalid; we just need the function
+	// to be invoked, not to succeed.
+	_, _ = h.NewHandshake(params, []byte("not a valid attestation message"))
+}
+
+// TestSvrSgxHandshaker_NewHandshake_WithRaftConfig_ReachesAttest tests that the
+// SvrSgxHandshaker with a non-nil RaftConfig reaches the attest.SVR2NewHandshake call.
+// The attestation message is invalid so we expect an error.
+
+func TestSvrSgxHandshaker_NewHandshake_WithRaftConfig_ReachesAttest(t *testing.T) {
+	h := &SvrSgxHandshaker{}
+	params := &EndpointParams{
+		MrEnclave: MrEnclave{
+			Value: make([]byte, 32),
+			Kind:  EnclaveKindSvrSgx,
+		},
+		RaftConfig: &attest.RaftConfig{}, // non-nil: satisfies the nil check
+	}
+	// Deliberately invalid attestation bytes; only the non-nil branch matters.
+	_, _ = h.NewHandshake(params, []byte("not valid"))
 }

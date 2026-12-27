@@ -11,7 +11,7 @@ func TestChatConnectionInfo_String(t *testing.T) {
 	ci := &ChatConnectionInfo{
 		RouteInfo:  RouteInfo{Description: "direct"},
 		LocalAddr:  "192.0.2.1:12345",
-		RemoteAddr: "1.2.3.4:443",
+		RemoteAddr: "192.0.2.4:443",
 	}
 	s := ci.String()
 	if s != "from 192.0.2.1:12345 via direct" {

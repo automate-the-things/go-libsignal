@@ -7,7 +7,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"errors"
 	"math/big"
+	"strings"
 	"testing"
 	"time"
 )
@@ -230,4 +232,84 @@ func generateSelfSignedCertDER(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return der
+}
+
+// TestCertPinError_ErrorAllKinds exercises all branches of CertPinError.Error()
+// including the default branch and Unwrap().
+
+func TestCertPinError_ErrorNoCertificates(t *testing.T) {
+	e := &CertPinError{Kind: CertPinErrorNoCertificates}
+	msg := e.Error()
+	if msg != "certpin: no certificates provided" {
+		t.Errorf("Error() = %q, want %q", msg, "certpin: no certificates provided")
+	}
+	if e.Unwrap() != nil {
+		t.Error("Unwrap() should return nil when Err is nil")
+	}
+}
+
+func TestCertPinError_ErrorParseFailed(t *testing.T) {
+	inner := errors.New("bad DER")
+	e := &CertPinError{Kind: CertPinErrorParseFailed, Err: inner}
+	msg := e.Error()
+	if !strings.Contains(msg, "bad DER") {
+		t.Errorf("Error() = %q must contain inner error text", msg)
+	}
+	if !errors.Is(e, inner) {
+		t.Fatal("errors.Is should find inner error via Unwrap()")
+	}
+}
+
+func TestCertPinError_ErrorPoolCreationFailed(t *testing.T) {
+	inner := errors.New("pool failed")
+	e := &CertPinError{Kind: CertPinErrorPoolCreationFailed, Err: inner}
+	msg := e.Error()
+	if !strings.Contains(msg, "pool failed") {
+		t.Errorf("Error() = %q must contain inner error text", msg)
+	}
+}
+
+func TestCertPinError_ErrorDefaultWithErr(t *testing.T) {
+	// CertPinErrorKind value not in the defined constants.
+	inner := errors.New("unexpected situation")
+	e := &CertPinError{Kind: CertPinErrorKind(99), Err: inner}
+	msg := e.Error()
+	if !strings.Contains(msg, "unexpected situation") {
+		t.Errorf("Error() = %q must contain inner error text for default branch", msg)
+	}
+}
+
+func TestCertPinError_ErrorDefaultWithoutErr(t *testing.T) {
+	// Default branch with no inner error.
+	e := &CertPinError{Kind: CertPinErrorKind(99), Err: nil}
+	msg := e.Error()
+	if msg != "certpin: unknown error" {
+		t.Errorf("Error() = %q, want %q", msg, "certpin: unknown error")
+	}
+	if e.Unwrap() != nil {
+		t.Error("Unwrap() should return nil when Err is nil")
+	}
+}
+
+func TestCertPinError_Unwrap(t *testing.T) {
+	inner := errors.New("inner cause")
+	e := &CertPinError{Kind: CertPinErrorParseFailed, Err: inner}
+	if e.Unwrap() != inner {
+		t.Errorf("Unwrap() = %v, want %v", e.Unwrap(), inner)
+	}
+}
+
+// TestStaticCertificatePinner_ProxyGWithValidCerts exercises the RootCertificatesProxyG
+// success path (valid certs).
+
+func TestStaticCertificatePinner_ProxyGWithValidCerts(t *testing.T) {
+	der := generateSelfSignedCertDER(t)
+	pinner := &StaticCertificatePinner{ProxyCerts: [][]byte{der}}
+	cfg := pinner.PinCertificates(RootCertificatesProxyG)
+	if cfg == nil {
+		t.Fatal("expected non-nil config for valid proxy certs")
+	}
+	if cfg.RootCAs == nil {
+		t.Error("expected non-nil cert pool")
+	}
 }
