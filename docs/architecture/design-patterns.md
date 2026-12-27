@@ -7,7 +7,7 @@ This document covers the major design patterns used throughout go-libsignal.
 
 ## Guarded Keys with go-enclave
 
-Private key material is stored in mlock'd, guard-page-protected memory via the `github.com/jeremyhahn/go-enclave` library. go-enclave prevents keys from being paged to swap, places guard pages around buffers to catch overflows, adds a canary to detect corruption, and zeroizes memory on destruction. Material is held as plaintext in locked memory; there is no at-rest encryption in this layer.
+The guarded key types store private key material in mlock'd, guard-page-protected memory via the `github.com/jeremyhahn/go-enclave` library. go-enclave prevents keys from being paged to swap, places guard pages around buffers to catch overflows, adds a canary to detect corruption, and zeroizes memory on destruction. Material is held as plaintext in locked memory; there is no at-rest encryption in this layer.
 
 ### The secret Package
 
@@ -23,21 +23,24 @@ Both types provide:
 - `Clone()` -- deep copy into new guarded memory
 - `EqualTo()` -- constant-time comparison
 
-Neither type returns its plaintext. The borrowed view is valid only while the callback runs. It must not escape or be retained: a value that must outlive the callback is copied inside it and wiped by the caller. The callback must not call back into the same secret. `WithBytes` and `WithArray` return the callback's error, or the enclave's error if the borrow fails; a destroyed secret returns `ErrSecretDestroyed` without calling the callback. See [Protected memory](../protected-memory/engineering.md#rules-for-a-borrow) for the full contract.
+Neither type has a method that returns the raw key bytes. `Secret` implements `json.Marshaler`, and that output contains the plaintext in base64, so protect and wipe it. The borrowed view is valid only while the callback runs. It must not escape or be retained: a value that must outlive the callback is copied inside it and wiped by the caller. The callback must not call back into the same secret. `WithBytes` and `WithArray` return the callback's error, or the enclave's error if the borrow fails; a destroyed secret returns `ErrSecretDestroyed` without calling the callback. A `Secret` with no material calls it with a nil slice. See [Protected memory](../protected-memory/engineering.md#rules-for-a-borrow) for the full contract.
 
 `secret.New` and `secret.NewRandom` return frozen, read-only secrets (write attempts segfault); `secret.NewEmpty` returns a writable buffer for in-place fill.
 
 ### Move Semantics
 
-`secret.New(data)` zeroizes the source slice when moving data into guarded memory. After calling `New`, the caller's original slice contains zeros. If the caller needs to retain the data, they must copy it first. `secret.NewSecret32FromSlice` wipes its source slice in the same way.
+`secret.New(data)` zeroizes the source slice when moving data into guarded memory. After calling `New`, the caller's original slice contains zeros. If the caller needs to retain the data, they must copy it first. `secret.NewSecret32FromSlice` wipes a 32-byte source slice in the same way. A slice of any other length is rejected with a `*secret.Error`.
 
 `secret.NewSecret32` takes a `[32]byte` by value, so it can wipe only its own copy. The caller wipes the original array.
 
 ```go
-// source is zeroized after this call
+// sourceSlice is zeroized after this call
 s, err := secret.New(sourceSlice)
+```
 
-// If you need to keep sourceSlice:
+To keep `sourceSlice`, pass a copy instead:
+
+```go
 tmp := make([]byte, len(sourceSlice))
 copy(tmp, sourceSlice)
 s, err := secret.New(tmp)
@@ -229,7 +232,7 @@ During use, garbage collection runs when the number of skipped keys exceeds `tri
 
 ## Zeroization Strategy
 
-Stack-local copies of key material use `defer` for cleanup:
+Stack-local copies of key material are usually wiped with `defer`:
 
 ```go
 var secret [32]byte
