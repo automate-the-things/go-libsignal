@@ -39,7 +39,7 @@ A username link is an encrypted copy of the username plus 32 bytes of entropy. A
 [16-byte IV] [AES-256-CBC ciphertext] [32-byte HMAC-SHA-256]
 ```
 
-The encryption key and the authentication key come from the entropy through HKDF-SHA-256. The HMAC covers the IV and the ciphertext, and is checked before decryption. The username is padded to a fixed length before encryption, so the size of the ciphertext does not show the length of the username.
+The encryption key and the authentication key come from the entropy through HKDF-SHA-256. The HMAC covers the IV and the ciphertext, and is checked before decryption. The username is padded before encryption, and the ciphertext has 64 bytes for every username that a link accepts, so its size does not show the length of the username.
 
 ## What it does not do
 

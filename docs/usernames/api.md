@@ -112,9 +112,9 @@ func (e UsernameLinkError) Error() string
 
 | `UsernameLinkError` | Condition |
 |---|---|
-| `ErrInputDataTooLong` | the username is too long for a link |
+| `ErrInputDataTooLong` | the username has more than 61 bytes |
 | `ErrInvalidEntropyDataLength` | the entropy does not have 32 bytes |
-| `ErrUsernameLinkDataTooShort` | the encrypted username is too short |
+| `ErrUsernameLinkDataTooShort` | the encrypted username has 48 bytes or fewer |
 | `ErrHmacMismatch` | the HMAC is wrong |
 | `ErrBadCiphertext` | the decryption failed |
 | `ErrInvalidDecryptedDataStructure` | the decrypted data cannot be parsed |
@@ -133,6 +133,6 @@ func (e *CryptoError) Error() string
 func (e *CryptoError) Unwrap() error
 ```
 
-`VerifyProof` returns `ProofVerificationFailure` as a value, not as a pointer. `CryptoError` is returned as a pointer when the random generator or the creation of a proof fails.
+`VerifyProof` returns `ProofVerificationFailure` as a value, not as a pointer. `CryptoError` is returned as a pointer when the random generator fails in `CandidatesFrom` or the creation of a proof fails. `CreateForUsername` returns an error of the random generator unchanged.
 
 `CBCDecryptError`, `PKCS7Error` and `ProtobufError` are also exported, each with a `Detail` string. The functions on this page return a `UsernameLinkError` in their place.
