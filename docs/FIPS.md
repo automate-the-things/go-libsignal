@@ -365,7 +365,7 @@ overwhelmingly clean, the offending tests were moved into a dedicated
 | File | Tests | Primitive FIPS 140-3 rejects | What mandates it |
 |---|---:|---|---|
 | `client_connection_test.go` | 7 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 pattern Signal uses to reach its SGX and HSM enclaves requires it |
-| `dcap_coverage_fips_exempt_test.go` | 10 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 and Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256 patterns require it (Noise Protocol Framework rev 34) |
+| `enclave_fips_exempt_test.go` | 10 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 and Noise_NKhfs_25519+Kyber1024_ChaChaPoly_SHA256 patterns require it (Noise Protocol Framework rev 34) |
 | `enclave_test.go` | 10 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 pattern Signal uses to reach its SGX and HSM enclaves requires it |
 | `hsm_enclave_test.go` | 6 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 pattern Signal uses to reach its SGX and HSM enclaves requires it |
 | `hsm_enclave_transport_test.go` | 3 | X25519 | the Noise_NK_25519_ChaChaPoly_SHA256 pattern Signal uses to reach its SGX and HSM enclaves requires it |
