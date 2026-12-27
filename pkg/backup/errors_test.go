@@ -8,7 +8,7 @@ import (
 )
 
 // TestBackupErrorTypes exercises the Error() and Unwrap() methods on all
-// backup error types. These guards regressions in error messaging and wrapping.
+// backup error types, checking their messages and wrapping.
 
 func TestErrDecryptingBackup(t *testing.T) {
 	inner := errors.New("aes failure")

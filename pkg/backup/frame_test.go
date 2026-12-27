@@ -165,15 +165,13 @@ func TestVerifyHMAC(t *testing.T) {
 	}
 }
 
-// TestStripModernHeaderMetaLenOverflow is a regression test for the uint64
-// addition overflow in stripModernHeader. A maximal-varint metaLen
-// (0xFFFFFFFFFFFFFFFF) previously caused `uint64(off) + metaLen` to wrap
-// around and pass the bounds check, leading to a slice-bounds panic.
-// The fix uses `metaLen > uint64(len(data)-off)` which is overflow-safe.
+// TestStripModernHeaderMetaLenOverflow verifies that stripModernHeader
+// bounds-checks a maximal-varint metaLen (0xFFFFFFFFFFFFFFFF) without uint64
+// overflow, using `metaLen > uint64(len(data)-off)`.
 func TestStripModernHeaderMetaLenOverflow(t *testing.T) {
 	// Build a minimal modern header:
 	//   8-byte magic + 10-byte maximal varint (metaLen = 2^64-1) + no payload.
-	// Before the fix this panicked; after the fix it must return *ErrReadingMetadata.
+	// It must return *ErrReadingMetadata, not panic.
 	header := make([]byte, 0, 18)
 	header = append(header, []byte(MagicNumber)...)
 	// Encode 0xFFFFFFFFFFFFFFFF as a 10-byte uvarint.
@@ -946,8 +944,8 @@ func TestDecryptPayload_ZeroizeDoesNotCorruptFrames(t *testing.T) {
 	defer key.Zeroize()
 
 	frames := [][]byte{
-		[]byte("zeroize regression frame one"),
-		[]byte("zeroize regression frame two"),
+		[]byte("zeroize test frame one"),
+		[]byte("zeroize test frame two"),
 	}
 
 	var buf bytes.Buffer
@@ -1030,7 +1028,7 @@ func TestEncryptDecrypt_LegacyAndModernWithFrameOver10MiB(t *testing.T) {
 // padding, trailing zero bytes follow the gzip stream inside the ciphertext.
 // Without Multistream(false) the decoder would error on the trailing zeros.
 func TestGzipMultistreamFalse_TrailingZerosToleratedOnDecrypt(t *testing.T) {
-	payload := []byte("multistream regression")
+	payload := []byte("multistream payload")
 
 	var gzBuf bytes.Buffer
 	gzw := gzip.NewWriter(&gzBuf)

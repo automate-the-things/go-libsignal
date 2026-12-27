@@ -10,7 +10,7 @@ import (
 )
 
 // runWithTimeout wraps a parse call with a 5-second context deadline so that
-// any future regression that re-introduces an infinite loop fails the test
+// a parse loop that does not terminate fails the test
 // quickly rather than hanging the suite.
 func runWithTimeout(t *testing.T, fn func()) {
 	t.Helper()
@@ -24,7 +24,7 @@ func runWithTimeout(t *testing.T, fn func()) {
 	select {
 	case <-done:
 	case <-ctx.Done():
-		t.Fatal("test timed out — parse loop did not terminate (possible infinite loop regression)")
+		t.Fatal("test timed out — parse loop did not terminate (possible infinite loop)")
 	}
 }
 

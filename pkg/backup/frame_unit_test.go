@@ -431,7 +431,7 @@ func TestValidateMetadata_InvalidIVLength(t *testing.T) {
 // decrypted back to the original bytes. This exercises both the FrameEncryptor
 // and FrameDecryptor code paths end-to-end with a plaintext comparison.
 //
-// This extends the coverage of messagebackup_cases_valid_test.go, which only
+// This complements messagebackup_cases_valid_test.go, which only
 // verifies HMAC on Rust-generated data; here we verify Go-generated data.
 func TestFrameEncryptDecryptRoundTrip(t *testing.T) {
 	key := testMessageBackupKey(t)

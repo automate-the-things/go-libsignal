@@ -489,11 +489,8 @@ func TestScrambleFilePointerContentType(t *testing.T) {
 // TestScrambleBackupMalformedNestedMessage verifies that when a nested
 // protobuf message inside a backup frame is malformed (truncated), ScrambleBackup
 // returns an error instead of silently producing corrupted output.
-//
-// Before the fieldHandler signature change, scrambleX calls discarded their
-// errors with `out, _ := scrambleX(...)`, causing the scrambler to "fail open"
-// and serialize partial/unscrambled replacements. After the fix the error
-// propagates to the caller.
+// The error from each scrambleX call propagates to the caller, so the
+// scrambler fails closed.
 func TestScrambleBackupMalformedNestedMessage(t *testing.T) {
 	// Build a Frame that wraps an AccountData (field 1) whose inner bytes
 	// are a length-delimited field that claims 100 bytes but only provides 3.
