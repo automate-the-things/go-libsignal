@@ -1,6 +1,6 @@
 // Package svr implements Secure Value Recovery (SVR) for the Signal protocol.
 // SVR allows users to back up and restore secrets (such as master keys) using
-// a PIN, with server-side rate limiting to prevent brute-force attacks.
+// a PIN, with a server-side limit on the number of PIN attempts.
 //
 // This package provides v4 backup/restore request construction, master key
 // derivation from PINs and SVR secrets, and encryption/decryption of secrets
@@ -77,7 +77,7 @@ func (b *Backup4) Destroy() {
 
 // NewBackup4 creates a new v4 backup request with the given secret and maximum
 // number of allowed PIN attempts. It generates cryptographically random entropy
-// and a request identifier.
+// and a request identifier. A maxTries of 0 gives an error.
 //
 // The secret is copied into guarded memory and the request's copy is destroyed
 // by Destroy. Go passes the array by value, so the caller keeps its own copy
@@ -149,7 +149,8 @@ func EncryptSecret(key [32]byte, secret Secret) ([]byte, error) {
 }
 
 // DecryptSecret decrypts a secret using AES-256-GCM-SIV with a zero nonce.
-// Returns an error if the ciphertext is invalid or authentication fails.
+// Returns an error if the ciphertext is invalid or authentication fails. The
+// returned Secret is key material: the caller zeroizes it when done.
 func DecryptSecret(key [32]byte, encrypted []byte) (Secret, error) {
 	var result Secret
 
@@ -179,6 +180,7 @@ func DecryptSecret(key [32]byte, encrypted []byte) (Secret, error) {
 // MasterKey derives a master key from a PIN and SVR secret using HKDF-SHA256.
 // The PIN is hashed with SHA-256 to produce input key material, and the secret
 // is used as the HKDF salt. The info string is "20221003_Signal_SVR_MasterKey".
+// An empty pin gives ErrEmptyPIN.
 //
 // SECURITY: The returned [32]byte lives on the caller's stack. Callers should
 // defer ucrypto.ZeroizeArray32(&result) after receiving the value, or prefer
@@ -221,6 +223,8 @@ func MasterKeyGuarded(pin string, svrSecret Secret) (*cryptosecret.Secret, error
 
 // DeriveStorageKey derives a storage key for SVR operations from a master
 // secret using HKDF-SHA256 with the info string "20231003_Signal_SVR_StorageKey".
+// An empty masterSecret gives an error. The returned key is secret: the caller
+// zeroizes it when done.
 func DeriveStorageKey(masterSecret []byte) ([32]byte, error) {
 	var result [32]byte
 
