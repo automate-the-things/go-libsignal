@@ -82,7 +82,7 @@ The server issues:
 builder := zkcredential.NewIssuanceProofBuilder(label)
 builder.AddPublicAttribute(publicAttr)
 if err := builder.AddAttribute(someHiddenAttr); err != nil {
-	return err // more than 6 hidden points: ErrTooManyHiddenAttributes
+	return err // more than 6 hidden points: *ErrTooManyHiddenAttributes
 }
 proof, err := builder.Issue(keyPair, randomness)
 ```

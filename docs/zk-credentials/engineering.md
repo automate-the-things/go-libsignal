@@ -45,7 +45,7 @@ E_A2 = a2 * E_A1 + M2
 
 `CredentialPrivateKey` (section 3.1) has the scalars `W`, `Wprime`, `X0`, `X1`, `Y[0..6]` and the point `Wpoint = W * G_w`.
 
-`CredentialPublicKey` has `CW = Wpoint + Wprime * G_wprime` and an array `I`. The values of `I` start from `G_V - x0*G_x0 - x1*G_x1` and subtract one more `y_i * G_y_i` each.
+`CredentialPublicKey` has `CW = Wpoint + Wprime * G_wprime` and an array `I`. `I[n]` is `G_V - x0*G_x0 - x1*G_x1 - sum(y_i * G_y_i)`, where the sum runs from `i = 0` to `n + 1`.
 
 There are three ways to generate a key pair:
 
@@ -60,7 +60,7 @@ In the last one, `storageLen` is the number of y scalars taken from the SHO, whi
 `CredentialCore` computes the MAC, where `t` and `U` come from the SHO:
 
 ```
-V = W + (x0 + x1*t) * U + sum(y_i * M_i)
+V = Wpoint + (x0 + x1*t) * U + sum(y_i * M_i)
 ```
 
 ## Issuance
@@ -74,7 +74,7 @@ V = W + (x0 + x1*t) * U + sum(y_i * M_i)
 Rules:
 
 - At least one hidden attribute is needed. Without one, `Issue` returns `*ErrMissingHiddenAttributes`.
-- `AddAttribute` returns `ErrTooManyHiddenAttributes` above 6 hidden points.
+- `AddAttribute` returns `*ErrTooManyHiddenAttributes` above 6 hidden points.
 - Each issuance needs fresh randomness. Reusing randomness reveals the private key of the server.
 - The client adds the same attributes with the same label. `Verify` returns `ErrVerification` if the proof does not verify.
 
@@ -91,7 +91,7 @@ The blinded credential has the values `(T, U, S1, S2)`:
 
 Here `V` is the MAC over the attributes that are not blinded. The sums run over the blinded points.
 
-The client recovers `V = S2 - y * S1`. The result is a normal `Credential`.
+The client computes `S2 - y * S1`, where `y` is the blinding private key. This is the MAC over all attributes, and the `V` of a normal `Credential`.
 
 ## Presentation
 
@@ -113,7 +113,7 @@ These methods return no error, on the builder and on the verifier. They panic ab
 `PresentationProofVerifier` gets the ciphertext that the client sent. Its `AddAttributeWithoutVerifiedKey` takes the ID of the encryption domain instead of a public key. It computes
 
 ```
-Z = C_V - W - x0*C_x0 - x1*C_x1 - sum(y_i * C_y_i) - y0*M0
+Z = C_V - Wpoint - x0*C_x0 - x1*C_x1 - sum(y_i * C_y_i) - y0*M0
 ```
 
 then subtracts `y_i * M_i` for each revealed attribute, and verifies the poksho proof.
@@ -153,7 +153,7 @@ The weights come from a deterministic SHO. They reduce many equations to one.
 
 `EncodeBlindedPoint` writes only `D1` and `D2`, never the nonce.
 
-`ReadBincodeU64Len` checks every bincode length prefix. The value must fit in an `int` and must not exceed the remaining input.
+`ReadBincodeU64Len` checks every bincode length prefix. The value must fit in an `int`, and the number of elements it gives must fit in the remaining input.
 
 ## ShoExt
 
@@ -180,7 +180,7 @@ Each method also returns an error. `MustGetPoint`, `MustGetScalar` and `MustGetP
 
 ## Errors
 
-`ErrVerification` is a sentinel for a proof, token or decryption that does not verify. Check it with `errors.Is`.
+`ErrVerification` is a sentinel for a proof, token or decryption that does not verify. `CompressedEndorsement.Decompress` and the decoders of blinded values and blinding public keys also return it, for input that they cannot decode. Check it with `errors.Is`.
 
 The other errors are struct types in `pkg/zkcredential/errors.go`. Check them with `errors.As`. The types that wrap a cause unwrap to it.
 
@@ -188,7 +188,7 @@ The other errors are struct types in `pkg/zkcredential/errors.go`. Check them wi
 |---|---|
 | Attributes | `ErrMissingHiddenAttributes`, `ErrTooManyHiddenAttributes`, `ErrTooManyAttributes`, `ErrMissingInverseDomain`, `ErrMissingHiddenPoints` |
 | Decoding | `ErrCredentialSize`, `ErrCiphertextSize`, `ErrInvalidEncoding`, `ErrSizeConstraint`, `ErrTruncated`, `ErrTruncatedNeed`, `ErrTrailingBytes`, `ErrLengthOverflow`, `ErrLengthExceedsInput`, `ErrEndorsementResponseTruncated`, `ErrEndorsementResponsePointLength`, `ErrEndorsementResponseTrailingBytes` |
-| Computation | `ErrProofCreation`, `ErrComputingCredential`, `ErrComputingBaseCredential`, `ErrGeneratingBlindingKey`, `ErrGeneratingBlindingNonce`, `ErrGeneratingRootKey`, `ErrDerivingTagScalar`, `ErrDerivingScalar`, `ErrDerivingPoint`, `ErrSHODerivePoint`, `ErrSHODeriveScalar`, `ErrSingleElligatorInputSize`, `ErrSingleElligatorMap` |
+| Computation | `ErrProofCreation`, `ErrComputingCredential`, `ErrComputingBaseCredential`, `ErrGeneratingBlindingKey`, `ErrGeneratingBlindingNonce`, `ErrGeneratingRootKey`, `ErrDerivingTagScalar`, `ErrDerivingScalar`, `ErrDerivingPoint`, `ErrSHODerivePoint`, `ErrSHODeriveScalar`, `ErrSingleElligatorInputSize`, `ErrSingleElligatorMap`, `ErrKeyPairTypeAssertion` |
 
 ## Tests
 
