@@ -52,13 +52,13 @@ The serializer is separate from the record. See [serialization](../serialization
 
 ## Trust boundaries
 
-- In memory, the private keys, root keys, chain keys, message keys and the SPQR state are in locked memory.
+- In memory, the private keys that the library generates or loads from a record, the root keys, chain keys, message keys and the SPQR state are in locked memory.
 - Serialized records contain these secrets in plain form. The store of the application must protect them at rest.
-- The identity store decides which identity keys are trusted. The library asks it before it uses a key.
+- The identity store decides which identity keys are trusted. The builder asks it before the key agreement. The cipher asks it before it stores the session and returns a result, if it has an identity store.
 
 ## What it does not do
 
 - It does not include a persistent store.
 - It does not encrypt serialized records.
-- It does not lock. A store must be safe for concurrent use if the application uses the same address from several goroutines.
+- It does not lock. A store must be safe for concurrent use if the application uses it from several goroutines. The application must also run one operation at a time for each address.
 - It does not store sender keys. That interface is in `pkg/groups/state/store`. See [sender key groups](../sender-key-groups/architecture.md).
