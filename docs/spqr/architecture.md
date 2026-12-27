@@ -35,7 +35,7 @@ The bytes use the `PqRatchetState` protobuf message of the Rust reference.
 
 ## Version negotiation
 
-A peer can be too old for this ratchet. The state starts as pending and records a minimum version. If the minimum is `VersionV0`, a peer without the ratchet turns it off. If the minimum is `VersionV1`, a message from such a peer is an error. `InitialState` and `InitialStateWithBraid` set the minimum to `VersionV1`, as the Rust library does.
+A peer can be too old for this ratchet. The state starts as pending and records a minimum version. `InitialStateWithBraidResolved` and `Init` skip this step and start at `VersionV1`. If the minimum is `VersionV0`, a peer without the ratchet turns it off. If the minimum is `VersionV1`, a message from such a peer is an error. `InitialState` and `InitialStateWithBraid` set the minimum to `VersionV1`, as the Rust library does.
 
 ## Components
 
@@ -45,9 +45,10 @@ A peer can be too old for this ratchet. The state starts as pending and records 
 | `pkg/spqr/spqr.go` | The ratchet: keys, epochs, skipped keys |
 | `pkg/spqr/chain.go` | The chains of one epoch |
 | `pkg/spqr/kdf.go` | The key derivation |
-| `pkg/spqr/direction.go` | Direction, version, parameters |
+| `pkg/spqr/direction.go` | Direction, version, parameters, `CurrentVersionOf` |
 | `pkg/spqr/wire.go` | Epoch numbers on the wire |
 | `pkg/spqr/serialize.go`, `proto_codec.go` | The state format |
+| `pkg/spqr/secretaccess.go` | Copies of a secret for the caller |
 | `pkg/spqr/errors.go` | Most error types. The others are next to the code that returns them. |
 
 ## Data flow
@@ -63,10 +64,10 @@ inside, with a Braid:
 
 ## Trust boundaries
 
-- **The PQ message is untrusted.** `Recv` checks its format. It carries no MAC of its own, so the caller must authenticate the whole message before it stores the new state.
+- **The PQ message is untrusted.** `Recv` checks its format. It has no MAC over the whole message. With a Braid, only the header and the ciphertext inside it carry one. The caller must therefore authenticate the whole message before it stores the new state.
 - **A peer cannot force unlimited work or memory.** The forward jump and the number of skipped keys have limits. In a self-session the jump limit is `math.MaxUint32`, and `Params.MaxJump` and `Init` take the limit from the caller.
 - **The stored state holds secrets.** It is plain bytes. The caller must protect it.
-- **Root, chain and skipped keys are in locked memory** while a call runs. See [protected memory](../protected-memory/architecture.md).
+- **Root, chain and skipped keys are in locked memory** while a call runs. The returned message key, the serialized state and the shared secret of a pending state are ordinary memory. See [protected memory](../protected-memory/architecture.md).
 
 ## What it does not do
 

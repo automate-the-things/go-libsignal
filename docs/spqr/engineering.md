@@ -84,7 +84,7 @@ To resolve to V1 derives the first chains from the initial key and wipes that ke
 
 The caller must put an empty PQ message on the wire as it is, so that the peer can see the negotiation.
 
-`InitialStateWithParams` rejects an empty `AuthKey`, a `Version` above V1 and a `MinVersion` above `Version`. `MaxOOOKeys` has no effect: the limit is always `maxSkippedKeys`.
+`InitialStateWithParams` rejects an empty `AuthKey`, a `Version` above V1 and a `MinVersion` above `Version`. `MaxOOOKeys` has no effect: the limit is always `maxSkippedKeys`. A `MaxJump` of 0 reads back as `maxJump`. The state does not store `Version`: a pending state always reads back as V1.
 
 ## Send a message key
 
@@ -142,11 +142,11 @@ The kept epochs are `min(sendEpoch, epoch) - 1` up to the current one. Outside t
 1. Reads the PQ message with `mlkembraid.DeserializeSCKA`.
 2. Calls `braid.Receive()`.
 3. If there is an output key, advances the epoch.
-4. Takes the chain epoch as the epoch on the wire minus one.
+4. Takes the chain epoch as the epoch on the wire minus one. An epoch of 0 on the wire gives `ErrPQRMessage`.
 5. Returns a nil key for chain epoch 0 and counter 0. This is the start, before any chain step.
 6. Derives the message key from the receive chain.
 
-Both resolve a pending negotiation first. Without a Braid they return `ErrNoBraid`. `Send` and `Recv` call them when the state has a Braid.
+Without a Braid, both return `ErrNoBraid`. With one, they first resolve a pending negotiation, as `Send` and `Recv` do. In V0 they do not call the Braid: `SendBraid` returns an empty PQ message and a nil key, and `RecvBraid` returns a nil key. `Send` and `Recv` call them when the state has a Braid.
 
 ## Wire format
 
