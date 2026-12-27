@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`Session.Destroy`** in `pkg/state/record` and **`SenderKey.Destroy`** in
+  `pkg/groups/state/record` release the guarded memory of a record. Both are
+  idempotent and safe on a nil record. Call one only on a record you own and
+  will not use again. The library never releases a record a store handed out
+  or was given. A store that hands out copies releases each copy at the next
+  load for the same address or name, and releases the entry it replaces. The
+  caller releases `DeferredActions.SessionRecord` when the store keeps its own
+  copy. `sealed.SealedSenderDecryptWithKyber` and the pre-key path of
+  `pkg/sessionmanagement` return no `DeferredActions`, so a store used with
+  them keeps the record `StoreSession` receives. The store interface comments
+  say which records a store releases and which kind of store suits which entry
+  point. The README and the examples show such stores.
+
+### Changed
+
+- The library releases the guarded memory of the copies it makes itself. The
+  session builder releases its copy of the session record when the copy is not
+  passed on: after an identity error, a refused identity, a failed build, a
+  failed decryption or a refused `StoreSession`. `GroupCipher.Encrypt` and
+  `GroupCipher.Decrypt` release the sender message key they use, the chain
+  keys they derive, and the chain key they replace.
+- `Cipher.DecryptPreKeyMessage` returns its `DeferredActions`, with a nil
+  plaintext, together with the error when `StoreSession` succeeded and
+  `SaveIdentity`, `MarkKyberPreKeyUsed` or `RemovePreKey` failed. It returned
+  nil actions there before, so a caller whose store keeps its own copy could
+  not release the record passed to `StoreSession`; that caller now calls
+  `Destroy()` on `DeferredActions.SessionRecord` in this case too. A caller
+  whose store keeps the record it receives leaves it alone. Every other error
+  still comes with nil actions.
+- `GroupSessionBuilder.Create` and `Process` release the sender key record
+  they made for an unknown name when `StoreSenderKey` refuses it. The
+  `examples/group-messaging` store releases a record `StoreSenderKey`
+  received and did not hand out, such as that first record, at the next load
+  for the name or in its new `close`, once even when it receives it twice.
+
 ### Fixed
 
 - `session.Builder.Process` returns `*store.ErrStoreNotFound` when the Kyber

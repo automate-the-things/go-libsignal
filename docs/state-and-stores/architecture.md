@@ -48,7 +48,7 @@ Archived states make it possible to decrypt messages from an older session, for 
 2. It changes the record.
 3. It gives the record back to the store. The store calls `Serialize()` and persists the bytes.
 
-If the operation fails, step 3 does not happen, but the record from step 1 may have changed. A store therefore hands out a copy in step 1 and keeps its own copy in step 3.
+If the operation fails, step 3 does not happen, but the record from step 1 may have changed. A store therefore hands out a copy in step 1. In step 3 it keeps the record it is given or its own copy. Which of the two suits depends on the entry point; see [store contracts](engineering.md#sessions).
 
 The serializer is separate from the record. See [serialization](../serialization/architecture.md).
 
