@@ -333,6 +333,14 @@ func (d *Cipher) Decrypt(ciphertextMessage *protocol.SignalMessage) ([]byte, err
 // operations are never committed, and the session record Process made is
 // released. On success the returned DeferredActions holds the record that was
 // passed to StoreSession; see DeferredActions.SessionRecord for who releases it.
+//
+// If StoreSession returns an error, the record is released and the error is
+// returned. If StoreSession succeeds and a later side effect fails
+// (SaveIdentity, MarkKyberPreKeyUsed or RemovePreKey), the error is returned
+// with no DeferredActions and the record passed to StoreSession is not
+// released. A store that keeps the record it receives owns it. With a store
+// that keeps its own copy, the caller cannot get that record back, so its
+// guarded memory stays in use until the process ends; see store.Session.
 func (d *Cipher) DecryptPreKeyMessage(builder *Builder, preKeyMessage *protocol.PreKeySignalMessage) ([]byte, *DeferredActions, error) {
 	deferred, err := builder.Process(preKeyMessage)
 	if err != nil {

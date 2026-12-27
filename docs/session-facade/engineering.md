@@ -67,6 +67,8 @@ It rejects a type before it reads a store. A nil pointer of one of the two accep
 
 The facade commits nothing when the decryption fails. The commit is not atomic. If one call fails, the calls before it stay in effect, and the caller gets the error and no plaintext.
 
+`MessageDecryptPreKey` does not return the `DeferredActions`, so the caller never gets the session record passed to `StoreSession`, on success or on error. The session store must keep the record `StoreSession` receives as its own entry, hand out copies from `LoadSession`, and call `Destroy()` on the entry it replaces. A store that copies in `StoreSession` cannot get the passed record back through this function, so that record's guarded memory stays in use until the process ends. See [store contracts](../state-and-stores/engineering.md#sessions).
+
 ## Post-quantum protection
 
 The facade adds no post-quantum step of its own. Its sessions have what `session.Builder` gives them:

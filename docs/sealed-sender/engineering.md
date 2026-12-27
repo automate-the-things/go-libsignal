@@ -241,6 +241,8 @@ The functions that build this format always write `0x22`, even if the sent messa
 
 `SealedSenderDecryptWithKyber` also takes a Kyber pre-key store, for PQXDH sessions.
 
+For an inner `PREKEY_MESSAGE`, both functions call `Cipher.DecryptPreKeyMessage` and do not return its `DeferredActions`. The caller never gets the session record passed to `StoreSession`, on success or on error. The session store must keep the record `StoreSession` receives as its own entry, hand out copies from `LoadSession`, and call `Destroy()` on the entry it replaces. A store that copies in `StoreSession` cannot get the passed record back through these functions, so that record's guarded memory stays in use until the process ends. See [store contracts](../state-and-stores/engineering.md#sessions).
+
 ## Secrets in memory
 
 - Shared secrets and private key copies in stack arrays are cleared with `crypto.ZeroizeArray32`, in most functions with `defer`.

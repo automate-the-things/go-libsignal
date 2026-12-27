@@ -461,7 +461,9 @@ func SealedSenderDecryptToUSMC(
 }
 
 // SealedSenderDecrypt performs full decryption of a sealed sender message,
-// including certificate validation and inner session cipher decryption.
+// including certificate validation and inner session cipher decryption. It
+// calls SealedSenderDecryptWithKyber without a Kyber pre-key store; what that
+// function asks of the session store applies here too.
 func SealedSenderDecrypt(
 	ciphertext []byte,
 	trustRoot ecc.ECPublicKeyable,
@@ -482,6 +484,15 @@ func SealedSenderDecrypt(
 
 // SealedSenderDecryptWithKyber decrypts a sealed sender message with optional
 // Kyber pre-key store support for PQXDH sessions.
+//
+// For an inner pre-key message it calls session.Cipher.DecryptPreKeyMessage
+// and does not return the DeferredActions, so the session record passed to
+// StoreSession is never handed to the caller, on success or on error. A
+// session store used here must keep the record StoreSession receives as its
+// own entry, hand out copies from LoadSession, and call Destroy on the entry
+// it replaces (see store.Session). A store that copies in StoreSession cannot
+// get the passed record back through this function, so that record's guarded
+// memory stays in use until the process ends.
 func SealedSenderDecryptWithKyber(
 	ciphertext []byte,
 	trustRoot ecc.ECPublicKeyable,

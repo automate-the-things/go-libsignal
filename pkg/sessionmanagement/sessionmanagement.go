@@ -100,7 +100,8 @@ func MessageEncrypt(
 }
 
 // MessageDecrypt routes the ciphertext to MessageDecryptSignal or
-// MessageDecryptPreKey based on its concrete type.
+// MessageDecryptPreKey based on its concrete type. For a pre-key message,
+// what MessageDecryptPreKey asks of sessionStore applies.
 //
 // Mirrors Rust session_management::message_decrypt at
 // rust/protocol/src/session_management.rs:152.
@@ -182,6 +183,15 @@ func MessageDecryptSignal(
 // ServiceIds; otherwise the legacy unbound path is used (see package doc
 // comment). Mirrors the address-binding check at
 // rust/protocol/src/session_management.rs:242.
+//
+// It calls session.Cipher.DecryptPreKeyMessage and does not return the
+// DeferredActions, so the session record passed to StoreSession is never
+// handed to the caller, on success or on error. sessionStore must keep the
+// record StoreSession receives as its own entry, hand out copies from
+// LoadSession, and call Destroy on the entry it replaces (see store.Session).
+// A store that copies in StoreSession cannot get the passed record back
+// through this function, so that record's guarded memory stays in use until
+// the process ends.
 func MessageDecryptPreKey(
 	ciphertext *protocol.PreKeySignalMessage,
 	remoteAddress *protocol.SignalAddress,
