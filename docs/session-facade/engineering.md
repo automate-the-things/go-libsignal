@@ -14,6 +14,7 @@ The caller must meet these conditions. The facade does not check them.
 - Every store and the serializer are non-nil. This includes the Kyber pre-key store.
 - The remote address is non-nil. The local address can be nil, which turns off [address binding](#address-binding).
 - For `MessageEncrypt`, the session store has a session for the remote address.
+- For `MessageDecryptPreKey`, `LoadSession` returns a new record from `record.NewSession` when the remote address has no session. The interface text permits a nil record, but the builder does not accept it.
 - `LoadSession` returns a record that the call can change. A store in memory must return a copy. Otherwise, a failed call can change the stored record.
 
 ## Address binding
@@ -110,7 +111,7 @@ The unit tests are next to the code. The tests that run a session use X25519 key
 
 | File | Covers |
 |---|---|
-| `pkg/sessionmanagement/internal_test.go` | the choice of the local address for each kind of name, and the `Kind` text of each message type |
+| `pkg/sessionmanagement/internal_test.go` | the choice of the local address for each kind of name, and the `Kind` text for nil, an unknown type and `PlaintextContent` |
 | `pkg/sessionmanagement/sessionmanagement_test.go` | the error text, and the rejection of nil and `PlaintextContent` |
 | `pkg/sessionmanagement/sessionmanagement_coverage_test.go` | round trips, dispatch, rejection of sender key messages, one commit, a store that fails, and address binding |
 | `tests/sessionmanagement_facade_test.go` | a round trip from a pre-key bundle, and the rejection of other types |
