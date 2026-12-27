@@ -79,7 +79,7 @@ type ServerResponse struct {
 ```
 
 - `Send` and `SendWithServerLoop` return the ciphertexts keyed by device ID.
-- `Send` encrypts for the given devices. `SendWithServerLoop` encrypts for all known devices and sends the result.
+- `Send` encrypts for the given devices. `SendWithServerLoop` encrypts for all known devices that are not stale, and sends the result. Both skip the local device.
 - The loop does not act on `Accepted`. To fail on a rejection, return an error from the callback.
 - In `PrepForEncrypting`, a nil `identityKey` skips the identity key check.
 

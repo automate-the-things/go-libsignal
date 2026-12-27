@@ -62,7 +62,7 @@ The other operations take no snapshot. `PrepForEncrypting` can store a changed r
 ## Trust boundaries
 
 - The server controls the device list. It tells the manager which devices are old and which are new, and gives the identity keys of new devices.
-- The manager detects a changed identity key, and then discards all sessions of that user. It does not decide if the new key is trusted.
+- When the manager gets a changed identity key for a device that has a record, it discards all sessions of that user. It does not decide if the new key is trusted.
 - The callbacks and the store belong to the caller and are trusted.
 
 ## What it does not do

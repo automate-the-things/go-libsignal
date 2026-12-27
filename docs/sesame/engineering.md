@@ -77,7 +77,7 @@ The comparison uses `crypto/subtle.ConstantTimeCompare` to prevent timing side c
 
 `SendWithServerLoop` implements the full iterative send process of the specification, which has 8 steps:
 
-- It encrypts for all known devices and sends with the `SendToServerFunc` callback.
+- It encrypts for all known devices that are not stale, except the local device, and sends with the `SendToServerFunc` callback.
 - It applies the device list in the response. It marks old devices as stale and sets up sessions for new devices.
 - It repeats if there were new devices, for at most `MaxSendRetries` attempts.
 
