@@ -2,6 +2,7 @@ package zkgroup
 
 import (
 	"bytes"
+	"slices"
 	"sort"
 
 	"github.com/gtank/ristretto255"
@@ -102,10 +103,10 @@ func collectPermutation[T any](values []T, perm []int) []T {
 }
 
 // firstCiphertextPoints returns the EA1 point of each ciphertext.
-func firstCiphertextPoints(ciphertexts []*UUIDCiphertext) []*ristretto255.Element {
-	points := make([]*ristretto255.Element, len(ciphertexts))
-	for i, ct := range ciphertexts {
-		points[i] = ct.Ciphertext.EA1
+func firstCiphertextPoints(ciphertexts []*UUIDCiphertext) (points []*ristretto255.Element) {
+	points = slices.Grow(points, len(ciphertexts))
+	for _, ct := range ciphertexts {
+		points = append(points, ct.Ciphertext.EA1)
 	}
 	return points
 }

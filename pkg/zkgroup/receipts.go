@@ -493,6 +493,7 @@ func receiptCredentialIssuanceProofNew(
 	pointArgs := receiptCredentialIssuancePointArgs(
 		keyPair.PublicKey(),
 		requestPublicKey,
+		M1,
 		request,
 		&blindedReceiptCredential{
 			t:  blindedCred.t,
@@ -500,7 +501,6 @@ func receiptCredentialIssuanceProofNew(
 			S1: blindedCred.S1,
 			S2: blindedCred.S2,
 		},
-		M1,
 	)
 
 	proofRandomness := sho.SqueezeAndRatchet(RandomnessLen)
@@ -518,7 +518,7 @@ func receiptCredentialIssuanceProofVerify(
 	receiptStruct *ReceiptStruct,
 ) error {
 	M := ConvertToPointsReceiptStruct(receiptStruct)
-	pointArgs := receiptCredentialIssuancePointArgs(credPubKey, requestPublicKey, request, blindedCred, M[0])
+	pointArgs := receiptCredentialIssuancePointArgs(credPubKey, requestPublicKey, M[0], request, blindedCred)
 
 	st := receiptCredentialIssuanceStatement()
 	return st.VerifyProof(proofBytes, pointArgs, nil)
@@ -528,10 +528,9 @@ func receiptCredentialIssuanceProofVerify(
 // and verifying an issuance share.
 func receiptCredentialIssuancePointArgs(
 	credPubKey *zkcredential.CredentialPublicKey,
-	requestPublicKey *ristretto255.Element,
+	requestPublicKey, M1 *ristretto255.Element,
 	request *receiptCredentialRequestCiphertext,
 	blindedCred *blindedReceiptCredential,
-	M1 *ristretto255.Element,
 ) *poksho.PointArgs {
 	legacySys := zkcredential.GetLegacySystemParams()
 
