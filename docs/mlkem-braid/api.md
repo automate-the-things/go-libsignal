@@ -77,6 +77,17 @@ func IncrementalHeader(pk1 []byte) []byte   // for IncrementalMLKEM768KEM
 func IncrementalVerifyEKVector(pk1, pk2 []byte) error
 ```
 
+Both KEM types also have these methods, which the Braid uses to finish an encapsulation in one step. They return `ct1`, `ct2` and the shared secret.
+
+```go
+func (k *MLKEM768IncrementalKEM) FullEncaps(ekSeed, ekVector []byte) ([]byte, []byte, []byte, error)
+func (k *MLKEM768IncrementalKEM) CompleteEncaps2(encapsSecret, ekSeed, ekVector []byte) ([]byte, []byte, []byte, error)
+```
+
+`IncrementalMLKEM768KEM` has two more: `BuildHeader(ekSeed, _ []byte) []byte` and `EKSeedFromHeader(header []byte) []byte`.
+
+The caller owns every secret these functions return (`dk`, `encapsSecret`, the shared secret) and must erase it.
+
 ## Chunks
 
 The second argument of both constructors is ignored. The chunk size is always 32 bytes.
@@ -122,4 +133,29 @@ func (b *Braid) Serialize() ([]byte, error)
 func DeserializeBraid(data []byte) (*Braid, error)
 ```
 
-`Braid.State`, `BraidFromState`, `NewEncoderFromInner`, `NewDecoderFromInner` and the names that start with `Proto` are exported for the SPQR state codec. Other callers do not need them.
+`Braid.State`, `BraidFromState`, `NewEncoderFromInner`, `NewDecoderFromInner`, `Encoder.InnerEncoder`, `Decoder.InnerDecoder`, `NumPolyChannels` and the names that start with `Proto` are exported for the SPQR state codec. Other callers do not need them.
+
+## Constants
+
+| Name | Value |
+|------|-------|
+| `HeaderSize` | 64 (`ek_seed` and `hek`) |
+| `MacSize` | 32 |
+| `DefaultChunkSize` | 32 |
+| `ChunkDataSize` | 32, the payload of one chunk |
+| `MaxChunkIndex` | 65535 |
+| `EKSeedSize` | 32 |
+| `MLKEM768EKSize` | 1152, the `ek_vector` |
+| `MLKEM768FullEKSize` | 1184 |
+| `MLKEM768CT1Size` | 960 |
+| `MLKEM768CT2Size` | 128 |
+| `MLKEM768FullCTSize` | 1088 |
+| `MLKEM768EncapStateSize` | 2080 |
+| `SPQRVersion` | 1, the first byte of a wire message |
+| `ProtocolInfo` | `"Signal_PQCKA_V1_MLKEM768"` |
+
+`MessageType` has the values `MessageTypeNone`, `MessageTypeHdr`, `MessageTypeEk`, `MessageTypeEkCt1Ack`, `MessageTypeCt1Ack`, `MessageTypeCt1` and `MessageTypeCt2`. `StateKind` has one value for each state in [engineering.md](engineering.md); both types have a `String` method.
+
+## Errors
+
+The package's own errors are pointers to these types: `ErrInvalidState`, `ErrInvalidEpoch`, `ErrInvalidMessageType`, `ErrMACVerification`, `ErrDecoderIncomplete`, `ErrKEMOperation` (which unwraps to its cause), `ErrInvalidInput`, `ErrChunkSize`, `ErrHeaderFormat`, `ErrChunkFormat`, `ErrChunkIndex`, `ErrChunkCount`, `ErrEpochOverflow`, `ErrEpochOutOfRange`, `ErrSCKADecode` (from `DeserializeSCKA`), and `ErrSerialize` and `ErrDeserialize` (from the deprecated state format).
