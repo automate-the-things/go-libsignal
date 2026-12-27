@@ -26,8 +26,8 @@ func NewKey(publicKey ecc.ECPublicKeyable) *Key {
 // failure will surface at first use (e.g. key agreement or signature verify).
 // Rust's IdentityKey::decode returns Result<Self> via PublicKey::try_from which
 // validates the point immediately (rust/protocol/src/identity_key.rs:50-54).
-// If you need fail-fast validation, parse via ecc.DecodePoint and wrap the
-// result with NewKey instead.
+// Decode and ecc.DecodePoint check only the type byte and length; they do not
+// validate the point either.
 func NewKeyFromBytes(publicKey [32]byte, offset int) Key {
 	identityKey := Key{
 		publicKey: ecc.NewDjbECPublicKey(publicKey),
@@ -43,7 +43,7 @@ func NewKeyFromBytes(publicKey [32]byte, offset int) Key {
 // PublicKey::deserialize at curve.rs:84-105 (called transitively by
 // IdentityKey::decode at rust/protocol/src/identity_key.rs:50). Unlike
 // NewKeyFromBytes, this function is fallible and rejects wrong type bytes
-// or insufficient-length inputs.
+// or insufficient-length inputs. Bytes after the 33-byte key are ignored.
 func Decode(value []byte) (*Key, error) {
 	pub, err := ecc.DecodePoint(value, 0)
 	if err != nil {
