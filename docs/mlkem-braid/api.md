@@ -69,8 +69,8 @@ type IncrementalKEM interface {
     HeaderSize() int
 }
 
-func NewIncrementalMLKEM768KEM() *IncrementalMLKEM768KEM // preferred for a Braid in memory
-func NewMLKEM768IncrementalKEM() *MLKEM768IncrementalKEM // needed for a stored SPQR state
+func NewIncrementalMLKEM768KEM() *IncrementalMLKEM768KEM // preferred for a Braid that is never read back from bytes
+func NewMLKEM768IncrementalKEM() *MLKEM768IncrementalKEM // needed for a stored SPQR state, DeserializeBraid and a Triple Ratchet
 
 func Header(ekSeed, ekVector []byte) []byte // for MLKEM768IncrementalKEM
 func IncrementalHeader(pk1 []byte) []byte   // for IncrementalMLKEM768KEM

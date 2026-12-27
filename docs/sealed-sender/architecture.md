@@ -50,7 +50,7 @@ The recipient needs only the public key of the trust root. A sender certificate 
 
 - The trust root public key comes from the caller and is trusted.
 - The server is not trusted with the sender's identity. It learns the recipients, their device IDs and registration IDs, and the size of the message.
-- The ciphertext is untrusted. A USMC from `SealedSenderDecryptToUSMC` has been decrypted, and its sender key matches the certificate inside. The certificate itself has not been validated. The caller must validate it, or use `SealedSenderDecrypt`, which does.
+- The ciphertext is untrusted. A USMC from `SealedSenderDecryptToUSMC` has been decrypted, and its sender key matches the certificate inside. The certificate itself has not been validated. The caller must validate it, or use `SealedSenderDecrypt`, which does. That validation checks the expiry of the certificate against the `timestamp` argument, so the caller must pass the current time.
 
 ## What it does not do
 

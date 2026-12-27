@@ -102,7 +102,7 @@ If the store fails, `Encrypt` returns the error and no message.
 5. Gets the message key, as described below.
 6. Decrypts the ciphertext and stores the record.
 
-The record is stored only after successful decryption. Because of step 1, a receiver must call `Process` with a sender key name whose group ID is the `DistributionIDToGroupID` string.
+The record is stored only after successful decryption, but the loaded record has changed by then; see [persistence](#persistence). Because of step 1, a receiver must call `Process` with a sender key name whose group ID is the `DistributionIDToGroupID` string.
 
 ### Out-of-order messages
 
@@ -150,6 +150,8 @@ Match the `groups` and `record` errors with `errors.Is`. Match the `ratchet` typ
 The caller implements `store.SenderKey`. `Encrypt`, `Decrypt`, `Create` and `Process` each load and store a whole record. The package takes no locks. Callers must serialize operations that use the same record.
 
 `LoadSenderKey` returns a nil record and a nil error when no record exists. The session builder then makes a new record. The cipher returns `ErrNilSenderKeyRecord`.
+
+`Decrypt` changes the loaded record before it decrypts: getting the message key advances the chain, buffers skipped keys or removes a buffered key. If a later step fails, `Decrypt` returns without `StoreSenderKey`. The stored record stays unchanged only if `LoadSenderKey` returns a record that the store does not keep, and `StoreSenderKey` keeps its own copy. `record.SenderKey` has no copy method. A store that keeps records in memory can keep the bytes from `Serialize` and load with `NewSenderKeyFromBytes`, as `examples/group-messaging` does. Buffered keys then go through the storage format described below.
 
 Structures that go to and from the serializer hold guarded memory. Their owner must call `Zeroize()`.
 

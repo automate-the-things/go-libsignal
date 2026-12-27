@@ -60,14 +60,14 @@ Decryption detects the format. It verifies the HMAC before it decrypts.
 
 ## Scrambling
 
-`ScrambleBackup` replaces the sensitive content of a backup, and keeps its structure. The replacement is deterministic: the same input gives the same output. Use it to create test data. It is not a cryptographic protection.
+`ScrambleBackup` replaces selected known fields of a backup, such as names, phone numbers, service IDs, message text and keys, and keeps its structure. Fields it does not recognize, including fields added by a newer backup format, are copied to the output unchanged. The output from a real backup can therefore still hold personal data and must be treated as sensitive. The replacement is deterministic: the same input gives the same output. Use it to create test data. It is not a cryptographic protection.
 
 ## Trust boundaries
 
 | Party | Trust |
 |---|---|
 | Storage server | Not trusted. It sees the backup ID, the metadata and the rounded size |
-| Backup file | Not trusted until the HMAC is verified. Size limits apply to the input and to the decompressed data |
+| Backup file | Not trusted until the HMAC is verified. The HMAC covers the IV and the ciphertext only: the magic number and the metadata of a modern backup are checked for form but are not authenticated by it. Size limits apply to the input and to the decompressed data |
 | Caller | Keeps the entropy pool secret, and destroys keys and results after use |
 
 ## What it does not do

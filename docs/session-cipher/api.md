@@ -22,7 +22,7 @@ func (d *Cipher) SetIdentityStore(s store.IdentityKey)
 - `NewCipherWithIdentityAndLocalAddress` uses the given identity store instead of the one from the builder.
 - `NewCipherFromSessionWithLocalAddress` takes the stores and serializers directly and sets no identity store. Call `SetIdentityStore` to enable the identity trust checks.
 
-Address binding is active when both addresses are canonical service IDs and both device IDs are from 1 to 127. Each `SignalMessage` then carries the sender and recipient addresses. If a message carries addresses, decryption fails with `protocol.ErrAddressMismatch` when they do not match those of the cipher, or when the addresses of the cipher do not meet these conditions. Messages without addresses are still accepted. A cipher without a local address does not compare the addresses in a message.
+Address binding is active when both addresses are canonical service IDs and both device IDs are from 1 to 127. Each `SignalMessage` then carries the sender and recipient addresses. If a message carries addresses, decryption fails with `protocol.ErrAddressMismatch` when they do not match those of the cipher, or when the addresses of the cipher do not meet these conditions. A received message that carries no addresses is accepted after the MAC check, for compatibility with senders that do not bind addresses. See [engineering](engineering.md#one-state) for how to refuse it. A cipher without a local address does not compare the addresses in a message.
 
 `NewCipher`, `NewCipherWithIdentity` and `NewCipherFromSession` are deprecated, because they set no local address.
 
@@ -37,6 +37,10 @@ func (d *Cipher) Encrypt(plaintext []byte) (protocol.CiphertextMessage, error)
 `Encrypt` needs an established session. If this side set up the session from a bundle, it returns a `PreKeySignalMessage` until the first reply is decrypted. Otherwise it returns a `SignalMessage`.
 
 ```go
+// Service IDs and device IDs from 1 to 127 turn on address binding.
+aliceAddress := protocol.NewSignalAddress("00000000-0000-4000-8000-00000000000a", 1)
+bobAddress := protocol.NewSignalAddress("00000000-0000-4000-8000-00000000000b", 1)
+
 cipher := session.NewCipherWithLocalAddress(builder, aliceAddress, bobAddress)
 ciphertext, err := cipher.Encrypt([]byte("hello"))
 ```

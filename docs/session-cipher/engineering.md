@@ -16,7 +16,7 @@ The overview is in [architecture.md](architecture.md). The Go API is in [api.md]
    - Check the age of the session, if it has a timestamp. If it is older than 30 days (`maxUnacknowledgedSessionAge`), return `ErrStaleSession`.
    - Wrap the `SignalMessage` in a `PreKeySignalMessage` with the pending pre-key data.
 7. Advance the sender chain key with `NextKey()`.
-8. If an identity store is configured, verify trust with `IsTrustedIdentity(address, key, DirectionSending)`. If the key is trusted, call `SaveIdentity`. If not, return `ErrUntrustedIdentity`. The cipher does not store the session with the advanced chain key.
+8. If an identity store is configured, verify trust with `IsTrustedIdentity(address, key, DirectionSending)`. If the key is trusted, call `SaveIdentity`. If not, return `ErrUntrustedIdentity`. The cipher does not store the session with the advanced chain key, but the record that `LoadSession` returned has already changed. See [the store's record](#the-stores-record).
 9. Store the updated session record.
 
 ## Decrypt
@@ -45,10 +45,12 @@ The methods of the cipher are entry points to the same procedure:
 3. If SPQR is active and the message carries PQR data, advance it with `spqr.Recv()`. This happens before the MAC is verified, because the message keys depend on the PQR salt.
 4. If the chain is behind the counter of the message, move it forward and store each skipped key.
 5. Derive the message keys for the counter.
-6. Verify the MAC. When both addresses are set, they are part of the check.
+6. Verify the MAC. When the cipher has both addresses, it calls `VerifyMacWithAddresses`, which also compares the addresses in the message with them. That comparison needs addresses on the wire: if the message carries no addresses (field 6), the call succeeds after the MAC check alone. This keeps messages from senders that do not bind addresses readable.
 7. Decrypt the ciphertext with the cipher key and the IV.
 8. Clear the pending pre-key data of the session.
 9. Commit the clone.
+
+A caller that must refuse messages without addresses checks before it decrypts. Deserialize the message, then test `len(msg.Addresses()) == 0` on the `*protocol.SignalMessage`, or on `WhisperMessage()` of a `*protocol.PreKeySignalMessage`, and drop the message if it is empty. The cipher has no option that refuses such messages itself.
 
 ### Clone and commit
 
@@ -80,11 +82,17 @@ A record holds the current state and [previous states](../state-and-stores/engin
 
 These checks run when an identity store is configured:
 
-- **Encrypt:** after the chain key is advanced and before `StoreSession`. If the check fails, the cipher does not store the advanced session.
-- **Decrypt** (`Decrypt` and `DecryptAndGetKey`): after decryption and before `StoreSession`. If the check fails, the plaintext is not returned.
+- **Encrypt:** after the chain key is advanced in the loaded record and before `StoreSession`. If the check fails, `Encrypt` returns without calling `StoreSession`.
+- **Decrypt** (`Decrypt` and `DecryptAndGetKey`): after the decrypted state is committed to the loaded record and before `StoreSession`. If the check fails, the plaintext is not returned and `StoreSession` is not called.
 - **Pre-key messages** (`DecryptPreKeyMessage`): `Builder.Process` checks trust with the identity store of the builder, before decryption.
 
 After a successful check, `SaveIdentity` is called. For pre-key messages, `DeferredActions.Complete()` calls it.
+
+### The store's record
+
+`Encrypt`, `Decrypt` and `DecryptAndGetKey` change the record that `LoadSession` returns before they call `StoreSession`. When they return an error first, from the trust check or from an earlier step such as `ErrStaleSession` in `Encrypt`, they do not call `StoreSession`, but the loaded record has changed.
+
+For direct use of the cipher, `LoadSession` must therefore return a detached record: a copy that the store does not keep, made with `record.Session.Copy()` or by serializing the stored record and deserializing it with `record.NewSessionFromBytes`. `StoreSession` keeps its own copy in the same way. A store that hands out the record it keeps has already changed when the call fails. The [session facade](../session-facade/engineering.md) has the same requirement.
 
 ## DH ratchet
 

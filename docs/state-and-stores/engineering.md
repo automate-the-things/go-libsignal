@@ -144,7 +144,8 @@ The `*Structure` types hold private keys as `secret.Secret`. The code that creat
 ### Sessions
 
 - For an address without a session, `LoadSession` must return a new record from `record.NewSession` when the store is used with `session.Builder` or `session.Cipher`.
-- `StoreSession` persists the record. The library calls it after session setup, encryption and decryption.
+- `StoreSession` persists the record. The library calls it after a successful session setup, encryption or decryption.
+- `LoadSession` returns a detached record, a copy that the store does not keep, and `StoreSession` keeps its own copy. The builder and the cipher change the loaded record before they call `StoreSession`. When they fail, they skip `StoreSession`, and only a detached record leaves the stored session unchanged. See [the store's record](../session-cipher/engineering.md#the-stores-record).
 - `GetSubDeviceSessions` returns the device IDs with a session, except device 1.
 - The store must be safe for concurrent use if several goroutines use it. The application must also run one operation at a time for each address.
 
@@ -159,7 +160,9 @@ Trust is normally "trust on first use" (TOFU): the first key of an address is ac
 ### Pre-keys
 
 - A store must report a missing pre-key, so that session setup can fail with an error. `ErrStoreNotFound` is made for this. For a Kyber pre-key, a nil record without an error makes the builder return `*ErrStoreNotFound` itself. For one-time and signed pre-keys, a nil record is also accepted.
-- `MarkKyberPreKeyUsed` deletes a one-time Kyber pre-key.
+- `LoadPreKey` is called for every new session, with ID 0 when the message has no one-time pre-key ID. See [the one-time pre-key lookup](../session-setup/engineering.md#the-one-time-pre-key-lookup).
+- `MarkKyberPreKeyUsed` deletes a one-time Kyber pre-key. A store that holds the record in memory also calls `Destroy()` on it. Session setup works on its own copy.
+- `RemovePreKey` deletes a one-time pre-key. A store that holds the record in memory also calls `KeyPair().ZeroizePrivateKey()` on it.
 - A last-resort Kyber pre-key is kept. The store remembers each combination of Kyber pre-key ID, signed pre-key ID and base key. When a combination repeats, `MarkKyberPreKeyUsed` returns `ErrLastResortReplay`. The parameters match the Rust signature.
 
 ## Errors

@@ -153,7 +153,7 @@ A `FoundUnknownField` has the index of the frame, and the tag of the field in `V
 
 ## Scrambling
 
-`ScrambleBackup(frames)` takes decrypted frames, with the `BackupInfo` first, and returns scrambled frames. A frame that does not parse gives `*ErrScrambleInvalidBackup`. Ad hoc calls stay unchanged. The all-zero distribution ID of "My Story" also stays.
+`ScrambleBackup(frames)` takes decrypted frames, with the `BackupInfo` first, and returns scrambled frames. A frame that does not parse gives `*ErrScrambleInvalidBackup`. The walker replaces only the fields that a handler in `walker.go` recognizes. It writes every other field out unchanged: unknown field numbers, frame types without a handler, and varint or fixed-width fields without a hook. The output from a real backup must therefore still be treated as sensitive. Ad hoc calls stay unchanged. The all-zero distribution ID of "My Story" also stays.
 
 `Scrambler` has the single replacements. It uses a XorShift-64 generator with the shifts 13, 7 and 17. `NewScrambler()` starts with seed 0, and `NewScramblerWithSeed(seed)` with another one. The output differs from the output of the Rust tool, which uses another generator.
 

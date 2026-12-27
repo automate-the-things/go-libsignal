@@ -23,6 +23,8 @@ The overview is in [architecture.md](architecture.md). The Go API is in [api.md]
 
 The session version is `protocol.CurrentVersion` (4).
 
+`ProcessBundle` works on the record that `LoadSession` returns, not on a copy. Before step 6 it archives the current state of that record. If a later step fails, it returns without `StoreSession`. The stored session stays unchanged only if `LoadSession` returns a detached record, as [the session cipher requires](../session-cipher/engineering.md#the-stores-record).
+
 ## Receiver side: Process
 
 `Builder.Process` sets up a session from an incoming `PreKeySignalMessage`. This is the receiver (Bob) side of PQXDH. It works on a copy of the stored session record.
@@ -31,7 +33,7 @@ The session version is `protocol.CurrentVersion` (4).
 2. Look for an existing session with the same version and base key. If there is one, skip the remaining setup steps and return `DeferredActions` whose pre-key IDs are nil. A matching previous state becomes the current state of the copy.
 3. Reject an X3DH (version 3) message with `ErrX3DHNoLongerSupported`.
 4. Require the Kyber pre-key ID and ciphertext in a message of version 4 or later. The errors are `ErrMissingPQPreKeyID` and `ErrMissingPQCiphertext`.
-5. Load the signed pre-key and, if the message names one, the one-time pre-key. A nil record gives `ErrNoSignedPreKey` or `ErrNilOneTimePreKey`. An error from the store is returned unchanged.
+5. Load the signed pre-key. A nil record gives `ErrNoSignedPreKey`. Then load the one-time pre-key, as described in [the one-time pre-key lookup](#the-one-time-pre-key-lookup). A nil one-time pre-key record gives `ErrNilOneTimePreKey`. An error from either store is returned unchanged.
 6. Load the Kyber pre-key pair into locked memory. A nil record gives a `*store.ErrStoreNotFound`. A builder without a Kyber store skips this step, and step 7 fails.
 7. Call `ratchet.CalculateReceiverSession` for the DH agreements and the Kyber decapsulation.
 8. Set up the session state with the derived keys. The session keeps its own guarded copy of the signed pre-key as its first ratchet key. The session version is the version of the message.
@@ -41,6 +43,20 @@ The session version is `protocol.CurrentVersion` (4).
 The guarded copy of the Kyber key pair is destroyed when session setup returns, on success and on failure.
 
 On both sides, the SPQR forward jump limit is 25000 for a normal session and `math.MaxUint32` for a session with the local identity.
+
+### The one-time pre-key lookup
+
+`ProcessBundle` accepts a bundle without a one-time pre-key. The message it produces then has no one-time pre-key ID.
+
+When that ID is absent, parsing gives an empty optional value (`IsEmpty` is true and `Value` is 0), not nil. `Process` checks only for nil. So it calls `LoadPreKey` for every new session, and for a message without the ID the store sees ID 0.
+
+| The store returns for ID 0 | Result |
+|---|---|
+| An error | `Process` returns that error |
+| Nil and no error | `Process` returns `ErrNilOneTimePreKey` |
+| A record | `Process` uses its key pair for DH4. The sender computed no DH4, so the derived keys differ and the inner message does not decrypt |
+
+None of these sets up the session. In this version, the receiver cannot set up a session from a message without a one-time pre-key, whatever the store returns. A receiver must publish bundles that include a one-time pre-key.
 
 ## Deferred actions
 
@@ -121,9 +137,16 @@ Errors that `pkg/session` creates are of type `*session.Error`. Match them with 
 | `ErrX3DHNoLongerSupported` | The message is an X3DH (version 3) pre-key message |
 | `ErrMissingPQPreKeyID` | A message of version 4 or later has no Kyber pre-key ID |
 | `ErrMissingPQCiphertext` | A message of version 4 or later has no Kyber ciphertext |
-| `ErrNilOneTimePreKey` | The pre-key store returned nil for the one-time pre-key |
+| `ErrNilOneTimePreKey` | The pre-key store returned nil for the one-time pre-key. For a message without a one-time pre-key ID, the ID looked up is 0; see [the one-time pre-key lookup](#the-one-time-pre-key-lookup) |
 
-`session.ErrMissingKyberPreKey` and `ratchet.ErrMissingKyberPreKey` are different errors. The first is about a bundle. The second is about the input of the key agreement, for example when the builder of the receiver has no Kyber store.
+Errors from other packages for a missing Kyber pre-key:
+
+| Error | Package | Condition |
+|---|---|---|
+| `*store.ErrStoreNotFound` | `store` | The Kyber pre-key store returned no record and no error for the Kyber pre-key ID of a message. Session setup returns it with `Op` set to `"LoadKyberPreKey"` and `ID` set to that ID. A store that returns its own error for a missing key gets that error back unchanged |
+| `ratchet.ErrMissingKyberPreKey` | `ratchet` | The key agreement has no Kyber pre-key pair, for example because the builder of the receiver has no Kyber store |
+
+`session.ErrMissingKyberPreKey` and `ratchet.ErrMissingKyberPreKey` are different errors. The first is about a bundle. The second is about the input of the key agreement. Neither is returned when the store has no record for the ID: that case is `*store.ErrStoreNotFound`. Match it with `errors.As`.
 
 ## Tests
 

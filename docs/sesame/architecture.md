@@ -51,9 +51,9 @@ UserRecord (keyed by userID)
 
 ## Data flow
 
-To send, the manager makes sure that each device has a valid active session, and encrypts once per device. `SendWithServerLoop` also sends the result, applies the device list from the server, and repeats if there are new devices.
+To send, the manager makes sure that each device has a valid active session, and calls the encryption callback once per device. `SendWithServerLoop` also sends the result, applies the device list from the server, and repeats if there are new devices. The manager does not store the session state that the callback produces: the caller stores it, as [engineering](engineering.md#who-stores-the-encrypted-session) describes.
 
-To receive, the manager tries the active session of the device and then its inactive sessions.
+To receive, the manager tries the active session of the device and then its inactive sessions. It stores the record with the session that decrypted.
 
 `Send` and `SendWithServerLoop` take a snapshot of the user record before they change it. If they fail partway, they restore the record from the snapshot. The restore can fail too, and then they return a `*RestoreError`. In that case the store can hold a partly changed record, and the caller must check it, and repair or delete it, before the next operation for that user.
 
@@ -63,7 +63,7 @@ The other operations take no snapshot. `PrepForEncrypting` can store a changed r
 
 - The server controls the device list. It tells the manager which devices are old and which are new, and gives the identity keys of new devices.
 - When the manager gets a changed identity key for a device that has a record, it discards all sessions of that user. It does not decide if the new key is trusted.
-- The callbacks and the store belong to the caller and are trusted.
+- The callbacks and the store belong to the caller and are trusted. The caller is responsible for storing the session state after encryption.
 
 ## What it does not do
 

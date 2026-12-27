@@ -39,13 +39,14 @@ When the SPQR post-quantum ratchet (`pkg/spqr`) is active, its output is mixed i
 
 To encrypt, the cipher loads the session, derives a message key, encrypts, advances the sender chain, checks the identity and stores the session.
 
-To decrypt, the cipher loads the session and works on a clone of its state. It moves the ratchets forward, verifies the MAC and decrypts. If this succeeds, the clone replaces the state, the identity is checked and the session is stored. If it fails, the clone is discarded.
+To decrypt, the cipher loads the session and works on a clone of its state. It moves the ratchets forward, verifies the MAC and decrypts. If this succeeds, the clone replaces the state in the loaded record, the identity is checked and the session is stored. If it fails, the clone is discarded. If the identity check fails, the session is not stored, but the loaded record has already changed. The store must therefore hand out a detached record; see [the store's record](engineering.md#the-stores-record).
 
 ## Trust boundaries
 
 - The incoming message is untrusted. Its changes to the session take effect only after the MAC is verified and the message is decrypted.
 - The identity store of the caller decides if a remote identity key is trusted. Without an identity store, the cipher checks no trust.
-- The local and remote addresses come from the caller. When both are canonical service IDs, they are part of the MAC. See [address binding](../message-types/engineering.md#address-binding).
+- The local and remote addresses come from the caller. When both are canonical service IDs and both device IDs are from 1 to 127, the sender writes them into the message (field 6), and they are covered by the MAC. Otherwise the message carries no addresses. See [address binding](../message-types/engineering.md#address-binding).
+- A received message that carries no addresses (no field 6) is accepted after the MAC check alone, for compatibility with senders that do not bind addresses. The address comparison applies only to a message that carries them. See [engineering](engineering.md#one-state) for how to refuse a message without addresses.
 
 ## What it does not do
 

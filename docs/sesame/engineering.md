@@ -31,7 +31,7 @@ The two limits differ because messages can be in flight that were encrypted befo
 
 ## Concurrency
 
-`Manager` uses a `sync.RWMutex`. All public methods acquire the lock, so callers need no synchronization. Callbacks and `Store` methods run while the lock is held. They must not call back into the same `Manager`.
+`Manager` uses a `sync.RWMutex`. All public methods acquire the lock, so callers need no synchronization. Callbacks and `Store` methods run while the lock is held. They must not call back into the same `Manager`. A callback may call the store directly: the manager holds no store lock while a callback runs, and `MemoryStore` takes its own lock only inside each of its methods.
 
 ## The local device
 
@@ -69,9 +69,23 @@ The comparison uses `crypto/subtle.ConstantTimeCompare` to prevent timing side c
 1. Take a snapshot of the `UserRecord` with `Clone()` before any change.
 2. For each device, run the `PrepForEncrypting` steps, which store the `UserRecord`. Then call the `EncryptFunc` with the active session.
 3. If any device fails, restore the snapshot, which discards all changes, and return the error.
-4. If all succeed, store the `UserRecord`.
+4. If all succeed, load the `UserRecord` from the store again and store it.
 
 `UserRecord.Clone()` makes a deep copy of all device records and session wrappers. If it fails, `Send` returns the error and does not continue without a snapshot. If the restore fails, `Send` returns a `*RestoreError` that carries both errors.
+
+### Who stores the encrypted session
+
+The manager does not store the session state that the `EncryptFunc` produces. The caller must store it.
+
+The `SessionWrapper` that the callback gets belongs to a `UserRecord` that `PrepForEncrypting` has already stored. After the callbacks, `Send` loads the record from the store again and stores that copy, and `SendWithServerLoop` stores no record after a callback. When the store returns a detached record on load, as the [store contract](#store-contract) requires and `MemoryStore` does, the change that encryption makes to `SessionWrapper.Session()` is lost, and so is the send time that the manager records on the wrapper. The next send then starts again from the state before the encryption.
+
+A caller keeps the change by writing it to the store from inside the `EncryptFunc`, after the encryption succeeds:
+
+1. Before it encrypts, serialize the record from `Session()` of the wrapper, to find the device again in step 3.
+2. Encrypt with that record, for example through a `store.Session` that returns this record and keeps what it is given, and `session.NewCipherFromSessionWithLocalAddress`.
+3. Load the `UserRecord` from the store, find the device whose active session serializes to the bytes of step 1, call `SetState` on its record with the state of the encrypted record, and store the `UserRecord`.
+
+`Send` and `SendWithServerLoop` then keep this state, because each later step loads the record from the store. If the call fails afterwards, the snapshot restore discards the change together with the others. The [API page](api.md#keep-the-encrypted-session) has the code. The send time on the wrapper is still not kept.
 
 ## SendWithServerLoop
 
@@ -100,6 +114,8 @@ When there are no new devices, the loop returns the ciphertexts with a nil error
 
 If an inactive session succeeds, `PromoteInactiveSession` makes it active. Promotion checks `MaxSend` first. An expired inactive session stays inactive, even if it can decrypt.
 
+On success, `Receive` stores the record that it loaded, so the change that the `DecryptFunc` made to the session is kept. The record also carries any change that the callback made to a session that failed before, so a `DecryptFunc` must leave the session unchanged when it returns an error. The cipher's `DecryptWithRecord` works on a clone and meets this.
+
 ## ReceiveNewSession
 
 `ReceiveNewSession` handles an initiation message, which sets up a new session. The caller passes the `record.Session` that it created from the pre-key message. The method decrypts first, and stores the new session only if decryption succeeds.
@@ -123,7 +139,7 @@ Call it periodically.
 
 - `LoadUserRecord` returns a nil record and a nil error when the user does not exist. An error means that the record exists but could not be loaded, for example because a clone failed in `MemoryStore`.
 - `StoreUserRecord` returns an error so that a store can report a failure to persist or clone.
-- A change to a loaded record must not affect the stored record until `StoreUserRecord` is called. The snapshot and restore depend on this.
+- A change to a loaded record must not affect the stored record until `StoreUserRecord` is called. The snapshot and restore depend on this. It is also why the caller must store the session after encryption; see [who stores the encrypted session](#who-stores-the-encrypted-session).
 
 `MemoryStore` clones records on load and on store to meet this contract. If a clone fails, it returns an error that matches `ErrStoreCloneFailed`. It never falls back to a shared pointer.
 

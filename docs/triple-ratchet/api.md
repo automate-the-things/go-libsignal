@@ -32,6 +32,8 @@ func NewBob(ecCipher ECCipher, sharedSecret []byte, kemImpl mlkembraid.Increment
 
 A nil `ecCipher` or `kemImpl`, an empty `sharedSecret` or a `chunkSize` that is not positive returns `*ErrInvalidInput`. The constructors do not erase `sharedSecret`; the caller erases it.
 
+Pass `mlkembraid.NewMLKEM768IncrementalKEM()` as `kemImpl`. When `Decrypt` fails, it restores the Braid from a snapshot with `mlkembraid.DeserializeBraid`, which always attaches `MLKEM768IncrementalKEM`. With another KEM implementation, such as `IncrementalMLKEM768KEM`, the restore does not bring that implementation back. See [snapshot and restore](engineering.md#snapshot-and-restore).
+
 A `TripleRatchet` is not safe for concurrent use.
 
 ## Encrypt and decrypt
