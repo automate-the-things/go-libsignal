@@ -1,6 +1,6 @@
 # Poksho: architecture
 
-> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: go-libsignal · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 ## Problem
@@ -26,7 +26,7 @@ The caller describes what to prove. The package does the protocol.
 | `pkg/poksho/proof.go` | Statements, arguments, prove and verify |
 | `pkg/poksho/sign.go` | Sign and verify |
 | `pkg/poksho/scalar.go` | Scalar parsing helpers |
-| `pkg/poksho/errors.go` | Error types |
+| `pkg/poksho/errors.go` | Error types and sentinel errors |
 
 These packages build on it: `pkg/zkcredential` ([zk-credentials](../zk-credentials/architecture.md)), `pkg/zkgroup` ([zkgroup](../zkgroup/architecture.md)) and `pkg/usernames`.
 
