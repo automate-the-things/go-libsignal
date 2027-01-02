@@ -427,7 +427,7 @@ jobs:
       # PINNED to the upstream latest (owner ruling 2026-10-07: never pin below
       # latest), in step with the shared CI runner image and the Makefile.
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.14.0
 
